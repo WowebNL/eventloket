@@ -36,6 +36,11 @@ final class UploadSubmissionPdfToZGW implements ShouldQueue
      */
     public const FILE_NAME = 'aanvraagformulier.pdf';
 
+    /**
+     * The 'source' property of the activity entry written for the upload.
+     */
+    public const ACTIVITY_SOURCE = 'application_pdf';
+
     public function __construct(public readonly Zaak $zaak) {}
 
     public function handle(): void
@@ -95,6 +100,7 @@ final class UploadSubmissionPdfToZGW implements ShouldQueue
                 'document_uuid' => $info->uuid,
                 'filename' => $info->bestandsnaam,
                 'titel' => $info->titel,
+                'source' => self::ACTIVITY_SOURCE,
             ])
             ->log(__('activity/event.created'));
 

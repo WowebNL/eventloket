@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Activitylog\Models\Activity;
 use Woweb\Zgw\Data\Generated\Catalogi\InformatieObjectTypeData;
 use Woweb\Zgw\Exceptions\ApiRequestException;
 
@@ -174,6 +175,10 @@ test('happy path: store-response zonder uuid → uuid wordt afgeleid, geen Argum
 
     // Uploaded and linked, so the local copy is gone.
     expect(Storage::disk('local')->exists("zaken/{$zaak->id}/aanvraagformulier.pdf"))->toBeFalse();
+
+    // The entry says where the document came from.
+    $activity = Activity::query()->where('subject_id', $zaak->id)->where('log_name', 'document')->sole();
+    expect($activity->properties->get('source'))->toBe('application_pdf');
 });
 
 test('a failed link to the zaak keeps the local PDF for the retry', function () {

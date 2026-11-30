@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 
 use App\Enums\Role;
+use App\EventForm\Persistence\Draft;
 use App\Jobs\Submit\UploadFormBijlagenToZGW;
 use App\Models\Organisation;
 use App\Models\User;
@@ -20,10 +21,12 @@ use App\Services\Zgw\ZaakReadModel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Activitylog\Models\Activity;
 use Woweb\Zgw\Data\Generated\Catalogi\InformatieObjectTypeData;
 use Woweb\Zgw\Exceptions\ApiRequestException;
 
@@ -339,4 +342,116 @@ test('security: bijlage met niet-toegestaan bestandstype wordt geweigerd', funct
         ->withArgs(fn (string $message) => str_contains($message, 'niet-toegestaan bestandstype geweigerd'))
         ->once();
     Http::assertNothingSent();
+});
+
+/**
+ * A submitted zaak with one attachment on disk, and the Documenten and Zaken
+ * API faked to accept the upload.
+ *
+ * @return array{0: Zaak, 1: string}
+ */
+function bijlagenJobScenario(string $zaakUuid, string $fileName = 'plan.pdf'): array
+{
+    test()->actingAs(User::factory()->create(['role' => Role::Organiser]));
+
+    $org = Organisation::factory()->create();
+    $pad = "event-form-uploads/{$org->uuid}/{$fileName}";
+    $zaak = Zaak::factory()->create([
+        'zgw_zaak_url' => "https://zgw.example.com/zaken/api/v1/zaken/{$zaakUuid}",
+        'organisation_id' => $org->id,
+        'organiser_user_id' => User::factory()->create(['role' => Role::Organiser])->id,
+        'zaaktype_id' => Zaaktype::factory()->create()->id,
+        'form_state_snapshot' => ['values' => ['bijlagen1' => [$pad], 'bijlagen1_namen' => [$pad => 'Plan.pdf']]],
+    ]);
+    Storage::disk('local')->put($pad, '%PDF-1.4 plan');
+
+    Cache::put("zaak.{$zaak->id}.openzaak.v2", ZaakReadModel::fromArray([
+        'uuid' => $zaakUuid,
+        'url' => $zaak->zgw_zaak_url,
+        'identificatie' => $zaak->public_id,
+        'zaaktype' => 'https://zgw.example.com/catalogi/api/v1/zaaktypen/zt-1',
+        'omschrijving' => 'Test',
+        'startdatum' => '2026-05-01',
+        'registratiedatum' => '2026-05-01',
+        'einddatum' => null,
+        'einddatumGepland' => null,
+        'uiterlijkeEinddatumAfdoening' => null,
+        'bronorganisatie' => '820151130',
+        'zaakgeometrie' => null,
+    ]));
+    Cache::put('zaaktype_document_types_v2_'.md5('main|https://zgw.example.com/catalogi/api/v1/zaaktypen/zt-1'), collect([
+        InformatieObjectTypeData::from([
+            'uuid' => 'iot-1',
+            'url' => 'https://zgw.example.com/catalogi/api/v1/informatieobjecttypen/iot-1',
+            'omschrijving' => 'Bijlage',
+            'vertrouwelijkheidaanduiding' => 'zaakvertrouwelijk',
+        ]),
+    ]));
+
+    Http::fake([
+        '*/documenten/api/v1/enkelvoudiginformatieobjecten' => Http::response([
+            'url' => 'https://zgw.example.com/documenten/api/v1/enkelvoudiginformatieobjecten/doc-plan',
+            'creatiedatum' => '2026-05-06',
+            'titel' => 'Plan.pdf',
+            'vertrouwelijkheidaanduiding' => 'zaakvertrouwelijk',
+            'auteur' => 'Organisator',
+            'versie' => 1,
+            'bestandsnaam' => 'Plan.pdf',
+            'inhoud' => 'https://zgw.example.com/documenten/api/v1/enkelvoudiginformatieobjecten/doc-plan/download',
+            'beschrijving' => '',
+            'informatieobjecttype' => 'https://zgw.example.com/catalogi/api/v1/informatieobjecttypen/iot-1',
+            'formaat' => 'application/pdf',
+            'locked' => false,
+        ], 201),
+        '*/zaken/api/v1/zaakinformatieobjecten' => Http::response([
+            'url' => 'https://zgw.example.com/zaken/api/v1/zaakinformatieobjecten/zio-plan',
+        ], 201),
+    ]);
+
+    return [$zaak, $pad];
+}
+
+test('a failure to record the upload keeps the local file for the retry', function () {
+    [$zaak, $pad] = bijlagenJobScenario('zaak-activity');
+
+    // The 'created' entry is what marks the document as delivered with the
+    // application; without it a retry has to upload and record it again.
+    Event::listen('eloquent.creating: '.Activity::class, function (): never {
+        throw new RuntimeException('The activity could not be written.');
+    });
+
+    expect(fn () => (new UploadFormBijlagenToZGW($zaak))->handle())->toThrow(RuntimeException::class);
+
+    expect(Storage::disk('local')->exists($pad))->toBeTrue();
+});
+
+test('a file that a concept still holds is uploaded but stays on disk', function () {
+    [$zaak, $pad] = bijlagenJobScenario('zaak-held');
+
+    Draft::create([
+        'user_id' => User::factory()->create()->id,
+        'organisation_id' => $zaak->organisation_id,
+        'state' => ['values' => ['bijlagen1' => [$pad]], 'system' => []],
+    ]);
+
+    (new UploadFormBijlagenToZGW($zaak))->handle();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/documenten/api/v1/enkelvoudiginformatieobjecten')
+        && $request->method() === 'POST');
+    expect(Storage::disk('local')->exists($pad))->toBeTrue();
+});
+
+test('the upload records the form field and the source of each attachment', function () {
+    [$zaak] = bijlagenJobScenario('zaak-field');
+
+    (new UploadFormBijlagenToZGW($zaak))->handle();
+
+    $activity = Activity::query()
+        ->where('log_name', 'document')
+        ->where('subject_id', $zaak->id)
+        ->sole();
+
+    expect($activity->properties->get('form_field'))->toBe('bijlagen1')
+        ->and($activity->properties->get('source'))->toBe('form_upload')
+        ->and($activity->properties->has('vertrouwelijkheidaanduiding'))->toBeFalse();
 });

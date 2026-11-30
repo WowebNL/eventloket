@@ -34,6 +34,11 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * The 'source' property of the activity entry written per uploaded file.
+     */
+    public const ACTIVITY_SOURCE = 'form_upload';
+
     public function __construct(public readonly Zaak $zaak) {}
 
     public function handle(): void
@@ -53,8 +58,8 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
 
         // Flat map of stored path => original file name, read from the file
         // upload fields of the snapshot.
-        /** @var array<string, string> $bestandPaden  pad => originele naam */
-        $bestandPaden = FormUploadFiles::inValues($values);
+        $uploads = FormUploadFiles::uploadsInValues($values);
+        $bestandPaden = array_map(static fn (array $upload): string => $upload['name'], $uploads);
 
         if ($bestandPaden === []) {
             return;
@@ -113,6 +118,7 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
         $connectionName = $this->zaak->zgwConnectionName();
         $connection = Zgw::connection($connectionName);
 
+        $heldByDrafts = null;
         foreach ($aanwezig as $pad => $bestandsnaam) {
             $content = (string) $disk->get($pad);
 
@@ -137,13 +143,6 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
                 'informatieobject' => $info->url,
             ]);
 
-            // The file now lives in the Documenten API and is linked to the
-            // zaak, so the local copy has served its purpose. It is removed
-            // per file, only after both calls succeeded: a failure before this
-            // point leaves the file in place for the retry, and a retry after
-            // a later file failed does not upload this one a second time.
-            $disk->delete($pad);
-
             activity('document')
                 ->event('created')
                 ->causedBy($this->zaak->organiserUser)
@@ -152,8 +151,27 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
                     'document_uuid' => $info->uuid,
                     'filename' => $info->bestandsnaam,
                     'titel' => $info->titel,
+                    // Which form field the file came from, so a later copy of
+                    // this application can put it back into the same field.
+                    'form_field' => $uploads[$pad]['field'],
+                    'source' => self::ACTIVITY_SOURCE,
                 ])
                 ->log(__('activity/event.created'));
+
+            // The file now lives in the Documenten API, is linked to the zaak,
+            // and the entry that marks it as delivered with the application is
+            // written, so the local copy has served its purpose. It is removed
+            // per file and only after all three: a failure before this point
+            // leaves the file in place for the retry, and a retry after a later
+            // file failed does not upload this one a second time. A concept
+            // that still holds the same path (copied from an earlier zaak)
+            // keeps the file.
+            $heldByDrafts ??= $this->zaak->organisation_id !== null
+                ? FormUploadFiles::heldByDrafts($this->zaak->organisation_id)
+                : [];
+            if (! isset($heldByDrafts[$pad])) {
+                $disk->delete($pad);
+            }
         }
 
         $this->zaak->clearZgwCache();
