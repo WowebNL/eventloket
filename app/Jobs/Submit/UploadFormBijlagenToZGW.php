@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Jobs\Submit;
 
-use App\EventForm\Schema\FileUploadFields;
 use App\Models\Zaak;
 use App\Services\Zgw\ZaaktypeBlueprint;
 use App\Services\Zgw\ZgwConnectionConfig;
 use App\Services\Zgw\ZgwResource;
 use App\Support\Uploads\DocumentUploadType;
+use App\Support\Uploads\FormUploadFiles;
 use App\ValueObjects\ZGW\Informatieobject;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -25,12 +25,19 @@ use Woweb\Zgw\Facades\Zgw;
  * enkelvoudiginformatieobjecten and one POST to zaakinformatieobjecten (the
  * same pattern as UploadDocumentAction).
  *
- * The file upload fields come from {@see FileUploadFields}, so a file upload
- * that is added to the form is picked up by this job automatically.
+ * The file upload fields come from {@see FormUploadFiles::inValues()}, so a
+ * file upload that is added to the form is picked up by this job automatically.
+ *
+ * Each local file is removed once it has been uploaded and linked to the zaak.
  */
 final class UploadFormBijlagenToZGW implements ShouldQueue
 {
     use Queueable;
+
+    /**
+     * The 'source' property of the activity entry written per uploaded file.
+     */
+    public const ACTIVITY_SOURCE = 'form_upload';
 
     public function __construct(public readonly Zaak $zaak) {}
 
@@ -49,35 +56,10 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
             return;
         }
 
-        // Bouw een platte map: pad → originele bestandsnaam.
-        // `storeFileNamesIn("{key}_namen")` schrijft na het opslaan de
-        // originele naam automatisch in de snapshot:
-        //   - enkelvoudig veld: values["{key}_namen"] = 'Plan A.pdf'
-        //   - meervoudig veld:  values["{key}_namen"] = {pad: 'Bijlage.pdf', …}
-        // Bij ontbrekende namen (oudere snapshots met preserveFilenames) valt
-        // 't terug op basename() van het pad.
-        /** @var array<string, string> $bestandPaden  pad => originele naam */
-        $bestandPaden = [];
-        foreach (FileUploadFields::keys() as $key) {
-            $value = $values[$key] ?? null;
-            $namen = $values["{$key}_namen"] ?? null;
-
-            if (is_string($value) && $value !== '') {
-                $bestandPaden[$value] = is_string($namen) && $namen !== '' ? $namen : basename($value);
-
-                continue;
-            }
-            if (is_array($value)) {
-                foreach ($value as $entry) {
-                    if (is_string($entry) && $entry !== '') {
-                        $origineleNaam = is_array($namen) && isset($namen[$entry]) && is_string($namen[$entry])
-                            ? $namen[$entry]
-                            : basename($entry);
-                        $bestandPaden[$entry] = $origineleNaam;
-                    }
-                }
-            }
-        }
+        // Flat map of stored path => original file name, read from the file
+        // upload fields of the snapshot.
+        $uploads = FormUploadFiles::uploadsInValues($values);
+        $bestandPaden = array_map(static fn (array $upload): string => $upload['name'], $uploads);
 
         if ($bestandPaden === []) {
             return;
@@ -95,11 +77,11 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
         //      de form-request had moeten draaien.
         /** @var FilesystemAdapter $disk */
         $disk = Storage::disk('local');
-        $toegestanePrefix = sprintf('event-form-uploads/%s/', $this->zaak->organisation?->uuid);
+        $toegestanePrefix = FormUploadFiles::directoryOf($this->zaak->organisation);
         /** @var array<string, string> $aanwezig  pad => originele naam */
         $aanwezig = [];
         foreach ($bestandPaden as $pad => $origineleNaam) {
-            if (str_contains($pad, '..') || ! str_starts_with($pad, $toegestanePrefix)) {
+            if (! FormUploadFiles::isInside($pad, $toegestanePrefix)) {
                 Log::critical('UploadFormBijlagenToZGW: bijlage-pad buiten de eigen upload-map geweigerd', [
                     'zaak_id' => $this->zaak->id,
                     'organisation_uuid' => $this->zaak->organisation?->uuid,
@@ -136,6 +118,7 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
         $connectionName = $this->zaak->zgwConnectionName();
         $connection = Zgw::connection($connectionName);
 
+        $heldByDrafts = null;
         foreach ($aanwezig as $pad => $bestandsnaam) {
             $content = (string) $disk->get($pad);
 
@@ -168,8 +151,27 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
                     'document_uuid' => $info->uuid,
                     'filename' => $info->bestandsnaam,
                     'titel' => $info->titel,
+                    // Which form field the file came from, so a later copy of
+                    // this application can put it back into the same field.
+                    'form_field' => $uploads[$pad]['field'],
+                    'source' => self::ACTIVITY_SOURCE,
                 ])
                 ->log(__('activity/event.created'));
+
+            // The file now lives in the Documenten API, is linked to the zaak,
+            // and the entry that marks it as delivered with the application is
+            // written, so the local copy has served its purpose. It is removed
+            // per file and only after all three: a failure before this point
+            // leaves the file in place for the retry, and a retry after a later
+            // file failed does not upload this one a second time. A concept
+            // that still holds the same path (copied from an earlier zaak)
+            // keeps the file.
+            $heldByDrafts ??= $this->zaak->organisation_id !== null
+                ? FormUploadFiles::heldByDrafts($this->zaak->organisation_id)
+                : [];
+            if (! isset($heldByDrafts[$pad])) {
+                $disk->delete($pad);
+            }
         }
 
         $this->zaak->clearZgwCache();

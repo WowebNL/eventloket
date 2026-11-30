@@ -9,6 +9,10 @@ use App\EventForm\Persistence\DraftStore;
 use App\EventForm\State\FormState;
 use App\Models\Organisation;
 use App\Models\User;
+use App\Models\Zaak;
+use App\Models\Zaaktype;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->store = new DraftStore;
@@ -176,4 +180,138 @@ test('listFor prunes expired drafts before listing', function () {
 
     expect($this->store->listFor($this->user, $this->organisation))->toBeEmpty()
         ->and(Draft::whereKey($expired->id)->exists())->toBeFalse();
+});
+
+/**
+ * A concept with a file upload value, and the file itself on the local disk.
+ *
+ * @param  array<string, mixed>  $values
+ */
+function draftWithUpload(User $user, Organisation $organisation, array $values): Draft
+{
+    return Draft::create([
+        'user_id' => $user->id,
+        'organisation_id' => $organisation->id,
+        'state' => ['values' => $values, 'system' => []],
+    ]);
+}
+
+test('deleting a concept removes its uploads, but not the files of another concept', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $dir = "event-form-uploads/{$this->organisation->uuid}";
+
+    $disk->put("{$dir}/own-1.pdf", 'plan');
+    $disk->put("{$dir}/own-2.pdf", 'drawing');
+    $disk->put("{$dir}/shared.pdf", 'shared');
+    $disk->put("{$dir}/other.pdf", 'other');
+
+    $draft = draftWithUpload($this->user, $this->organisation, [
+        'veiligheidsplan' => "{$dir}/own-1.pdf",
+        'bijlagen1' => ["{$dir}/own-2.pdf", "{$dir}/shared.pdf"],
+    ]);
+    draftWithUpload($this->user, $this->organisation, [
+        'bijlagen1' => ["{$dir}/shared.pdf", "{$dir}/other.pdf"],
+    ]);
+
+    $this->store->delete($draft);
+
+    expect(Draft::whereKey($draft->id)->exists())->toBeFalse()
+        ->and($disk->exists("{$dir}/own-1.pdf"))->toBeFalse()
+        ->and($disk->exists("{$dir}/own-2.pdf"))->toBeFalse()
+        ->and($disk->exists("{$dir}/shared.pdf"))->toBeTrue()
+        ->and($disk->exists("{$dir}/other.pdf"))->toBeTrue();
+});
+
+test('deleting a submitted concept keeps the files its zaak still needs', function () {
+    // On submit the zaak is created with the concept's paths first, and the
+    // concept is deleted afterwards; the upload job still has to find them.
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $path = "event-form-uploads/{$this->organisation->uuid}/submitted.pdf";
+    $disk->put($path, 'plan');
+
+    $values = ['veiligheidsplan' => $path];
+    $draft = draftWithUpload($this->user, $this->organisation, $values);
+    Zaak::factory()->create([
+        'organisation_id' => $this->organisation->id,
+        'zaaktype_id' => Zaaktype::factory()->create()->id,
+        'form_state_snapshot' => ['values' => $values],
+    ]);
+
+    $this->store->delete($draft);
+
+    expect(Draft::whereKey($draft->id)->exists())->toBeFalse()
+        ->and($disk->exists($path))->toBeTrue();
+});
+
+test('deleting a concept never touches a file outside its own organisation', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $other = Organisation::factory()->create();
+    $foreign = "event-form-uploads/{$other->uuid}/foreign.pdf";
+    $climbing = "event-form-uploads/{$this->organisation->uuid}/../{$other->uuid}/climbing.pdf";
+    $disk->put($foreign, 'foreign');
+    $disk->put("event-form-uploads/{$other->uuid}/climbing.pdf", 'foreign');
+
+    $draft = draftWithUpload($this->user, $this->organisation, [
+        'bijlagen1' => [$foreign, $climbing],
+    ]);
+
+    $this->store->delete($draft);
+
+    expect($disk->exists($foreign))->toBeTrue()
+        ->and($disk->exists("event-form-uploads/{$other->uuid}/climbing.pdf"))->toBeTrue();
+});
+
+test('pruning expired concepts removes their uploads and leaves recent concepts alone', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $dir = "event-form-uploads/{$this->organisation->uuid}";
+    $disk->put("{$dir}/expired.pdf", 'old');
+    $disk->put("{$dir}/recent.pdf", 'new');
+
+    $expired = draftWithUpload($this->user, $this->organisation, ['veiligheidsplan' => "{$dir}/expired.pdf"]);
+    Draft::whereKey($expired->id)->update(['updated_at' => now()->subMonths(DraftStore::EXPIRY_MONTHS)->subDay()]);
+    $recent = draftWithUpload($this->user, $this->organisation, ['veiligheidsplan' => "{$dir}/recent.pdf"]);
+
+    expect($this->store->pruneExpired())->toBe(1);
+
+    expect(Draft::whereKey($expired->id)->exists())->toBeFalse()
+        ->and(Draft::whereKey($recent->id)->exists())->toBeTrue()
+        ->and($disk->exists("{$dir}/expired.pdf"))->toBeFalse()
+        ->and($disk->exists("{$dir}/recent.pdf"))->toBeTrue();
+});
+
+test('a failure while removing uploads is reported and does not stop the delete', function () {
+    $path = "event-form-uploads/{$this->organisation->uuid}/plan.pdf";
+    $draft = draftWithUpload($this->user, $this->organisation, ['veiligheidsplan' => $path]);
+
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('delete')->andThrow(new RuntimeException('disk unavailable'));
+    Storage::shouldReceive('disk')->with('local')->andReturn($disk);
+
+    $this->store->delete($draft);
+
+    expect(Draft::whereKey($draft->id)->exists())->toBeFalse();
+});
+
+test('pruning keeps a file that a remaining concept holds, and removes one that only expired concepts held', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $dir = "event-form-uploads/{$this->organisation->uuid}";
+    $disk->put("{$dir}/shared-with-open.pdf", 'a');
+    $disk->put("{$dir}/shared-by-expired.pdf", 'b');
+
+    $old = now()->subMonths(DraftStore::EXPIRY_MONTHS)->subDay();
+    foreach ([1, 2] as $i) {
+        $expired = draftWithUpload($this->user, $this->organisation, ['bijlagen1' => ["{$dir}/shared-with-open.pdf", "{$dir}/shared-by-expired.pdf"]]);
+        Draft::whereKey($expired->id)->update(['updated_at' => $old]);
+    }
+    draftWithUpload($this->user, $this->organisation, ['bijlagen1' => ["{$dir}/shared-with-open.pdf"]]);
+
+    expect($this->store->pruneExpired())->toBe(2);
+
+    expect($disk->exists("{$dir}/shared-with-open.pdf"))->toBeTrue()
+        ->and($disk->exists("{$dir}/shared-by-expired.pdf"))->toBeFalse();
 });

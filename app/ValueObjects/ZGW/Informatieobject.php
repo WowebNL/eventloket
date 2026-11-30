@@ -23,7 +23,13 @@ class Informatieobject implements Arrayable
      */
     public const STATUS_GEARCHIVEERD = 'gearchiveerd';
 
-    /** @phpstan-ignore constructor.unusedParameter */
+    /**
+     * The size in bytes the Documenten API records for the content, when it
+     * sends one. Not a promoted property: it arrives among the other fields,
+     * and an instance cached before it existed unserializes with null.
+     */
+    private ?int $bestandsomvang = null;
+
     public function __construct(
         public readonly string $uuid,
         public readonly string $url,
@@ -46,7 +52,15 @@ class Informatieobject implements Arrayable
         // is independent of the status. Older API versions do not send it.
         public readonly ?bool $inhoudIsVervallen = null,
         ...$otherParams
-    ) {}
+    ) {
+        $size = $otherParams['bestandsomvang'] ?? null;
+        $this->bestandsomvang = is_numeric($size) ? (int) $size : null;
+    }
+
+    public function bestandsomvang(): ?int
+    {
+        return $this->bestandsomvang;
+    }
 
     public function toArray(): array
     {

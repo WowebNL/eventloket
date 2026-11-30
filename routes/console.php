@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\CleanupDocumentZips;
 use App\Jobs\CleanupExpiredEventFormDrafts;
 use App\Jobs\CleanupExpiredInvites;
 use App\Jobs\CleanupExports;
@@ -25,6 +26,9 @@ Schedule::job(new SendAdviceReminders)->dailyAt('12:00');
 Schedule::job(new CleanupExpiredInvites)->daily();
 Schedule::job(new CleanupExports)->daily();
 Schedule::job(new CleanupExpiredEventFormDrafts)->daily();
+
+// Document archives can only be downloaded for a day, after that they are dead copies
+Schedule::job(new CleanupDocumentZips)->daily();
 
 Schedule::command('zgw:prune-request-logs')->daily();
 

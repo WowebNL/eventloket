@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\EventForm\Persistence;
 
+use App\EventForm\Schema\FileUploadFields;
 use App\EventForm\State\FormState;
 use App\EventForm\Support\DagenRepeater;
 use App\EventForm\Support\ExtraQuestions;
@@ -187,6 +188,13 @@ class PrefillLoader
                 if (is_string($key) && str_starts_with($key, ExtraQuestions::FIELD_PREFIX)) {
                     unset($clean['values'][$key]);
                 }
+            }
+
+            // Uploaded files are never carried over as paths: those belong to the
+            // source zaak and are removed once they reach the Documenten API.
+            // The new concept gets its own copies, see SourceZaakAttachmentCopier.
+            foreach (FileUploadFields::keys() as $key) {
+                unset($clean['values'][$key], $clean['values']["{$key}_namen"]);
             }
 
             $clean['values'] = $this->stripAddressBrkGemeente($clean['values']);

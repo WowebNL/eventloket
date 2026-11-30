@@ -7,7 +7,10 @@ namespace App\EventForm\Persistence;
 use App\EventForm\State\FormState;
 use App\Models\Organisation;
 use App\Models\User;
+use App\Support\Uploads\FormUploadFiles;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Persistence-laag voor de concept-opslag van het evenementformulier.
@@ -136,9 +139,20 @@ class DraftStore
         $draft->update(['current_step_key' => $currentStepKey]);
     }
 
+    /**
+     * Delete a concept together with the files that were uploaded into it.
+     *
+     * A file stays when another concept or a zaak of the organisation still
+     * holds its path: a submitted concept is deleted right after its zaak was
+     * created with the same paths, and a concept copied from an earlier zaak
+     * before copies got their own files carries the paths of that zaak.
+     */
     public function delete(Draft $draft): void
     {
         $draft->delete();
+
+        $this->deleteUploadsOf($draft, static fn (int $organisationId): array => FormUploadFiles::heldByDrafts($organisationId, $draft->id)
+            + FormUploadFiles::heldByZaken($organisationId));
     }
 
     /**
@@ -157,7 +171,79 @@ class DraftStore
             $query->ownedBy($user, $organisation);
         }
 
-        return $query->delete();
+        // One by one instead of a single delete query, so the uploads of each
+        // concept go along with it. What the other concepts and the zaken of an
+        // organisation hold is read once per organisation for the whole run,
+        // and the concepts removed in this run no longer count as holders.
+        $holders = [];
+        $removed = [];
+        $deleted = 0;
+
+        foreach ($query->lazyById(100) as $draft) {
+            /** @var Draft $draft */
+            $draft->delete();
+            $removed[(int) $draft->id] = true;
+            $deleted++;
+
+            $this->deleteUploadsOf($draft, function (int $organisationId) use (&$holders, $removed): array {
+                $holders[$organisationId] ??= [
+                    'drafts' => FormUploadFiles::draftsHolding($organisationId),
+                    'zaken' => FormUploadFiles::heldByZaken($organisationId),
+                ];
+
+                $held = $holders[$organisationId]['zaken'];
+                foreach ($holders[$organisationId]['drafts'] as $path => $draftIds) {
+                    if (array_diff_key(array_flip($draftIds), $removed) !== []) {
+                        $held[$path] = true;
+                    }
+                }
+
+                return $held;
+            });
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Remove the uploaded files of a deleted concept that nothing else holds.
+     *
+     * Only files inside the upload directory of the concept's own organisation
+     * are touched: the paths come from stored form state and are not trusted.
+     *
+     * Best effort: the concept itself is already gone, and a file left behind
+     * is cleared up later, so a failure here is reported and never breaks the
+     * caller. Submitting an application deletes its concept right after the
+     * zaak was created, and the rest of the submission must still run.
+     *
+     * @param  callable(int): array<string, true>  $heldBy  the paths still held by others in an organisation
+     */
+    private function deleteUploadsOf(Draft $draft, callable $heldBy): void
+    {
+        try {
+            $paths = array_keys(FormUploadFiles::inValues($draft->state['values'] ?? null));
+            if ($paths === []) {
+                return;
+            }
+
+            $organisation = $draft->organisation;
+            $directory = FormUploadFiles::directoryOf($organisation instanceof Organisation ? $organisation : null);
+            $paths = array_filter($paths, fn (string $path): bool => FormUploadFiles::isInside($path, $directory));
+            if ($paths === []) {
+                return;
+            }
+
+            $held = $heldBy((int) $draft->organisation_id);
+
+            $disk = Storage::disk('local');
+            foreach ($paths as $path) {
+                if (! isset($held[$path])) {
+                    $disk->delete($path);
+                }
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function deriveName(FormState $state): ?string

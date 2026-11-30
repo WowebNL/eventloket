@@ -211,6 +211,8 @@ class EventFormPage extends Page implements HasForms
                 ->body('Dit formulier is vooraf ingevuld met de gegevens van uw eerdere aanvraag. Controleer alle stappen en pas aan waar nodig. Uw antwoorden worden automatisch opgeslagen als nieuw concept.')
                 ->send();
 
+            $this->notifyAttachmentsNotCopied($draft);
+
             return;
         }
 
@@ -222,6 +224,44 @@ class EventFormPage extends Page implements HasForms
                 $draft->display_name,
                 $draft->updated_at?->format('d-m-Y \o\m H:i'),
             ))
+            ->send();
+    }
+
+    /**
+     * The session key under which the drafts page leaves the names of the
+     * attachments it could not copy from the earlier aanvraag.
+     */
+    public static function attachmentsNotCopiedSessionKey(Draft $draft): string
+    {
+        return "event_form.attachments_not_copied.{$draft->getKey()}";
+    }
+
+    /**
+     * Name the attachments of the earlier aanvraag that could not be copied
+     * into this concept, so the organiser knows to upload them again. Stays on
+     * screen until dismissed; shown once.
+     */
+    private function notifyAttachmentsNotCopied(Draft $draft): void
+    {
+        $names = session()->pull(self::attachmentsNotCopiedSessionKey($draft));
+        if (! is_array($names)) {
+            return;
+        }
+
+        $names = array_values(array_filter($names, fn (mixed $name): bool => is_string($name) && $name !== ''));
+        if ($names === []) {
+            return;
+        }
+
+        $items = implode('', array_map(fn (string $name): string => '<li>'.e($name).'</li>', $names));
+
+        Notification::make()
+            ->warning()
+            ->persistent()
+            ->title(__('organiser/pages/event-form.attachments_not_copied.title'))
+            // The body is rendered as sanitised html; the names are escaped.
+            ->body('<p>'.e(__('organiser/pages/event-form.attachments_not_copied.body')).'</p>'
+                .'<ul class="list-disc ps-5">'.$items.'</ul>')
             ->send();
     }
 
