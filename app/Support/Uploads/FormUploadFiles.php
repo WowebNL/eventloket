@@ -29,26 +29,42 @@ final class FormUploadFiles
      * The stored paths in a values bag of the form state, each with the
      * original file name of the upload.
      *
+     * @return array<string, string> path => original file name
+     */
+    public static function inValues(mixed $values): array
+    {
+        return array_map(static fn (array $upload): string => $upload['name'], self::uploadsInValues($values));
+    }
+
+    /**
+     * The stored paths in a values bag of the form state, each with the
+     * original file name, the key of the file upload field it belongs to, and
+     * whether that field holds a list of files.
+     *
      * - single field:   values["{key}"] = 'path', values["{key}_namen"] = 'Plan A.pdf'
      * - multiple field: values["{key}"] = [path, …], values["{key}_namen"] = {path: 'Bijlage.pdf', …}
      *
      * Without a stored name (older snapshots) the base name of the path is used.
      *
-     * @return array<string, string> path => original file name
+     * @return array<string, array{name: string, field: string, multiple: bool}> path => upload
      */
-    public static function inValues(mixed $values): array
+    public static function uploadsInValues(mixed $values): array
     {
         if (! is_array($values) || $values === []) {
             return [];
         }
 
-        $paths = [];
+        $uploads = [];
         foreach (FileUploadFields::keys() as $key) {
             $value = $values[$key] ?? null;
             $names = $values["{$key}_namen"] ?? null;
 
             if (is_string($value) && $value !== '') {
-                $paths[$value] = is_string($names) && $names !== '' ? $names : basename($value);
+                $uploads[$value] = [
+                    'name' => is_string($names) && $names !== '' ? $names : basename($value),
+                    'field' => $key,
+                    'multiple' => false,
+                ];
 
                 continue;
             }
@@ -56,15 +72,19 @@ final class FormUploadFiles
             if (is_array($value)) {
                 foreach ($value as $entry) {
                     if (is_string($entry) && $entry !== '') {
-                        $paths[$entry] = is_array($names) && isset($names[$entry]) && is_string($names[$entry])
-                            ? $names[$entry]
-                            : basename($entry);
+                        $uploads[$entry] = [
+                            'name' => is_array($names) && isset($names[$entry]) && is_string($names[$entry])
+                                ? $names[$entry]
+                                : basename($entry),
+                            'field' => $key,
+                            'multiple' => true,
+                        ];
                     }
                 }
             }
         }
 
-        return $paths;
+        return $uploads;
     }
 
     /**
@@ -88,10 +108,25 @@ final class FormUploadFiles
      */
     public static function isInside(string $path, ?string $directory): bool
     {
-        return $directory !== null
-            && ! str_contains($path, '..')
-            && str_starts_with($path, $directory)
-            && strlen($path) > strlen($directory);
+        if ($directory === null || ! str_starts_with($path, $directory) || strlen($path) <= strlen($directory)) {
+            return false;
+        }
+
+        // Only plain relative paths: no backslash, no control or other
+        // invisible character, and no empty, "." or ".." segment. Anything
+        // else would be normalised (or refused) by the filesystem layer into
+        // something other than what was checked here.
+        if (str_contains($path, '\\') || preg_match('/\p{C}/u', $path) !== 0) {
+            return false;
+        }
+
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.' || $segment === '..') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -102,19 +137,36 @@ final class FormUploadFiles
     public static function heldByDrafts(int $organisationId, ?int $exceptDraftId = null): array
     {
         $held = [];
-
-        $drafts = Draft::query()
-            ->where('organisation_id', $organisationId)
-            ->when($exceptDraftId !== null, fn ($query) => $query->whereKeyNot($exceptDraftId))
-            ->select(['id', 'state']);
-
-        foreach ($drafts->lazyById(100) as $draft) {
-            foreach (array_keys(self::inValues($draft->state['values'] ?? null)) as $path) {
+        foreach (self::draftsHolding($organisationId) as $path => $draftIds) {
+            if (array_diff($draftIds, [$exceptDraftId]) !== []) {
                 $held[$path] = true;
             }
         }
 
         return $held;
+    }
+
+    /**
+     * Each path held by a draft of an organisation, with the ids of the drafts
+     * that hold it.
+     *
+     * @return array<string, list<int>>
+     */
+    public static function draftsHolding(int $organisationId): array
+    {
+        $holding = [];
+
+        $drafts = Draft::query()
+            ->where('organisation_id', $organisationId)
+            ->select(['id', 'state']);
+
+        foreach ($drafts->lazyById(100) as $draft) {
+            foreach (array_keys(self::inValues($draft->state['values'] ?? null)) as $path) {
+                $holding[$path][] = (int) $draft->id;
+            }
+        }
+
+        return $holding;
     }
 
     /**

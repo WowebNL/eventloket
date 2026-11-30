@@ -11,6 +11,7 @@ use App\Models\Organisation;
 use App\Models\User;
 use App\Models\Zaak;
 use App\Models\Zaaktype;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -280,4 +281,37 @@ test('pruning expired concepts removes their uploads and leaves recent concepts 
         ->and(Draft::whereKey($recent->id)->exists())->toBeTrue()
         ->and($disk->exists("{$dir}/expired.pdf"))->toBeFalse()
         ->and($disk->exists("{$dir}/recent.pdf"))->toBeTrue();
+});
+
+test('a failure while removing uploads is reported and does not stop the delete', function () {
+    $path = "event-form-uploads/{$this->organisation->uuid}/plan.pdf";
+    $draft = draftWithUpload($this->user, $this->organisation, ['veiligheidsplan' => $path]);
+
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('delete')->andThrow(new RuntimeException('disk unavailable'));
+    Storage::shouldReceive('disk')->with('local')->andReturn($disk);
+
+    $this->store->delete($draft);
+
+    expect(Draft::whereKey($draft->id)->exists())->toBeFalse();
+});
+
+test('pruning keeps a file that a remaining concept holds, and removes one that only expired concepts held', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $dir = "event-form-uploads/{$this->organisation->uuid}";
+    $disk->put("{$dir}/shared-with-open.pdf", 'a');
+    $disk->put("{$dir}/shared-by-expired.pdf", 'b');
+
+    $old = now()->subMonths(DraftStore::EXPIRY_MONTHS)->subDay();
+    foreach ([1, 2] as $i) {
+        $expired = draftWithUpload($this->user, $this->organisation, ['bijlagen1' => ["{$dir}/shared-with-open.pdf", "{$dir}/shared-by-expired.pdf"]]);
+        Draft::whereKey($expired->id)->update(['updated_at' => $old]);
+    }
+    draftWithUpload($this->user, $this->organisation, ['bijlagen1' => ["{$dir}/shared-with-open.pdf"]]);
+
+    expect($this->store->pruneExpired())->toBe(2);
+
+    expect($disk->exists("{$dir}/shared-with-open.pdf"))->toBeTrue()
+        ->and($disk->exists("{$dir}/shared-by-expired.pdf"))->toBeFalse();
 });

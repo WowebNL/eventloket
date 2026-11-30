@@ -1,6 +1,7 @@
 <?php
 
 use App\EventForm\Persistence\Draft;
+use App\EventForm\Persistence\DraftStore;
 use App\Jobs\Archiving\ZaakDestroyNotificationReceived;
 use App\Models\Archiving\ZaakDestructionLog;
 use App\Models\Organisation;
@@ -146,4 +147,35 @@ test('a failing log insert keeps the local files along with the zaak', function 
     restoreLogInsert();
 
     expect($disk->exists("zaken/{$this->zaak->id}/aanvraagformulier.pdf"))->toBeTrue();
+});
+
+test('an attachment a concept still holds survives the destruction and goes when that concept expires', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+
+    $organisation = Organisation::factory()->create();
+    $path = "event-form-uploads/{$organisation->uuid}/held.pdf";
+    $this->zaak->forceFill([
+        'organisation_id' => $organisation->id,
+        'form_state_snapshot' => ['values' => ['bijlagen1' => [$path]]],
+    ])->save();
+    $disk->put($path, 'held');
+
+    // A concept copied from the zaak before copies got their own files.
+    $draft = Draft::create([
+        'user_id' => User::factory()->create()->id,
+        'organisation_id' => $organisation->id,
+        'state' => ['values' => ['bijlagen1' => [$path]], 'system' => []],
+    ]);
+
+    app(EventloketDataDestroyer::class)->destroy($this->zaak);
+
+    expect(Zaak::withTrashed()->find($this->zaak->id))->toBeNull()
+        ->and($disk->exists($path))->toBeTrue();
+
+    // The destroyed zaak no longer counts as holding the file.
+    Draft::whereKey($draft->id)->update(['updated_at' => now()->subMonths(DraftStore::EXPIRY_MONTHS)->subDay()]);
+    expect(app(DraftStore::class)->pruneExpired())->toBe(1);
+
+    expect($disk->exists($path))->toBeFalse();
 });
