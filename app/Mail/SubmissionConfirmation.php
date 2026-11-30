@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Enums\Role;
 use App\Jobs\Submit\UploadSubmissionPdfToZGW;
 use App\Models\Zaak;
 use App\Services\Zgw\ZgwResource;
@@ -15,6 +16,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Activitylog\Models\Activity;
 
 /**
  * Bevestigingsmail naar de organisator na een geslaagde submit.
@@ -82,6 +84,12 @@ class SubmissionConfirmation extends Mailable
     /**
      * The uploaded application PDF of the zaak, or null when the zaak holds none.
      *
+     * The document is picked by the uuid that {@see UploadSubmissionPdfToZGW}
+     * logged for it, never by its file name: another document on the zaak can
+     * carry the same name. Without such an entry there is no fallback, and the
+     * list is narrowed to what the organiser may see, because a queued job
+     * reads the documents without the role filter of a web request.
+     *
      * A failing read of the Documenten API is not caught: the job that sends
      * this mail then fails and is retried, instead of sending the mail without
      * the PDF it is meant to carry.
@@ -92,13 +100,40 @@ class SubmissionConfirmation extends Mailable
             return null;
         }
 
-        $document = $this->zaak->documenten
-            ->first(fn (Informatieobject $document): bool => $document->bestandsnaam === UploadSubmissionPdfToZGW::FILE_NAME);
+        $uuid = $this->uploadedSubmissionPdfUuid();
+        if ($uuid === null) {
+            return null;
+        }
+
+        $document = $this->zaak
+            ->filterDocumentenForRole($this->zaak->documenten, Role::Organiser)
+            ->first(fn (Informatieobject $document): bool => $document->uuid === $uuid);
 
         if ($document === null) {
             return null;
         }
 
         return ZgwResource::downloadByUrl($this->zaak->zgwConnectionName(), $document->inhoud);
+    }
+
+    /**
+     * The uuid of the most recent application PDF upload logged for the zaak.
+     * The submission entries carry no vertrouwelijkheidaanduiding property,
+     * unlike a later upload through the upload action.
+     */
+    private function uploadedSubmissionPdfUuid(): ?string
+    {
+        $uuid = Activity::query()
+            ->where('log_name', 'document')
+            ->where('event', 'created')
+            ->where('subject_type', $this->zaak->getMorphClass())
+            ->where('subject_id', $this->zaak->getKey())
+            ->orderByDesc('id')
+            ->get()
+            ->reject(fn (Activity $activity): bool => $activity->properties->has('vertrouwelijkheidaanduiding'))
+            ->first(fn (Activity $activity): bool => data_get($activity->properties, 'filename') === UploadSubmissionPdfToZGW::FILE_NAME)
+            ?->properties->get('document_uuid');
+
+        return is_string($uuid) && $uuid !== '' ? $uuid : null;
     }
 }

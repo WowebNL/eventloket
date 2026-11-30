@@ -246,3 +246,89 @@ test('the mail goes without an attachment when the zaak holds no PDF at all', fu
 
     Mail::assertSent(SubmissionConfirmation::class, fn (SubmissionConfirmation $mail) => $mail->attachments() === []);
 });
+
+/**
+ * A zaak whose local PDF is gone, with two documents named like the
+ * application PDF in the Documenten API. Returns the zaak.
+ */
+function zaakMetTweeAanvraagformulieren(): Zaak
+{
+    $zaak = zaakMetOrganisator();
+    $zaak->forceFill(['zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/zaak-twee'])->save();
+
+    $documents = [
+        // Listed first, same file name, not the one that was uploaded.
+        'other-1' => ['content' => 'a document of someone else', 'vertrouwelijkheid' => 'zaakvertrouwelijk'],
+        'pdf-1' => ['content' => '%PDF-1.4 the uploaded application', 'vertrouwelijkheid' => 'zaakvertrouwelijk'],
+    ];
+
+    Http::fake(function (HttpRequest $request) use ($documents, $zaak) {
+        $url = $request->url();
+
+        if (str_contains($url, '/zaken/api/v1/zaakinformatieobjecten')) {
+            return Http::response(ZgwHttpFake::envelope(array_map(fn (string $uuid) => [
+                'url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaakinformatieobjecten/'.$uuid,
+                'zaak' => $zaak->zgw_zaak_url,
+                'informatieobject' => ZgwHttpFake::documentUrl($uuid),
+            ], array_keys($documents))));
+        }
+        foreach ($documents as $uuid => $document) {
+            if ($url === ZgwHttpFake::documentUrl($uuid)) {
+                return Http::response(ZgwHttpFake::documentBody($uuid, [
+                    'bestandsnaam' => 'aanvraagformulier.pdf',
+                    'vertrouwelijkheidaanduiding' => $document['vertrouwelijkheid'],
+                    'inhoud' => ZgwHttpFake::documentUrl($uuid).'/download',
+                ]));
+            }
+            if ($url === ZgwHttpFake::documentUrl($uuid).'/download') {
+                return Http::response($document['content']);
+            }
+        }
+
+        return Http::response(['detail' => 'unexpected request'], 500);
+    });
+
+    return $zaak->fresh();
+}
+
+test('the mail takes the uploaded PDF by its logged uuid, not by its file name', function () {
+    Mail::fake();
+    Storage::fake('local');
+    Http::preventStrayRequests();
+
+    $zaak = zaakMetTweeAanvraagformulieren();
+
+    activity('document')
+        ->event('created')
+        ->causedBy($zaak->organiserUser)
+        ->performedOn($zaak)
+        ->withProperties(['document_uuid' => 'pdf-1', 'filename' => 'aanvraagformulier.pdf', 'titel' => 'Aanvraagformulier', 'source' => 'application_pdf'])
+        ->log('created');
+
+    (new SendSubmissionConfirmationEmail($zaak))->handle();
+
+    Mail::assertSent(SubmissionConfirmation::class, function (SubmissionConfirmation $mail) {
+        $mail->assertHasAttachedData('%PDF-1.4 the uploaded application', 'aanvraagformulier-ZAAK-2026-0000000001.pdf', ['mime' => 'application/pdf']);
+
+        return true;
+    });
+});
+
+test('without a logged PDF upload the mail does not pick a document by name', function () {
+    Mail::fake();
+    Storage::fake('local');
+    Http::preventStrayRequests();
+
+    $zaak = zaakMetTweeAanvraagformulieren();
+
+    (new SendSubmissionConfirmationEmail($zaak))->handle();
+
+    Mail::assertSent(SubmissionConfirmation::class, fn (SubmissionConfirmation $mail) => $mail->attachments() === []);
+});
+
+test('the mail job retries with a backoff', function () {
+    $job = new SendSubmissionConfirmationEmail(zaakMetOrganisator());
+
+    expect($job->tries)->toBe(4)
+        ->and($job->backoff)->toBe([30, 120, 600]);
+});
