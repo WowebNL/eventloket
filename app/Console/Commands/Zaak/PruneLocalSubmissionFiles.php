@@ -14,6 +14,7 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
+use Woweb\Zgw\Exceptions\ApiRequestException;
 use Woweb\Zgw\Facades\Zgw;
 
 /**
@@ -217,7 +218,9 @@ class PruneLocalSubmissionFiles extends Command
                 ];
             }
         } catch (Throwable $exception) {
-            $this->warn("Could not read the documents of zaak {$zaakId}: ".$exception->getMessage());
+            // Class and status only: a message can carry urls or response text.
+            $status = $exception instanceof ApiRequestException ? ' ['.$exception->getResponse()->status().']' : '';
+            $this->warn("Could not read the documents of zaak {$zaakId}: ".class_basename($exception).$status);
 
             return $this->documentsByZaak[$zaakId] = null;
         }
@@ -237,10 +240,13 @@ class PruneLocalSubmissionFiles extends Command
             return;
         }
 
-        // Only what stays is listed, so it can be looked into; the path holds
-        // no personal data (the stored names are generated).
+        // Only what stays is listed, so it can be looked into. Older uploads
+        // were stored under their original file name, which can be personal
+        // data, so by default a file is only named by a short hash of its
+        // path; -v prints the path itself.
         if ($category !== self::KEEP_DRAFT) {
-            $this->line("  {$category}: {$path}".($reason !== '' ? " ({$reason})" : ''));
+            $label = $this->output->isVerbose() ? $path : 'file '.substr(hash('sha256', $path), 0, 12);
+            $this->line("  {$category}: {$label}".($reason !== '' ? " ({$reason})" : ''));
         }
     }
 

@@ -209,3 +209,23 @@ test('a file held by two zaken goes only when both have it', function () {
 
     expect($this->disk->exists("{$this->dir}/in-zgw.pdf"))->toBeTrue();
 });
+
+test('the default output names kept files by a hash, the full path only with -v', function () {
+    Artisan::call('zaak:prune-local-submission-files');
+    $default = Artisan::output();
+
+    Artisan::call('zaak:prune-local-submission-files', ['-v' => true]);
+    $verbose = Artisan::output();
+
+    expect($default)->not->toContain('not-in-zgw.pdf')
+        ->and($default)->not->toContain('orphan-recent.pdf')
+        ->and($default)->toMatch('/kept: not found in the Documenten API: file [0-9a-f]{12}/')
+        ->and($verbose)->toContain("{$this->dir}/not-in-zgw.pdf");
+});
+
+test('an unreadable document list is reported without the response text', function () {
+    Artisan::call('zaak:prune-local-submission-files');
+
+    expect(Artisan::output())->toContain("Could not read the documents of zaak {$this->zaakC->id}: ApiRequestException [500]")
+        ->and(Artisan::output())->not->toContain('server error');
+});
