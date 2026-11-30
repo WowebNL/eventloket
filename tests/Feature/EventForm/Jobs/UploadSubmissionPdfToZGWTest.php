@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Woweb\Zgw\Data\Generated\Catalogi\InformatieObjectTypeData;
+use Woweb\Zgw\Exceptions\ApiRequestException;
 
 uses(RefreshDatabase::class);
 
@@ -170,4 +171,64 @@ test('happy path: store-response zonder uuid → uuid wordt afgeleid, geen Argum
         'subject_id' => $zaak->id,
         'event' => 'created',
     ]);
+
+    // Uploaded and linked, so the local copy is gone.
+    expect(Storage::disk('local')->exists("zaken/{$zaak->id}/aanvraagformulier.pdf"))->toBeFalse();
+});
+
+test('a failed link to the zaak keeps the local PDF for the retry', function () {
+    $this->actingAs(User::factory()->create(['role' => Role::Organiser]));
+
+    $zaak = Zaak::factory()->create([
+        'zgw_zaak_url' => 'https://zgw.example.com/zaken/api/v1/zaken/abc-789',
+        'organisation_id' => Organisation::factory()->create()->id,
+        'zaaktype_id' => Zaaktype::factory()->create()->id,
+    ]);
+    $path = "zaken/{$zaak->id}/aanvraagformulier.pdf";
+    Storage::disk('local')->put($path, 'fake pdf content');
+
+    Cache::put("zaak.{$zaak->id}.openzaak.v2", ZaakReadModel::fromArray([
+        'uuid' => 'abc-789',
+        'url' => $zaak->zgw_zaak_url,
+        'identificatie' => $zaak->public_id,
+        'zaaktype' => 'https://zgw.example.com/catalogi/api/v1/zaaktypen/zt-1',
+        'omschrijving' => 'Test',
+        'startdatum' => '2026-05-01',
+        'registratiedatum' => '2026-05-01',
+        'einddatum' => null,
+        'einddatumGepland' => null,
+        'uiterlijkeEinddatumAfdoening' => null,
+        'bronorganisatie' => '820151130',
+        'zaakgeometrie' => null,
+    ]));
+    Cache::put('zaaktype_document_types_v2_'.md5('main|https://zgw.example.com/catalogi/api/v1/zaaktypen/zt-1'), collect([
+        InformatieObjectTypeData::from([
+            'uuid' => 'iot-1',
+            'url' => 'https://zgw.example.com/catalogi/api/v1/informatieobjecttypen/iot-1',
+            'omschrijving' => 'Aanvraagformulier',
+            'vertrouwelijkheidaanduiding' => 'zaakvertrouwelijk',
+        ]),
+    ]));
+
+    Http::fake([
+        '*/documenten/api/v1/enkelvoudiginformatieobjecten' => Http::response([
+            'url' => 'https://zgw.example.com/documenten/api/v1/enkelvoudiginformatieobjecten/doc-10',
+            'creatiedatum' => '2026-05-06',
+            'titel' => 'Aanvraagformulier',
+            'vertrouwelijkheidaanduiding' => 'zaakvertrouwelijk',
+            'auteur' => 'Eventloket',
+            'versie' => 1,
+            'bestandsnaam' => 'aanvraagformulier.pdf',
+            'inhoud' => 'https://zgw.example.com/documenten/api/v1/enkelvoudiginformatieobjecten/doc-10/download',
+            'beschrijving' => '',
+            'informatieobjecttype' => 'https://zgw.example.com/catalogi/api/v1/informatieobjecttypen/iot-1',
+            'formaat' => 'application/pdf',
+            'locked' => false,
+        ], 201),
+        '*/zaken/api/v1/zaakinformatieobjecten' => Http::response(['detail' => 'server error'], 500),
+    ]);
+
+    expect(fn () => (new UploadSubmissionPdfToZGW($zaak))->handle())->toThrow(ApiRequestException::class);
+
+    expect(Storage::disk('local')->exists($path))->toBeTrue();
 });

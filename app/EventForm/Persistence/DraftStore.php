@@ -7,7 +7,9 @@ namespace App\EventForm\Persistence;
 use App\EventForm\State\FormState;
 use App\Models\Organisation;
 use App\Models\User;
+use App\Support\Uploads\FormUploadFiles;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Persistence-laag voor de concept-opslag van het evenementformulier.
@@ -136,9 +138,19 @@ class DraftStore
         $draft->update(['current_step_key' => $currentStepKey]);
     }
 
+    /**
+     * Delete a concept together with the files that were uploaded into it.
+     *
+     * A file stays when another concept or a zaak of the organisation still
+     * holds its path: a submitted concept is deleted right after its zaak was
+     * created with the same paths, and a concept copied from an earlier zaak
+     * carries the paths of that zaak.
+     */
     public function delete(Draft $draft): void
     {
         $draft->delete();
+
+        $this->deleteUploadsOf($draft);
     }
 
     /**
@@ -157,7 +169,47 @@ class DraftStore
             $query->ownedBy($user, $organisation);
         }
 
-        return $query->delete();
+        // One by one instead of a single delete query, so the uploads of each
+        // concept go along with it.
+        $deleted = 0;
+        foreach ($query->lazyById(100) as $draft) {
+            /** @var Draft $draft */
+            $this->delete($draft);
+            $deleted++;
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Remove the uploaded files of a deleted concept that nothing else holds.
+     *
+     * Only files inside the upload directory of the concept's own organisation
+     * are touched: the paths come from stored form state and are not trusted.
+     */
+    private function deleteUploadsOf(Draft $draft): void
+    {
+        $paths = array_keys(FormUploadFiles::inValues($draft->state['values'] ?? null));
+        if ($paths === []) {
+            return;
+        }
+
+        $organisation = $draft->organisation;
+        $directory = FormUploadFiles::directoryOf($organisation instanceof Organisation ? $organisation : null);
+        $paths = array_filter($paths, fn (string $path): bool => FormUploadFiles::isInside($path, $directory));
+        if ($paths === []) {
+            return;
+        }
+
+        $held = FormUploadFiles::heldByDrafts($draft->organisation_id, $draft->id)
+            + FormUploadFiles::heldByZaken($draft->organisation_id);
+
+        $disk = Storage::disk('local');
+        foreach ($paths as $path) {
+            if (! isset($held[$path])) {
+                $disk->delete($path);
+            }
+        }
     }
 
     private function deriveName(FormState $state): ?string

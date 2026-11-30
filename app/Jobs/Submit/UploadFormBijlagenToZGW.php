@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Jobs\Submit;
 
-use App\EventForm\Schema\FileUploadFields;
 use App\Models\Zaak;
 use App\Services\Zgw\ZaaktypeBlueprint;
 use App\Services\Zgw\ZgwConnectionConfig;
 use App\Services\Zgw\ZgwResource;
 use App\Support\Uploads\DocumentUploadType;
+use App\Support\Uploads\FormUploadFiles;
 use App\ValueObjects\ZGW\Informatieobject;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -25,8 +25,10 @@ use Woweb\Zgw\Facades\Zgw;
  * enkelvoudiginformatieobjecten and one POST to zaakinformatieobjecten (the
  * same pattern as UploadDocumentAction).
  *
- * The file upload fields come from {@see FileUploadFields}, so a file upload
- * that is added to the form is picked up by this job automatically.
+ * The file upload fields come from {@see FormUploadFiles::inValues()}, so a
+ * file upload that is added to the form is picked up by this job automatically.
+ *
+ * Each local file is removed once it has been uploaded and linked to the zaak.
  */
 final class UploadFormBijlagenToZGW implements ShouldQueue
 {
@@ -49,35 +51,10 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
             return;
         }
 
-        // Bouw een platte map: pad → originele bestandsnaam.
-        // `storeFileNamesIn("{key}_namen")` schrijft na het opslaan de
-        // originele naam automatisch in de snapshot:
-        //   - enkelvoudig veld: values["{key}_namen"] = 'Plan A.pdf'
-        //   - meervoudig veld:  values["{key}_namen"] = {pad: 'Bijlage.pdf', …}
-        // Bij ontbrekende namen (oudere snapshots met preserveFilenames) valt
-        // 't terug op basename() van het pad.
+        // Flat map of stored path => original file name, read from the file
+        // upload fields of the snapshot.
         /** @var array<string, string> $bestandPaden  pad => originele naam */
-        $bestandPaden = [];
-        foreach (FileUploadFields::keys() as $key) {
-            $value = $values[$key] ?? null;
-            $namen = $values["{$key}_namen"] ?? null;
-
-            if (is_string($value) && $value !== '') {
-                $bestandPaden[$value] = is_string($namen) && $namen !== '' ? $namen : basename($value);
-
-                continue;
-            }
-            if (is_array($value)) {
-                foreach ($value as $entry) {
-                    if (is_string($entry) && $entry !== '') {
-                        $origineleNaam = is_array($namen) && isset($namen[$entry]) && is_string($namen[$entry])
-                            ? $namen[$entry]
-                            : basename($entry);
-                        $bestandPaden[$entry] = $origineleNaam;
-                    }
-                }
-            }
-        }
+        $bestandPaden = FormUploadFiles::inValues($values);
 
         if ($bestandPaden === []) {
             return;
@@ -95,11 +72,11 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
         //      de form-request had moeten draaien.
         /** @var FilesystemAdapter $disk */
         $disk = Storage::disk('local');
-        $toegestanePrefix = sprintf('event-form-uploads/%s/', $this->zaak->organisation?->uuid);
+        $toegestanePrefix = FormUploadFiles::directoryOf($this->zaak->organisation);
         /** @var array<string, string> $aanwezig  pad => originele naam */
         $aanwezig = [];
         foreach ($bestandPaden as $pad => $origineleNaam) {
-            if (str_contains($pad, '..') || ! str_starts_with($pad, $toegestanePrefix)) {
+            if (! FormUploadFiles::isInside($pad, $toegestanePrefix)) {
                 Log::critical('UploadFormBijlagenToZGW: bijlage-pad buiten de eigen upload-map geweigerd', [
                     'zaak_id' => $this->zaak->id,
                     'organisation_uuid' => $this->zaak->organisation?->uuid,
@@ -159,6 +136,13 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
                 'zaak' => $this->zaak->zgw_zaak_url,
                 'informatieobject' => $info->url,
             ]);
+
+            // The file now lives in the Documenten API and is linked to the
+            // zaak, so the local copy has served its purpose. It is removed
+            // per file, only after both calls succeeded: a failure before this
+            // point leaves the file in place for the retry, and a retry after
+            // a later file failed does not upload this one a second time.
+            $disk->delete($pad);
 
             activity('document')
                 ->event('created')

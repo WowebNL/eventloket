@@ -24,10 +24,17 @@ use Woweb\Zgw\Facades\Zgw;
  *
  * Wordt aan het einde van GenerateSubmissionPdf::handle() gedispatched
  * — als de PDF-write faalt slaan we deze stap automatisch over.
+ *
+ * The local file is removed once it has been uploaded and linked to the zaak.
  */
 final class UploadSubmissionPdfToZGW implements ShouldQueue
 {
     use Queueable;
+
+    /**
+     * The file name the application PDF carries in the Documenten API.
+     */
+    public const FILE_NAME = 'aanvraagformulier.pdf';
 
     public function __construct(public readonly Zaak $zaak) {}
 
@@ -66,7 +73,7 @@ final class UploadSubmissionPdfToZGW implements ShouldQueue
             'titel' => 'Aanvraagformulier '.$this->zaak->reference_data->naam_evenement,
             'auteur' => 'Eventloket',
             'taal' => 'dut',
-            'bestandsnaam' => 'aanvraagformulier.pdf',
+            'bestandsnaam' => self::FILE_NAME,
             'bestandsomvang' => strlen($content),
             'formaat' => 'application/pdf',
             'inhoud' => base64_encode($content),
@@ -92,6 +99,13 @@ final class UploadSubmissionPdfToZGW implements ShouldQueue
             ->log(__('activity/event.created'));
 
         $this->zaak->clearZgwCache();
+
+        // The PDF now lives in the Documenten API and is linked to the zaak.
+        // Removed only after the document cache was cleared, so a confirmation
+        // mail that no longer finds the local file reads a document list that
+        // already holds it (see SubmissionConfirmation::attachments()). A
+        // failure before this point leaves the file in place for the retry.
+        Storage::disk('local')->delete($path);
     }
 
     private function resolveInformatieobjecttype(): string
