@@ -84,9 +84,19 @@ return [
             'cache_ttl' => (int) env('MAP_TILES_CACHE_TTL', 86400),
 
             /*
-             * Request timeout per tile, in seconds.
+             * Request timeout per tile, in seconds, when the report is
+             * rendered in the background (the submission PDF).
              */
             'timeout' => (int) env('MAP_TILES_TIMEOUT', 8),
+
+            /*
+             * Request timeout per tile, in seconds, when the report is
+             * rendered while a user waits on the response (the summary step of
+             * the form). Kept short so a slow tile service cannot hold up the
+             * page; the first failure also stops further tile requests for
+             * that report.
+             */
+            'request_timeout' => (int) env('MAP_TILES_REQUEST_TIMEOUT', 3),
 
             /*
              * A 512x512 canvas drawn from 256x256 tiles needs at most a 3x3
@@ -107,6 +117,20 @@ return [
              */
             'max_background_maps' => (int) env('MAP_TILES_MAX_BACKGROUND_MAPS', 5),
         ],
+    ],
+
+    'editing' => [
+
+        /*
+         * Most vertices a map field may hold, summed over all its shapes, for
+         * those shapes to stay editable on the map. Vertex editing puts a
+         * marker on every vertex and between every pair of them, and the cost
+         * of turning it on grows faster than the number of vertices, so a long
+         * route read from a GPX file can hang the browser tab. Above this
+         * count the shapes are still drawn but cannot be edited on the map;
+         * the field says so and points to replacing the shape instead.
+         */
+        'max_points' => 500,
     ],
 
 ];

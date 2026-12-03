@@ -16,7 +16,7 @@ class RegisterZgwAbonnement extends Command
         {--connection= : Beperk tot één connectie (bijv. main of gemeente_5)}
         {--dry-run : Simuleer zonder iets aan te maken of op te slaan}';
 
-    protected $description = 'Registreert per ZGW-connectie een Open Notificaties abonnement op onze gedeelde webhook, met een scoped Passport-token in het auth-veld';
+    protected $description = 'Registreert per ZGW-connectie een Open Notificaties abonnement op onze gedeelde webhook, met in het auth-veld een scoped Passport-token of, bij webhook_auth=static, een kort token';
 
     public function handle(ZgwConnectionResolver $resolver, AbonnementRegistrar $registrar): int
     {
@@ -58,6 +58,7 @@ class RegisterZgwAbonnement extends Command
             AbonnementRegistrationOutcome::Created => 'Nieuw abonnement aangemaakt.',
             AbonnementRegistrationOutcome::Updated => 'Bestaand abonnement bijgewerkt met een nieuw token.',
             AbonnementRegistrationOutcome::SkippedNoNotificatiesUrl => 'Geen notificaties-URL geconfigureerd, overgeslagen.',
+            AbonnementRegistrationOutcome::RefusedSharedInstance => 'Overgeslagen: op deze Notificaties API staat al het abonnement van een andere connectie (ook als de URL van main is overgenomen). Geef deze connectie een eigen Notificaties API.',
             AbonnementRegistrationOutcome::DryRun => '[DRY-RUN] Zou een scoped token aanvragen en een abonnement aanmaken/bijwerken.',
         };
     }
