@@ -10,9 +10,12 @@ import { schrijfGpxMetPunten } from './helpers/gpx-fixture.mjs';
  * time in the number of vertices.
  *
  * Above the configured cap (maps.editing.max_points, 500) the route is still
- * drawn, but it is not made editable, the edit mode of the toolbar leaves it
- * alone, and a message under the map says how to change it instead. Below
- * the cap nothing changes. Uploading another file crosses the cap either way.
+ * drawn, but it is not made editable and the edit mode of the toolbar leaves
+ * it alone. A message under the map says how to change it instead, but only
+ * once someone tries to: it shows while a toolbar mode that changes existing
+ * shapes is on, not right after an upload, and not for the eraser or for
+ * drawing. Below the cap nothing changes. Uploading another file crosses the
+ * cap either way.
  *
  * The routes are generated per test (see helpers/gpx-fixture.mjs) and the
  * background tiles are answered locally, so no external service is involved.
@@ -105,6 +108,11 @@ async function klikBewerkModus(kaart) {
     await kaart.locator('a.leaflet-buttons-control-button:has(.leaflet-pm-icon-edit)').first().click();
 }
 
+/** Turn a Geoman mode on or off through its own API, as its toolbar does. */
+async function zetModus(kaart, methode) {
+    await kaart.evaluate((el, naam) => el.__leafletMap.pm[naam](), methode);
+}
+
 /** Toggle the removal mode (the eraser) with the toolbar button. */
 async function klikGumModus(kaart) {
     await kaart.locator('a.leaflet-buttons-control-button:has(.leaflet-pm-icon-delete)').first().click();
@@ -139,14 +147,44 @@ test('map: a route above the point cap is drawn but not editable', { tag: '@smok
     let kaart = await naarRouteKaart(page);
 
     await uploadGpx(page, kaart, schrijfGpxMetPunten(testInfo, BOVEN_LIMIET), BOVEN_LIMIET);
+    await expect(hoekpunten(kaart)).toHaveCount(0);
+    // The upload itself went fine, so no message yet.
+    await page.waitForTimeout(500);
+    await expect(melding(page)).toBeHidden();
+
+    // The edit mode of the toolbar must leave the route alone as well, and
+    // that attempt is when the message shows.
+    await klikBewerkModus(kaart);
     await expect(melding(page)).toBeVisible();
     await expect(melding(page)).toContainText(MELDING);
-    await expect(hoekpunten(kaart)).toHaveCount(0);
-
-    // The edit mode of the toolbar must leave the route alone as well.
-    await klikBewerkModus(kaart);
+    await expect(melding(page)).toHaveAttribute('role', 'status');
     await page.waitForTimeout(1_000);
     await expect(hoekpunten(kaart)).toHaveCount(0);
+
+    // Turning the edit mode off again hides the message.
+    await klikBewerkModus(kaart);
+    await expect(melding(page)).toBeHidden();
+
+    // The other modes that change an existing shape count as an attempt too.
+    for (const [aan, uit] of [
+        ['enableGlobalDragMode', 'disableGlobalDragMode'],
+        ['enableGlobalRotateMode', 'disableGlobalRotateMode'],
+    ]) {
+        await zetModus(kaart, aan);
+        await expect(melding(page), aan).toBeVisible();
+        await zetModus(kaart, uit);
+        await expect(melding(page), uit).toBeHidden();
+    }
+    await kaart.evaluate((el) => el.__leafletMap.pm.enableDraw('Cut'));
+    await expect(melding(page), 'cut mode').toBeVisible();
+    await kaart.evaluate((el) => el.__leafletMap.pm.disableDraw());
+    await expect(melding(page)).toBeHidden();
+
+    // Drawing a new shape does not change the long route, so no message.
+    await kaart.evaluate((el) => el.__leafletMap.pm.enableDraw('Line'));
+    await page.waitForTimeout(300);
+    await expect(melding(page), 'draw mode').toBeHidden();
+    await kaart.evaluate((el) => el.__leafletMap.pm.disableDraw());
 
     // Loading the stored route again takes the other path: the map draws it
     // from the state when the page opens. Count every vertex marker that is
@@ -174,9 +212,11 @@ test('map: a route above the point cap is drawn but not editable', { tag: '@smok
     kaart = await wachtOpKaart(page);
     await expect.poll(() => puntenOpKaart(kaart), { timeout: 15_000 }).toBe(BOVEN_LIMIET);
     expect(await page.evaluate(() => window.__vertexMarkersAdded), 'no vertex marker may be created while the page loads').toBe(0);
-    await expect(melding(page)).toBeVisible();
     await expect(hoekpunten(kaart)).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await expect(melding(page), 'no message when a stored route opens again').toBeHidden();
     await klikBewerkModus(kaart);
+    await expect(melding(page)).toBeVisible();
     await page.waitForTimeout(1_000);
     await expect(hoekpunten(kaart)).toHaveCount(0);
 
@@ -193,7 +233,8 @@ test('map: uploading another route crosses the point cap both ways', { tag: '@sm
     await klikBewerkModus(kaart);
     await expect(hoekpunten(kaart)).toHaveCount(ONDER_LIMIET, { timeout: 15_000 });
 
-    // Above the cap: the vertex markers go and the message shows.
+    // Above the cap: the vertex markers go, and with the edit mode still on
+    // the message shows.
     await uploadGpx(page, kaart, schrijfGpxMetPunten(testInfo, BOVEN_LIMIET), BOVEN_LIMIET);
     await expect(melding(page)).toBeVisible();
     await page.waitForTimeout(1_000);
@@ -224,11 +265,14 @@ test('map: a route above the point cap can still be removed with the eraser', { 
     const kaart = await naarRouteKaart(page);
 
     await uploadGpx(page, kaart, schrijfGpxMetPunten(testInfo, BOVEN_LIMIET), BOVEN_LIMIET);
-    await expect(melding(page)).toBeVisible();
     await expect.poll(() => featuresInState(kaart), { timeout: 15_000 }).toBe(1);
+    await expect(melding(page)).toBeHidden();
 
-    // Erase the route the way a user does: eraser on, click the line.
+    // Erase the route the way a user does: eraser on, click the line. The
+    // eraser works above the cap, so it does not show the message.
     await klikGumModus(kaart);
+    await page.waitForTimeout(300);
+    await expect(melding(page), 'eraser mode').toBeHidden();
     await kaart.locator('path.leaflet-interactive').first().click();
     await expect.poll(() => kaart.evaluate((el) => el.__featureGroup.getLayers().length), { timeout: 10_000 }).toBe(0);
     await expect.poll(() => featuresInState(kaart), { timeout: 15_000 }).toBe(0);

@@ -587,13 +587,26 @@
                 }).addTo(map);
                 mapEl.__featureGroup = fg;
 
+                // The message under the map only shows once someone tries to
+                // change a locked shape: while the map is above the cap and a
+                // toolbar mode that changes existing shapes (edit, drag,
+                // rotate or cut) is on. Viewing, drawing and the eraser keep
+                // working above the cap, so they do not show it. Geoman fires
+                // one map event per mode when it is turned on or off.
+                const shapeChangeModes = ['globalEditModeEnabled', 'globalDragModeEnabled', 'globalRotateModeEnabled', 'globalCutModeEnabled'];
+                const shapeChangeModeOn = () => Boolean(map.pm) && shapeChangeModes.some((name) => typeof map.pm[name] === 'function' && map.pm[name]());
+                const updateEditCapMessage = () => {
+                    if ($refs.editCapMessage) {
+                        $refs.editCapMessage.hidden = !(overEditCap && shapeChangeModeOn());
+                    }
+                };
+                map.on('pm:globaleditmodetoggled pm:globaldragmodetoggled pm:globalrotatemodetoggled pm:globalcutmodetoggled', updateEditCapMessage);
+
                 // Keep the shapes on this map out of vertex editing while they
-                // are above the cap, and say so under the map.
+                // are above the cap.
                 const applyEditCap = () => {
                     fg.eachLayer(overEditCap ? lockLayer : unlockLayer);
-                    if ($refs.editCapMessage) {
-                        $refs.editCapMessage.hidden = !overEditCap;
-                    }
+                    updateEditCapMessage();
                 };
                 applyEditCap();
 
