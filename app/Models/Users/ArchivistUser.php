@@ -5,12 +5,12 @@ namespace App\Models\Users;
 use App\Enums\Role;
 use App\Models\Traits\ScopesByRole;
 
-class ArchiveReviewerUser extends MunicipalityUser
+class ArchivistUser extends MunicipalityUser
 {
     use ScopesByRole;
 
     public static function getRole(): Role
     {
-        return Role::ArchiveReviewer;
+        return Role::Archivist;
     }
 }

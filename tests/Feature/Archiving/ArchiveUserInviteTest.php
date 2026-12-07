@@ -1,0 +1,238 @@
+<?php
+
+use App\Enums\ArchiveRole;
+use App\Enums\Role;
+use App\Filament\Municipality\Clusters\Settings\Resources\ArchiveUserResource\Pages\ListArchiveUsers;
+use App\Livewire\AcceptInvites\AcceptMunicipalityInvite;
+use App\Mail\MunicipalityInviteMail;
+use App\Models\Municipality;
+use App\Models\MunicipalityInvite;
+use App\Models\User;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+
+use function Pest\Livewire\livewire;
+
+beforeEach(function () {
+    Filament::setCurrentPanel(Filament::getPanel('municipality'));
+
+    Mail::fake();
+
+    $this->municipality = Municipality::factory()->create();
+
+    $this->municipalityAdmin = User::factory()->create(['role' => Role::MunicipalityAdmin]);
+    $this->municipality->users()->attach($this->municipalityAdmin);
+});
+
+function archiveInvite(Municipality $municipality, string $email, ArchiveRole $archiveRole = ArchiveRole::Coordinator): MunicipalityInvite
+{
+    $invite = MunicipalityInvite::create([
+        'email' => $email,
+        'role' => Role::Archivist,
+        'archive_role' => $archiveRole,
+        'token' => Str::uuid(),
+    ]);
+
+    $invite->municipalities()->attach($municipality->id);
+
+    return $invite;
+}
+
+function signedArchiveInviteUrl(MunicipalityInvite $invite): string
+{
+    return URL::temporarySignedRoute('municipality-invites.accept', now()->addDays(config('invites.expiration_days')), [
+        'token' => $invite->token,
+    ]);
+}
+
+// --- Sending the invite ---
+
+test('a municipality admin can invite an existing reviewer of the municipality', function () {
+    $reviewer = User::factory()->create(['role' => Role::Reviewer, 'email' => 'reviewer@example.com']);
+    $this->municipality->users()->attach($reviewer);
+
+    $this->actingAs($this->municipalityAdmin);
+    Filament::setTenant($this->municipality);
+
+    livewire(ListArchiveUsers::class)
+        ->callAction('invite', [
+            'email' => 'Reviewer@Example.com',
+            'role' => ArchiveRole::Coordinator->value,
+        ])
+        ->assertHasNoActionErrors();
+
+    $invite = MunicipalityInvite::where('email', 'reviewer@example.com')->sole();
+
+    expect($invite->role)->toBe(Role::Archivist)
+        ->and($invite->archive_role)->toBe(ArchiveRole::Coordinator)
+        ->and($invite->municipalities()->pluck('municipalities.id')->all())->toBe([$this->municipality->id]);
+
+    Mail::assertSent(MunicipalityInviteMail::class, fn (MunicipalityInviteMail $mail) => $mail->hasTo('reviewer@example.com'));
+});
+
+test('an invite is refused for an account that cannot hold an archive right here', function (Closure $makeUser) {
+    $user = $makeUser($this->municipality);
+
+    $this->actingAs($this->municipalityAdmin);
+    Filament::setTenant($this->municipality);
+
+    livewire(ListArchiveUsers::class)
+        ->callAction('invite', [
+            'email' => $user->email,
+            'role' => ArchiveRole::Reviewer->value,
+        ])
+        ->assertHasActionErrors(['email']);
+
+    expect(MunicipalityInvite::where('email', $user->email)->exists())->toBeFalse();
+})->with([
+    'already in the archive team' => [function (Municipality $municipality) {
+        $user = User::factory()->create(['role' => Role::Reviewer]);
+        $municipality->users()->attach($user, ['archive_role' => ArchiveRole::Coordinator->value]);
+
+        return $user;
+    }],
+    'an organiser account' => [fn () => User::factory()->create(['role' => Role::Organiser])],
+    'a deleted account' => [function () {
+        $user = User::factory()->create(['role' => Role::Reviewer]);
+        $user->delete();
+
+        return $user;
+    }],
+]);
+
+// --- Accepting as an existing account ---
+
+test('an existing reviewer of the municipality accepts and keeps their role', function () {
+    $reviewer = User::factory()->create(['role' => Role::Reviewer]);
+    $this->municipality->users()->attach($reviewer);
+
+    $invite = archiveInvite($this->municipality, $reviewer->email, ArchiveRole::Reviewer);
+
+    $this->actingAs($reviewer);
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->call('acceptInvite')
+        ->assertRedirect(route('filament.municipality.pages.dashboard', ['tenant' => $this->municipality->id]));
+
+    $user = User::find($reviewer->id);
+
+    expect($user->role)->toBe(Role::Reviewer)
+        ->and($user->archiveRoleIn($this->municipality->id))->toBe(ArchiveRole::Reviewer)
+        ->and($user->municipalities()->count())->toBe(1)
+        ->and(MunicipalityInvite::find($invite->id))->toBeNull();
+});
+
+test('an existing account that is not linked to the municipality yet accepts and keeps their role', function () {
+    Filament::setTenant(null);
+    $otherMunicipality = Municipality::factory()->create();
+
+    $coordinator = User::factory()->create(['role' => Role::Coordinator]);
+    $otherMunicipality->users()->attach($coordinator);
+
+    $invite = archiveInvite($this->municipality, $coordinator->email);
+
+    $this->actingAs($coordinator);
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->call('acceptInvite')
+        ->assertRedirect();
+
+    $user = User::find($coordinator->id);
+
+    expect($user->role)->toBe(Role::Coordinator)
+        ->and($user->archiveRoleIn($this->municipality->id))->toBe(ArchiveRole::Coordinator)
+        // The right is granted only where the invite was for.
+        ->and($user->archiveRoleIn($otherMunicipality->id))->toBeNull()
+        ->and($user->municipalities()->pluck('municipalities.id')->sort()->values()->all())
+        ->toBe(collect([$this->municipality->id, $otherMunicipality->id])->sort()->values()->all())
+        ->and(MunicipalityInvite::find($invite->id))->toBeNull();
+});
+
+test('an account of another kind cannot accept an archive invite', function () {
+    $organiser = User::factory()->create(['role' => Role::Organiser]);
+
+    $invite = archiveInvite($this->municipality, $organiser->email);
+
+    $this->actingAs($organiser);
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->call('acceptInvite')
+        ->assertNotified(__('shared/pages/accept-invite.not_acceptable'))
+        ->assertNoRedirect();
+
+    expect($organiser->refresh()->role)->toBe(Role::Organiser)
+        ->and($organiser->municipalities()->count())->toBe(0)
+        ->and(MunicipalityInvite::find($invite->id))->not->toBeNull();
+});
+
+test('an existing account that is not logged in is asked to log in instead of registering', function () {
+    $reviewer = User::factory()->create(['role' => Role::Reviewer]);
+    $this->municipality->users()->attach($reviewer);
+
+    $invite = archiveInvite($this->municipality, $reviewer->email);
+    $url = signedArchiveInviteUrl($invite);
+
+    $this->get($url)
+        ->assertOk()
+        ->assertSee(__('shared/pages/accept-invite.existing_account'))
+        ->assertSee(Filament::getPanel('municipality')->getLoginUrl(), false)
+        ->assertDontSee(__('organiser/pages/auth/register.form.phone.label'));
+
+    // After logging in, the login page sends the invitee back to the invite.
+    expect(session('url.intended'))->toBe($url);
+});
+
+// --- Accepting as a new account ---
+
+test('a new user registers through the invite as an archivist with the archive right', function () {
+    $invite = archiveInvite($this->municipality, 'new-archivist@example.com', ArchiveRole::Reviewer);
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->fillForm([
+            'name' => 'New Archivist',
+            'phone' => '0612345678',
+            'password' => 'password',
+            'passwordConfirmation' => 'password',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors()
+        ->assertRedirect(route('filament.municipality.pages.dashboard', ['tenant' => $this->municipality->id]));
+
+    $user = User::where('email', 'new-archivist@example.com')->sole();
+
+    expect($user->role)->toBe(Role::Archivist)
+        ->and($user->archiveRoleIn($this->municipality->id))->toBe(ArchiveRole::Reviewer)
+        ->and(MunicipalityInvite::find($invite->id))->toBeNull();
+});
+
+// --- Logged in with another account ---
+
+test('someone logged in with another account sees a notice with a logout button', function () {
+    $invite = archiveInvite($this->municipality, 'invitee@example.com');
+    $url = signedArchiveInviteUrl($invite);
+
+    $this->actingAs($this->municipalityAdmin);
+
+    $this->get($url)
+        ->assertOk()
+        ->assertSee(__('shared/pages/accept-invite.other_account', ['email' => $this->municipalityAdmin->email]))
+        ->assertSee(__('shared/pages/accept-invite.logout'))
+        ->assertDontSee(__('advisor/pages/auth/accept-advisory-invite.button'));
+});
+
+test('logging out from the invite leaves the invite open and logs the other account out', function () {
+    $invite = archiveInvite($this->municipality, 'invitee@example.com');
+
+    $this->actingAs($this->municipalityAdmin);
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->call('logout')
+        ->assertRedirect();
+
+    $this->assertGuest();
+    expect(MunicipalityInvite::find($invite->id))->not->toBeNull()
+        ->and($this->municipalityAdmin->refresh()->municipalities()->pluck('municipalities.id')->all())
+        ->toBe([$this->municipality->id]);
+});

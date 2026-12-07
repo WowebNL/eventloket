@@ -2,19 +2,23 @@
 
 namespace App\Filament\Municipality\Clusters\Settings\Resources;
 
+use App\Enums\ArchiveRole;
 use App\Enums\Role;
 use App\Filament\Municipality\Clusters\Settings;
 use App\Filament\Municipality\Clusters\Settings\Resources\ArchiveUserResource\Pages\EditArchiveUser;
 use App\Filament\Municipality\Clusters\Settings\Resources\ArchiveUserResource\Pages\ListArchiveUsers;
 use App\Filament\Shared\Pages\EditProfile;
+use App\Filament\Shared\Tables\ArchiveRoleColumn;
+use App\Models\Municipality;
 use App\Models\User;
 use App\Models\Users\MunicipalityUser;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,9 +51,12 @@ class ArchiveUserResource extends Resource
             ->components([
                 EditProfile::getFirstNameFormComponent(),
                 EditProfile::getLastNameFormComponent(),
-                Select::make('role')
-                    ->label(__('municipality/resources/archive_user.columns.role.label'))
-                    ->options(self::roleOptions())
+                // The archive right in this municipality, stored on the
+                // municipality_user pivot by EditArchiveUser. The user's role
+                // is managed on the user screens and is left alone here.
+                Select::make('archive_role')
+                    ->label(__('municipality/resources/archive_user.columns.archive_role.label'))
+                    ->options(ArchiveRole::options())
                     ->selectablePlaceholder(false)
                     ->required(),
             ]);
@@ -63,25 +70,16 @@ class ArchiveUserResource extends Resource
                     ->label(__('municipality/resources/archive_user.columns.name.label'))
                     ->description(fn (User $record): string => $record->email)
                     ->searchable(),
-                SelectColumn::make('role')
-                    ->label(__('municipality/resources/archive_user.columns.role.label'))
-                    ->options(self::roleOptions())
-                    // An inline editable column saves without consulting the
-                    // model policy, so the policy check is applied here.
-                    ->disabled(fn (User $record): bool => ! auth()->user()->can('update', $record))
-                    ->selectablePlaceholder(false)
-                    ->afterStateUpdated(function () {
-                        Notification::make()
-                            ->title(__('municipality/resources/archive_user.columns.role.notification'))
-                            ->success()
-                            ->send();
-                    }),
+                ArchiveRoleColumn::make(allowNone: false),
+                TextColumn::make('role')
+                    ->label(__('municipality/resources/archive_user.columns.role.label')),
             ])
             ->filters([
                 //
             ])
             ->recordActions([
                 EditAction::make(),
+                self::revokeArchiveRoleAction(),
             ])
             ->toolbarActions([
                 //
@@ -89,27 +87,50 @@ class ArchiveUserResource extends Resource
     }
 
     /**
-     * The roles this screen may hand out. It manages the archive team, so it
-     * offers the two archive roles plus the regular municipality roles an
-     * archivist can be moved back to. Handing out the municipality admin roles
-     * belongs on the municipality admin screen, not here.
-     *
-     * @return array<string, string>
+     * Take the archive right in this municipality away. The account itself
+     * stays: a user with another role keeps that role and their membership of
+     * the municipality. An archivist has no other function here, so they are
+     * also detached from the municipality.
      */
-    private static function roleOptions(): array
+    public static function revokeArchiveRoleAction(): Action
     {
-        return [
-            Role::ArchiveCoordinator->value => Role::ArchiveCoordinator->getLabel(),
-            Role::ArchiveReviewer->value => Role::ArchiveReviewer->getLabel(),
-            Role::Reviewer->value => Role::Reviewer->getLabel(),
-            Role::Coordinator->value => Role::Coordinator->getLabel(),
-        ];
+        return Action::make('revokeArchiveRole')
+            ->label(__('municipality/resources/archive_user.actions.revoke.label'))
+            ->icon('heroicon-o-user-minus')
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalDescription(__('municipality/resources/archive_user.actions.revoke.description'))
+            ->authorize(fn (MunicipalityUser $record): bool => auth()->user()->can('update', $record))
+            ->action(function (MunicipalityUser $record): void {
+                $tenant = Filament::getTenant();
+
+                if (! $tenant instanceof Municipality) {
+                    return;
+                }
+
+                if ($record->role === Role::Archivist) {
+                    $record->municipalities()->detach($tenant->id);
+                } else {
+                    $record->setArchiveRoleIn($tenant->id, null);
+                }
+
+                Notification::make()
+                    ->title(__('municipality/resources/archive_user.actions.revoke.notification'))
+                    ->success()
+                    ->send();
+            });
     }
 
     public static function getEloquentQuery(): Builder
     {
+        $tenant = Filament::getTenant();
+
+        if (! $tenant instanceof Municipality) {
+            return parent::getEloquentQuery()->whereRaw('1 = 0');
+        }
+
         /** @phpstan-ignore-next-line */
-        return parent::getEloquentQuery()->archivists();
+        return parent::getEloquentQuery()->archivists($tenant->id);
     }
 
     public static function getPages(): array

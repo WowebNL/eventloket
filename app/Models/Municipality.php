@@ -188,7 +188,7 @@ class Municipality extends Model implements HasGeometry
     /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class);
+        return $this->belongsToMany(User::class)->withPivot('archive_role');
     }
 
     /** @return HasMany<Zaaktype, $this> */

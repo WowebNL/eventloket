@@ -41,8 +41,7 @@ class ZgwConnectionConfig
      * @var array<int, Role>
      */
     private const ARCHIVE_ROLES = [
-        Role::ArchiveCoordinator,
-        Role::ArchiveReviewer,
+        Role::Archivist,
     ];
 
     /**

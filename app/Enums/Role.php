@@ -14,8 +14,10 @@ enum Role: string implements HasLabel
     case Advisor = 'advisor'; // Adviesdienst medewerker
     case Organiser = 'organiser'; // Organisator
     case KoppelingBeheerder = 'koppeling_beheerder'; // Koppeling beheerder (ZGW-connectie en mapping)
-    case ArchiveCoordinator = 'archive_coordinator'; // Archief coördinator
-    case ArchiveReviewer = 'archive_reviewer'; // Archief beoordelaar
+    // Municipality staff that only does archive work. The role grants no
+    // archive right by itself: those are held per municipality on the
+    // municipality_user pivot (see ArchiveRole), next to any role.
+    case Archivist = 'archivist';
 
     public function getLabel(): string
     {

@@ -13,6 +13,7 @@ use App\Rules\UniqueUserEmail;
 use Filament\Auth\Events\Registered;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Pages\SimplePage;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
@@ -31,6 +32,13 @@ abstract class AbstractAcceptInvite extends SimplePage implements HasSchemas
 
     #[Locked]
     public AdminInvite|AdvisoryInvite|MunicipalityInvite|OrganisationInvite $invite;
+
+    /**
+     * The signed url this invite was opened on, to come back to after logging
+     * out of another account.
+     */
+    #[Locked]
+    public string $inviteUrl = '';
 
     abstract protected function getInviteModel(): AdminInvite|AdvisoryInvite|MunicipalityInvite|OrganisationInvite;
 
@@ -55,6 +63,14 @@ abstract class AbstractAcceptInvite extends SimplePage implements HasSchemas
         }
 
         $this->invite = $invite;
+
+        $this->inviteUrl = request()->fullUrl();
+
+        // An invitee who already has an account logs in first and accepts
+        // afterwards; the login page sends them back here.
+        if (! auth()->check() && $this->inviteeHasAccount()) {
+            session()->put('url.intended', $this->inviteUrl);
+        }
 
         /** @phpstan-ignore-next-line */
         $this->form->fill([
@@ -111,6 +127,15 @@ abstract class AbstractAcceptInvite extends SimplePage implements HasSchemas
             abort(403);
         }
 
+        if (! $this->canBeAcceptedBy($user)) {
+            Notification::make()
+                ->title(__('shared/pages/accept-invite.not_acceptable'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $this->attachTenantRelation($user);
 
         if ($this->getPanelName() == 'admin') {
@@ -122,6 +147,53 @@ abstract class AbstractAcceptInvite extends SimplePage implements HasSchemas
 
         $routeParams = $this->getTenantId() ? ['tenant' => $this->getTenantId()] : [];
         $this->redirect(route('filament.'.$this->getPanelName().'.pages.dashboard', $routeParams));
+    }
+
+    /**
+     * Log out of an account that is not the invitee's, and come back to the
+     * invite to accept it with the right account.
+     */
+    public function logout(): void
+    {
+        auth()->logout();
+
+        session()->invalidate();
+        session()->regenerateToken();
+
+        $this->redirect($this->inviteUrl);
+    }
+
+    /**
+     * Whether an account (also a deactivated one) already uses the invited
+     * address. Such an invitee cannot register again and has to log in.
+     */
+    public function inviteeHasAccount(): bool
+    {
+        return User::withTrashed()->where('email', strtolower($this->invite->email))->exists();
+    }
+
+    /**
+     * Whether someone is logged in with an account other than the invitee's.
+     */
+    public function isLoggedInAsSomeoneElse(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->email !== strtolower($this->invite->email);
+    }
+
+    public function getLoginUrl(): string
+    {
+        return Filament::getPanel($this->getPanelName())->getLoginUrl() ?? url('/');
+    }
+
+    /**
+     * Whether this existing account can take on the invite. By default every
+     * account can; a panel may limit it to the kind of user it serves.
+     */
+    protected function canBeAcceptedBy(User $user): bool
+    {
+        return true;
     }
 
     #[Layout('filament-panels::components.layout.simple')]

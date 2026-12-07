@@ -54,12 +54,12 @@ Eens per maand anonimiseert Eventloket organisatoraccounts die geen zaken meer h
 
 **Voor wie:** Gemeenten (archiefcoördinator, archiefbeoordelaar, beheerder)
 
-- Twee nieuwe rollen in het gemeenteportaal: **Archiefcoördinator** en **Archiefbeoordelaar**. De beheerder van de gemeente nodigt ze uit via **Instellingen**.
-- Een nieuw onderdeel **Archief**, alleen voor die twee rollen.
+- Twee nieuwe archiefrechten in het gemeenteportaal: **Archiefcoördinator** en **Archiefbeoordelaar**. Een archiefrecht geldt per gemeente en komt naast de eigen rol: een behandelaar of beheerder die archiefcoördinator wordt, blijft ook behandelaar of beheerder. De beheerder van de gemeente nodigt nieuwe en bestaande gebruikers uit via **Instellingen**, of geeft een behandelaar het recht in de lijst met behandelaars. Wie alleen archiefwerk doet, krijgt de rol **Archiefmedewerker**.
+- Een nieuw onderdeel **Archief**, alleen voor wie in die gemeente een archiefrecht heeft.
 - De coördinator stelt een vernietigingslijst samen uit zaken die volgens het zaaksysteem vernietigd mogen worden (archiefnominatie "vernietigen" en een verstreken archiefactiedatum) en biedt hem aan ter beoordeling. De beoordelaar geeft akkoord of vraagt om wijzigingen. Daarna bevestigt de coördinator de vernietiging.
 - Na de vernietiging volgt een permanent vernietigingsrapport (PDF), met een eigen batchnummer, de datum en wijze van vernietiging, de coördinator en per zaak de grondslag en wat er met het formulierinzending-object is gebeurd.
 - Vernietigen gebeurt alleen voor zaken op het zaaksysteem van Eventloket zelf. Een gemeente met een eigen zaaksysteem ziet wel de rapporten, maar kan geen vernietigingslijst maken; zij vernietigt in haar eigen systeem.
-- Archiefgebruikers zien de inhoud van documenten ten minste tot en met vertrouwelijkheid Confidentieel, ook als de koppeling dat voor andere gemeentegebruikers lager instelt.
+- Archiefmedewerkers zien de inhoud van documenten ten minste tot en met vertrouwelijkheid Confidentieel, ook als de koppeling dat voor andere gemeentegebruikers lager instelt. Een behandelaar of beheerder met een archiefrecht ziet documenten zoals de koppeling dat voor zijn eigen rol instelt.
 
 ### Eventloket ruimt zijn eigen gegevens op na vernietiging
 

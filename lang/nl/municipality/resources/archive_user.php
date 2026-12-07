@@ -10,7 +10,11 @@ return [
         ],
         'role' => [
             'label' => 'Rol',
-            'notification' => 'Rol gewijzigd',
+        ],
+        'archive_role' => [
+            'label' => 'Archiefrecht',
+            'none' => 'Geen',
+            'notification' => 'Archiefrecht gewijzigd',
         ],
     ],
 
@@ -24,15 +28,23 @@ return [
                     'label' => 'E-mailadres',
                     'validation' => [
                         'already_invited' => 'Dit e-mailadres is al uitgenodigd.',
+                        'already_archive_user' => 'Dit account heeft al een archiefrecht in deze gemeente.',
+                        'not_a_municipality_account' => 'Dit e-mailadres hoort bij een account dat niet bij een gemeente kan horen.',
+                        'deleted_account' => 'Dit e-mailadres hoort bij een verwijderd account.',
                     ],
                 ],
                 'role' => [
-                    'label' => 'Rol',
+                    'label' => 'Archiefrecht',
                 ],
             ],
             'notification' => [
                 'title' => 'Uitnodiging verstuurd',
             ],
+        ],
+        'revoke' => [
+            'label' => 'Archiefrecht intrekken',
+            'description' => 'De gebruiker verliest het archiefrecht in deze gemeente. Een eigen rol, zoals behandelaar, blijft behouden. Een archiefmedewerker zonder andere rol wordt ook van de gemeente losgekoppeld.',
+            'notification' => 'Archiefrecht ingetrokken',
         ],
     ],
 ];

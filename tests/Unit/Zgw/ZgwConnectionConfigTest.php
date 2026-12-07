@@ -304,13 +304,13 @@ it('never lets a connection narrow the archive roles below the floor', function 
         // A behandelaar on that same connection does follow it down.
         ->and(ZgwConnectionConfig::documentVisibilityForRole('gemeente_9', Role::Reviewer))
         ->toBe(DocumentVertrouwelijkheden::atMost('intern'));
-})->with([Role::ArchiveCoordinator, Role::ArchiveReviewer]);
+})->with([Role::Archivist]);
 
 it('does let a connection widen the archive roles past the floor', function () {
     Config::set('zgw.connections.gemeente_9.vertrouwelijkheid_map.visibility', [
-        Role::ArchiveCoordinator->value => 'zeer_geheim',
+        Role::Archivist->value => 'zeer_geheim',
     ]);
 
-    expect(ZgwConnectionConfig::documentVisibilityForRole('gemeente_9', Role::ArchiveCoordinator))
+    expect(ZgwConnectionConfig::documentVisibilityForRole('gemeente_9', Role::Archivist))
         ->toBe(DocumentVertrouwelijkheden::atMost('zeer_geheim'));
 });

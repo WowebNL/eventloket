@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ArchiveRole;
 use App\Enums\DestructionListStatus;
 use App\Enums\Role;
 use App\Models\Archiving\DestructionList;
@@ -11,11 +12,11 @@ beforeEach(function () {
     $this->municipality = Municipality::factory()->create();
     $this->otherMunicipality = Municipality::factory()->create();
 
-    $this->coordinator = User::factory()->create(['role' => Role::ArchiveCoordinator]);
-    $this->municipality->users()->attach($this->coordinator);
+    $this->coordinator = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($this->coordinator, ['archive_role' => ArchiveRole::Coordinator->value]);
 
-    $this->archiveReviewer = User::factory()->create(['role' => Role::ArchiveReviewer]);
-    $this->municipality->users()->attach($this->archiveReviewer);
+    $this->archiveReviewer = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($this->archiveReviewer, ['archive_role' => ArchiveRole::Reviewer->value]);
 
     $this->reviewer = User::factory()->create(['role' => Role::Reviewer]);
     $this->municipality->users()->attach($this->reviewer);

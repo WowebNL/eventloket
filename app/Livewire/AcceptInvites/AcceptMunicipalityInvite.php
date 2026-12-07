@@ -2,10 +2,12 @@
 
 namespace App\Livewire\AcceptInvites;
 
+use App\Enums\ArchiveRole;
 use App\Enums\Role;
 use App\Models\Municipality;
 use App\Models\MunicipalityInvite;
 use App\Models\User;
+use App\Models\Users\MunicipalityUser;
 use Illuminate\Contracts\Support\Htmlable;
 
 class AcceptMunicipalityInvite extends AbstractAcceptInvite
@@ -34,17 +36,51 @@ class AcceptMunicipalityInvite extends AbstractAcceptInvite
         return $municipality?->id;
     }
 
+    /**
+     * Link the user to the invited municipalities. An existing account may
+     * already belong to one of them, so the link is only added when missing.
+     * An archive invite also grants the archive right in those
+     * municipalities, next to the user's role, which stays as it is.
+     */
     protected function attachTenantRelation(User $user): void
     {
-        foreach ($this->invite->municipalities as $key => $municipality) {
-            /** @var Municipality $municipality */
-            $municipality->users()->attach($user);
+        /** @var MunicipalityInvite $invite */
+        $invite = $this->invite;
+
+        /** @var ArchiveRole|null $archiveRole */
+        $archiveRole = $invite->archive_role;
+
+        $pivot = $archiveRole !== null ? ['archive_role' => $archiveRole->value] : [];
+
+        $links = [];
+
+        foreach ($invite->municipalities as $municipality) {
+            $links[$municipality->getKey()] = $pivot;
         }
+
+        $user->municipalities()->syncWithoutDetaching($links);
+
+        $user->unsetRelation('municipalities');
+    }
+
+    /**
+     * An archive right is held next to the role of a municipality account, so
+     * only such an account can take on an archive invite.
+     */
+    protected function canBeAcceptedBy(User $user): bool
+    {
+        /** @var MunicipalityInvite $invite */
+        $invite = $this->invite;
+
+        return $invite->archive_role === null || $user instanceof MunicipalityUser;
     }
 
     public function getHeading(): string|Htmlable
     {
-        return __('municipality/pages/auth/accept-municipality-invite.heading', ['role' => strtolower($this->getRole()->getLabel())]);
+        /** @var MunicipalityInvite $invite */
+        $invite = $this->invite;
+
+        return __('municipality/pages/auth/accept-municipality-invite.heading', ['role' => strtolower($invite->getInvitedAsLabel())]);
     }
 
     public function getSubheading(): Htmlable|string|null

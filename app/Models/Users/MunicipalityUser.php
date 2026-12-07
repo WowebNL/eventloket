@@ -2,6 +2,7 @@
 
 namespace App\Models\Users;
 
+use App\Enums\ArchiveRole;
 use App\Enums\Role;
 use App\Models\Municipality;
 use App\Models\User;
@@ -18,7 +19,21 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
 {
     public function municipalities(): BelongsToMany
     {
-        return $this->belongsToMany(Municipality::class, 'municipality_user');
+        return $this->belongsToMany(Municipality::class, 'municipality_user')
+            ->withPivot('archive_role');
+    }
+
+    /**
+     * Grant or revoke (null) the archive right of this user in a municipality
+     * they belong to. Only the pivot changes: the user's role stays as it is.
+     */
+    public function setArchiveRoleIn(int $municipalityId, ?ArchiveRole $archiveRole): void
+    {
+        $this->municipalities()->updateExistingPivot($municipalityId, [
+            'archive_role' => $archiveRole?->value,
+        ]);
+
+        $this->unsetRelation('municipalities');
     }
 
     public function canAccessMunicipality(int $municipalityId): bool
@@ -56,10 +71,17 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
         $query->whereIn('role', [Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin]);
     }
 
+    /**
+     * Users holding an archive right in the given municipality, whatever their
+     * role.
+     */
     #[Scope]
-    protected function archivists(Builder $query): void
+    protected function archivists(Builder $query, int $municipalityId): void
     {
-        $query->whereIn('role', [Role::ArchiveCoordinator, Role::ArchiveReviewer]);
+        $query->whereHas('municipalities', function (Builder $query) use ($municipalityId): void {
+            $query->where('municipalities.id', $municipalityId)
+                ->whereNotNull('municipality_user.archive_role');
+        });
     }
 
     #[Scope]

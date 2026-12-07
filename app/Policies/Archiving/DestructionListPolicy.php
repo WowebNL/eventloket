@@ -2,8 +2,8 @@
 
 namespace App\Policies\Archiving;
 
+use App\Enums\ArchiveRole;
 use App\Enums\DestructionListStatus;
-use App\Enums\Role;
 use App\Models\Archiving\DestructionList;
 use App\Models\Municipality;
 use App\Models\User;
@@ -16,7 +16,7 @@ class DestructionListPolicy
      */
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, [Role::ArchiveCoordinator, Role::ArchiveReviewer]);
+        return $user->hasArchiveRoleInCurrentMunicipality();
     }
 
     /**
@@ -24,8 +24,7 @@ class DestructionListPolicy
      */
     public function view(User $user, DestructionList $destructionList): bool
     {
-        return in_array($user->role, [Role::ArchiveCoordinator, Role::ArchiveReviewer])
-            && $this->canAccessMunicipality($user, $destructionList);
+        return $this->holds($user, $destructionList);
     }
 
     /**
@@ -33,7 +32,7 @@ class DestructionListPolicy
      */
     public function create(User $user): bool
     {
-        return $user->role === Role::ArchiveCoordinator;
+        return $user->hasArchiveRoleInCurrentMunicipality(ArchiveRole::Coordinator);
     }
 
     /**
@@ -47,9 +46,9 @@ class DestructionListPolicy
      */
     public function createForMunicipality(User $user, Municipality $municipality): bool
     {
-        return $this->create($user)
-            && $user instanceof MunicipalityUser
+        return $user instanceof MunicipalityUser
             && $user->canAccessMunicipality($municipality->id)
+            && $user->archiveRoleIn($municipality->id) === ArchiveRole::Coordinator
             && $municipality->archivesInEventloket();
     }
 
@@ -58,8 +57,7 @@ class DestructionListPolicy
      */
     public function update(User $user, DestructionList $destructionList): bool
     {
-        return $user->role === Role::ArchiveCoordinator
-            && $this->canAccessMunicipality($user, $destructionList)
+        return $this->holds($user, $destructionList, ArchiveRole::Coordinator)
             && $destructionList->status->isEditable();
     }
 
@@ -68,8 +66,7 @@ class DestructionListPolicy
      */
     public function delete(User $user, DestructionList $destructionList): bool
     {
-        return $user->role === Role::ArchiveCoordinator
-            && $this->canAccessMunicipality($user, $destructionList)
+        return $this->holds($user, $destructionList, ArchiveRole::Coordinator)
             && $destructionList->status->isEditable();
     }
 
@@ -94,8 +91,7 @@ class DestructionListPolicy
      */
     public function submitForReview(User $user, DestructionList $destructionList): bool
     {
-        return $user->role === Role::ArchiveCoordinator
-            && $this->canAccessMunicipality($user, $destructionList)
+        return $this->holds($user, $destructionList, ArchiveRole::Coordinator)
             && $destructionList->canTransitionTo(DestructionListStatus::ReadyToReview);
     }
 
@@ -104,8 +100,7 @@ class DestructionListPolicy
      */
     public function review(User $user, DestructionList $destructionList): bool
     {
-        return $user->role === Role::ArchiveReviewer
-            && $this->canAccessMunicipality($user, $destructionList)
+        return $this->holds($user, $destructionList, ArchiveRole::Reviewer)
             && $destructionList->status === DestructionListStatus::ReadyToReview;
     }
 
@@ -114,8 +109,7 @@ class DestructionListPolicy
      */
     public function confirm(User $user, DestructionList $destructionList): bool
     {
-        return $user->role === Role::ArchiveCoordinator
-            && $this->canAccessMunicipality($user, $destructionList)
+        return $this->holds($user, $destructionList, ArchiveRole::Coordinator)
             && $destructionList->status === DestructionListStatus::Approved;
     }
 
@@ -124,8 +118,7 @@ class DestructionListPolicy
      */
     public function retry(User $user, DestructionList $destructionList): bool
     {
-        return $user->role === Role::ArchiveCoordinator
-            && $this->canAccessMunicipality($user, $destructionList)
+        return $this->holds($user, $destructionList, ArchiveRole::Coordinator)
             && $destructionList->status === DestructionListStatus::Failed;
     }
 
@@ -136,14 +129,18 @@ class DestructionListPolicy
      */
     public function regenerateReport(User $user, DestructionList $destructionList): bool
     {
-        return $user->role === Role::ArchiveCoordinator
-            && $this->canAccessMunicipality($user, $destructionList)
+        return $this->holds($user, $destructionList, ArchiveRole::Coordinator)
             && $destructionList->status === DestructionListStatus::Deleted;
     }
 
-    private function canAccessMunicipality(User $user, DestructionList $destructionList): bool
+    /**
+     * Whether the user holds the given archive right (or any, when none is
+     * given) in the municipality the list belongs to.
+     */
+    private function holds(User $user, DestructionList $destructionList, ?ArchiveRole $archiveRole = null): bool
     {
         return $user instanceof MunicipalityUser
-            && $user->canAccessMunicipality($destructionList->municipality_id);
+            && $user->canAccessMunicipality($destructionList->municipality_id)
+            && $user->hasArchiveRole($archiveRole, $destructionList->municipality_id);
     }
 }
