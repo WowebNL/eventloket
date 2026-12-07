@@ -7,6 +7,7 @@ use App\Enums\OrganisationRole;
 use App\Enums\Role;
 use App\Enums\ThreadType;
 use App\Jobs\Zaak\UploadDocumentsJob;
+use App\Jobs\ZaakStatusNotificationReceived;
 use App\Livewire\Thread\MessageForm;
 use App\Livewire\Zaken\ZaakDocumentsTable;
 use App\Models\Message;
@@ -18,6 +19,7 @@ use App\Models\Zaak;
 use App\Models\Zaaktype;
 use App\Support\Documents\DocumentVersionAuthorizer;
 use App\ValueObjects\ModelAttributes\ZaakReferenceData;
+use App\ValueObjects\OpenNotification;
 use App\ValueObjects\ZGW\Informatieobject;
 use Filament\Facades\Filament;
 use Illuminate\Http\Client\Request;
@@ -25,6 +27,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Activity;
 use Tests\Fakes\ZgwHttpFake;
@@ -468,5 +471,84 @@ describe('the upload job', function () {
             && str_contains($request->url(), '/zaken/api/v1/zaakinformatieobjecten'));
         Http::assertNotSent(fn (Request $request): bool => $request->method() === 'DELETE');
         Storage::assertMissing('documents/file.pdf');
+    });
+});
+
+function fakeZaakWithFinalStatus(?string $resultaat): void
+{
+    $expand = [
+        'status' => [
+            'url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/statussen/2',
+            '_expand' => [
+                'statustype' => [
+                    'url' => ZgwHttpFake::$baseUrl.'/catalogi/api/v1/statustypen/9',
+                    'omschrijving' => 'Afgehandeld',
+                ],
+            ],
+        ],
+    ];
+
+    if ($resultaat !== null) {
+        $expand['resultaat'] = [
+            'url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/resultaten/1',
+            'resultaattype' => ZgwHttpFake::$baseUrl.'/catalogi/api/v1/resultaattypen/1',
+            'toelichting' => '',
+            '_expand' => [
+                'resultaattype' => [
+                    'url' => ZgwHttpFake::$baseUrl.'/catalogi/api/v1/resultaattypen/1',
+                    'omschrijving' => $resultaat,
+                ],
+            ],
+        ];
+    }
+
+    ZgwHttpFake::fakeSingleZaak('1', ['_expand' => $expand]);
+}
+
+function receiveFinalStatusNotification(): void
+{
+    (new ZaakStatusNotificationReceived(new OpenNotification(
+        actie: 'create',
+        kanaal: 'zaken',
+        resource: 'status',
+        hoofdObject: ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/1',
+        resourceUrl: ZgwHttpFake::$baseUrl.'/zaken/api/v1/statussen/2',
+        aanmaakdatum: now()->toIso8601String(),
+    )))->handle();
+}
+
+/**
+ * The blockade rests on the resultaat in the reference data. When a zaak is
+ * closed in the zaaksysteem, the notification of its final status refreshes
+ * that reference data, and the resultaat recorded before the final status
+ * comes along with it.
+ */
+describe('the final status notification', function () {
+    beforeEach(function () {
+        Config::set('openzaak.url', ZgwHttpFake::$baseUrl.'/');
+        NotificationFacade::fake();
+    });
+
+    test('closes the zaak when the zaaksysteem recorded a resultaat', function () {
+        fakeZaakWithFinalStatus('Verleend');
+        expect($this->zaak->isClosed())->toBeFalse();
+
+        receiveFinalStatusNotification();
+
+        $zaak = $this->zaak->fresh();
+        expect($zaak->reference_data->resultaat)->toBe('Verleend')
+            ->and($zaak->reference_data->status_name)->toBe('Afgehandeld')
+            ->and($zaak->isClosed())->toBeTrue()
+            ->and($this->organiser->can('uploadDocument', $zaak))->toBeFalse();
+    });
+
+    test('leaves the zaak open when no resultaat is recorded', function () {
+        fakeZaakWithFinalStatus(null);
+
+        receiveFinalStatusNotification();
+
+        $zaak = $this->zaak->fresh();
+        expect($zaak->reference_data->status_name)->toBe('Afgehandeld')
+            ->and($zaak->isClosed())->toBeFalse();
     });
 });
