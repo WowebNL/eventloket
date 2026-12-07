@@ -303,7 +303,8 @@ describe('the attach flow of a message', function () {
 
     test('is offered on an open zaak', function () {
         livewire(MessageForm::class, ['thread' => $this->thread])
-            ->assertActionVisible('attach');
+            ->assertActionVisible('attach')
+            ->assertSee('Bestand bijvoegen');
     });
 
     test('is hidden on a closed zaak and cannot be opened', function () {
@@ -312,6 +313,8 @@ describe('the attach flow of a message', function () {
         // Fresh, because creating the thread already loaded its zaak.
         livewire(MessageForm::class, ['thread' => $this->thread->fresh()])
             ->assertActionHidden('attach')
+            // Not only hidden as an action, also not rendered in the form.
+            ->assertDontSee('Bestand bijvoegen')
             ->mountAction('attach')
             ->assertActionNotMounted('attach')
             ->callMountedAction();
