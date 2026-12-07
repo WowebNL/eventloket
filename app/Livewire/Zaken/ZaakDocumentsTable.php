@@ -164,9 +164,10 @@ class ZaakDocumentsTable extends Component implements HasActions, HasSchemas, Ha
                 // replace the action's own visibility closure and discard the
                 // DocumentVersionAuthorizer ownership check, making "Nieuwe
                 // versie" appear for everyone. hidden() is a separate condition
-                // that is AND-ed with that check.
+                // that is AND-ed with that check. A closed zaak takes no new
+                // versions; the authorizer refuses those as well.
                 NewDocumentVersionAction::make($this->zaak)
-                    ->hidden(fn (): bool => $this->submissionOnly || $this->readOnly),
+                    ->hidden(fn (): bool => $this->submissionOnly || $this->readOnly || $this->zaak->isClosed()),
                 ActionGroup::make([
                     Action::make('downloaden')
                     // ->label(__('municipality/resources/zaak.actions.download.label'))
@@ -220,8 +221,10 @@ class ZaakDocumentsTable extends Component implements HasActions, HasSchemas, Ha
                     ->visible(fn (): bool => auth()->user()->role != Role::Organiser),
             ])
             ->headerActions([
+                // A closed zaak takes no new documents; the policy behind the
+                // action's authorize() refuses those as well.
                 UploadDocumentAction::make($this->zaak)
-                    ->visible(fn (): bool => ! $this->submissionOnly && ! $this->readOnly),
+                    ->visible(fn (): bool => ! $this->submissionOnly && ! $this->readOnly && ! $this->zaak->isClosed()),
             ])
             ->toolbarActions([
                 DownloadDocumentsAction::make($this->zaak),

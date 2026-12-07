@@ -92,7 +92,7 @@ class ViewZaak extends ViewRecord
                 ->modalHeading(__('municipality/resources/zaak.header_actions.claim_zaak.confirmation.title'))
                 ->modalDescription(__('municipality/resources/zaak.header_actions.claim_zaak.confirmation.description'))
                 ->visible(fn (Zaak $record) => ! $record->is_imported
-                    && ! $record->reference_data->resultaat
+                    && ! $record->isClosed()
                     && ! $record->reviewer_user_id
                     && in_array(auth()->user()->role, [Role::Reviewer, Role::Coordinator, Role::ReviewerMunicipalityAdmin]))
                 ->action(function (Zaak $record) {
@@ -128,7 +128,7 @@ class ViewZaak extends ViewRecord
                 ->modalHeading(__('municipality/resources/zaak.header_actions.release_zaak.confirmation.title'))
                 ->modalDescription(__('municipality/resources/zaak.header_actions.release_zaak.confirmation.description'))
                 ->visible(fn (Zaak $record) => ! $record->is_imported
-                    && ! $record->reference_data->resultaat
+                    && ! $record->isClosed()
                     && $record->reviewer_user_id === auth()->id()
                     && in_array(auth()->user()->role, [Role::Reviewer, Role::Coordinator, Role::ReviewerMunicipalityAdmin]))
                 ->action(function (Zaak $record) {
@@ -161,7 +161,7 @@ class ViewZaak extends ViewRecord
                 ->icon('heroicon-o-user-plus')
                 ->color('gray')
                 ->visible(fn (Zaak $record) => ! $record->is_imported
-                    && ! $record->reference_data->resultaat
+                    && ! $record->isClosed()
                     && in_array(auth()->user()->role, [Role::Coordinator, Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin, Role::Admin]))
                 ->fillForm(fn (Zaak $record) => ['reviewer_user_id' => $record->reviewer_user_id])
                 ->schema(function (Zaak $record) {
@@ -565,7 +565,7 @@ class ViewZaak extends ViewRecord
                 ->closeModalByClickingAway(false)
                 ->modalSubmitAction(false)
                 ->modalCancelAction(false)
-                ->visible(fn (Zaak $record) => ! $record->reference_data->resultaat && ! $record->is_imported && $record->behandelaarCanChangeStatus() && in_array(auth()->user()->role, [Role::Reviewer, Role::Coordinator, Role::ReviewerMunicipalityAdmin])),
+                ->visible(fn (Zaak $record) => ! $record->isClosed() && ! $record->is_imported && $record->behandelaarCanChangeStatus() && in_array(auth()->user()->role, [Role::Reviewer, Role::Coordinator, Role::ReviewerMunicipalityAdmin])),
         ];
     }
 

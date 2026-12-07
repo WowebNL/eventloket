@@ -70,6 +70,11 @@ class ZaakPolicy
 
     public function uploadDocument(User $user, Zaak $zaak)
     {
+        // A closed zaak no longer takes new documents, for any role.
+        if ($zaak->isClosed()) {
+            return false;
+        }
+
         if ($user instanceof AdvisorUser) {
             // Without the documents tab an advisor never adds documents through
             // it, also not with read-only access. Attachments to a message in an
