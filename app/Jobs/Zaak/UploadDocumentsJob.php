@@ -15,6 +15,8 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
+use Woweb\Zgw\Connection\ZgwConnection;
 use Woweb\Zgw\Facades\Zgw;
 
 final class UploadDocumentsJob implements ShouldQueue
@@ -33,6 +35,26 @@ final class UploadDocumentsJob implements ShouldQueue
 
     public function handle(): void
     {
+        // The zaak can have been closed between queueing and running this job.
+        // A closed zaak takes no new documents, and creating the document first
+        // would leave it in the Documenten API without a zaak once the link is
+        // refused. The stored uploads only exist to be sent, so they go too.
+        if ($this->zaak->isClosed()) {
+            Log::warning('UploadDocumentsJob: zaak is closed, documents not uploaded', [
+                'zaak_id' => $this->zaak->id,
+                'count' => count($this->files),
+            ]);
+
+            foreach ($this->files as $file) {
+                $path = (string) ($file['path'] ?? '');
+                if ($path !== '') {
+                    Storage::delete($path);
+                }
+            }
+
+            return;
+        }
+
         $user = User::find($this->userId);
         $connection = Zgw::connection($this->zaak->zgwConnectionName());
         $count = count($this->files);
@@ -75,10 +97,19 @@ final class UploadDocumentsJob implements ShouldQueue
                 'status' => Informatieobject::STATUS_DEFINITIEF,
             ])));
 
-            $connection->zaken()->zaakinformatieobjecten()->store([
-                'zaak' => $this->zaak->openzaak->url,
-                'informatieobject' => $informatieobject->url,
-            ]);
+            try {
+                $connection->zaken()->zaakinformatieobjecten()->store([
+                    'zaak' => $this->zaak->openzaak->url,
+                    'informatieobject' => $informatieobject->url,
+                ]);
+            } catch (Throwable $linkError) {
+                // A document that is not linked to the zaak is not reachable
+                // from Eventloket, and every retry of this job would create
+                // another one. Remove it before the error is passed on.
+                $this->removeUnlinkedDocument($connection, $informatieobject);
+
+                throw $linkError;
+            }
 
             Storage::delete($path);
 
@@ -106,6 +137,25 @@ final class UploadDocumentsJob implements ShouldQueue
                 ->performedOn($this->zaak)
                 ->withProperties(['count' => $count, 'uploaded' => count($uploaded)])
                 ->log(__('activity/event.multi_upload', ['count' => $count]));
+        }
+    }
+
+    /**
+     * Delete a document that was created but could not be linked to the zaak.
+     * A failure here is reported but never replaces the error of the link.
+     */
+    private function removeUnlinkedDocument(ZgwConnection $connection, Informatieobject $informatieobject): void
+    {
+        try {
+            $connection->documenten()->enkelvoudiginformatieobjecten()->delete($informatieobject->uuid);
+        } catch (Throwable $deleteError) {
+            Log::warning('UploadDocumentsJob: could not remove a document that was not linked to the zaak', [
+                'zaak_id' => $this->zaak->id,
+                'document_uuid' => $informatieobject->uuid,
+                'error' => $deleteError->getMessage(),
+            ]);
+
+            report($deleteError);
         }
     }
 }
