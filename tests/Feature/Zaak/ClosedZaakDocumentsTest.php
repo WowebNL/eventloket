@@ -23,8 +23,10 @@ use Filament\Facades\Filament;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Activitylog\Models\Activity;
 use Tests\Fakes\ZgwHttpFake;
 use Woweb\Zgw\Exceptions\ApiRequestException;
 
@@ -87,6 +89,75 @@ function isDocumentWrite(Request $request): bool
 {
     return str_contains($request->url(), '/documenten/api/v1/enkelvoudiginformatieobjecten')
         && $request->method() !== 'GET';
+}
+
+/**
+ * Fake the document store and the link to the zaak. The document is
+ * created at a url whose uuid differs from the uuid in the response body,
+ * so a removal can be checked to use the url. The link answers with
+ * $linkStatus; the link lookup answers per $linkLookup: 'exists' returns
+ * the link of this document, 'other' only the link of another document,
+ * 'none' no links and 'error' a 500. A DELETE answers with $deleteStatus.
+ */
+function fakeDocumentLink(int $linkStatus, string $linkLookup = 'none', int $deleteStatus = 204): void
+{
+    ZgwHttpFake::fakeSingleZaak();
+
+    Http::fake(function (Request $request) use ($linkStatus, $linkLookup, $deleteStatus) {
+        $path = (string) parse_url($request->url(), PHP_URL_PATH);
+
+        if (str_contains($path, '/documenten/api/v1/enkelvoudiginformatieobjecten')) {
+            if ($request->method() === 'DELETE') {
+                return Http::response($deleteStatus === 204 ? null : ['code' => 'error'], $deleteStatus);
+            }
+
+            return Http::response([
+                ...closedZaakDocumentResponse('body-uuid'),
+                'url' => ZgwHttpFake::$baseUrl.'/documenten/api/v1/enkelvoudiginformatieobjecten/url-uuid',
+            ], 201);
+        }
+
+        if (str_ends_with($path, '/zaken/api/v1/zaakinformatieobjecten')) {
+            if ($request->method() === 'GET') {
+                if ($linkLookup === 'error') {
+                    return Http::response(['code' => 'error'], 500);
+                }
+
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+                return Http::response(match ($linkLookup) {
+                    'exists' => [[
+                        'url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaakinformatieobjecten/zio-1',
+                        'zaak' => $query['zaak'] ?? '',
+                        'informatieobject' => $query['informatieobject'] ?? '',
+                    ]],
+                    'other' => [[
+                        'url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaakinformatieobjecten/zio-2',
+                        'zaak' => $query['zaak'] ?? '',
+                        'informatieobject' => ZgwHttpFake::$baseUrl.'/documenten/api/v1/enkelvoudiginformatieobjecten/other-uuid',
+                    ]],
+                    default => [],
+                }, 200);
+            }
+
+            return $linkStatus === 201
+                ? Http::response(['url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaakinformatieobjecten/zio-1'], 201)
+                : Http::response(['code' => 'error'], $linkStatus);
+        }
+
+        return null;
+    });
+}
+
+function documentDeletesSent(): int
+{
+    return Http::recorded(fn (Request $request): bool => $request->method() === 'DELETE')->count();
+}
+
+function linkLookupsSent(): int
+{
+    return Http::recorded(fn (Request $request): bool => $request->method() === 'GET'
+        && str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/zaken/api/v1/zaakinformatieobjecten'))->count();
 }
 
 beforeEach(function () {
@@ -276,27 +347,11 @@ describe('the upload job', function () {
         Storage::assertMissing('documents/file.pdf');
     });
 
-    test('removes the created document when the zaak refuses the link', function () {
-        ZgwHttpFake::fakeSingleZaak();
-
-        Http::fake(function (Request $request) {
-            if (str_contains($request->url(), '/documenten/api/v1/enkelvoudiginformatieobjecten')) {
-                return $request->method() === 'DELETE'
-                    ? Http::response(null, 204)
-                    : Http::response(closedZaakDocumentResponse('unlinked-uuid'), 201);
-            }
-
-            if (str_contains($request->url(), '/zaken/api/v1/zaakinformatieobjecten')) {
-                return Http::response(['detail' => 'De zaak is afgesloten.'], 400);
-            }
-
-            return null;
-        });
-
-        $zaak = $this->zaak;
+    test('removes the created document by the uuid from its url when the zaak refuses the link', function (int $status) {
+        fakeDocumentLink(linkStatus: $status);
 
         $job = new UploadDocumentsJob(
-            zaak: $zaak,
+            zaak: $this->zaak,
             files: $this->files,
             vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
             userId: $this->reviewer->id,
@@ -306,9 +361,88 @@ describe('the upload job', function () {
         expect(fn () => $job->handle())->toThrow(ApiRequestException::class);
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
-            && str_ends_with($request->url(), '/documenten/api/v1/enkelvoudiginformatieobjecten/unlinked-uuid'));
+            && str_ends_with($request->url(), '/documenten/api/v1/enkelvoudiginformatieobjecten/url-uuid'));
+        expect(documentDeletesSent())->toBe(1)
+            // A refused link was certainly not created: nothing to look up.
+            ->and(linkLookupsSent())->toBe(0);
         // The upload stays for the retry, which creates the document again.
         Storage::assertExists('documents/file.pdf');
+    })->with([400, 403]);
+
+    test('counts a link that timed out but exists as uploaded', function () {
+        fakeDocumentLink(linkStatus: 504, linkLookup: 'exists');
+
+        (new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $this->files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        ))->handle();
+
+        expect(documentDeletesSent())->toBe(0)
+            ->and(Activity::where('log_name', 'document')->where('event', 'created')
+                ->where('properties->document_uuid', 'body-uuid')->exists())->toBeTrue();
+        Storage::assertMissing('documents/file.pdf');
+    });
+
+    test('removes the document when a link that timed out does not exist', function (string $linkLookup) {
+        fakeDocumentLink(linkStatus: 504, linkLookup: $linkLookup);
+
+        $job = new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $this->files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        );
+
+        expect(fn () => $job->handle())->toThrow(ApiRequestException::class);
+
+        // A lookup that only returns the link of another document (a backend
+        // that ignores the filter) does not count as the link of this one.
+        expect(documentDeletesSent())->toBe(1);
+        Storage::assertExists('documents/file.pdf');
+    })->with(['none', 'other']);
+
+    test('keeps the document when it cannot tell whether a link that timed out exists', function () {
+        fakeDocumentLink(linkStatus: 504, linkLookup: 'error');
+
+        $job = new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $this->files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        );
+
+        expect(fn () => $job->handle())->toThrow(ApiRequestException::class);
+
+        // Removing it could break a link the zaak already has.
+        expect(documentDeletesSent())->toBe(0);
+        Storage::assertExists('documents/file.pdf');
+    });
+
+    test('passes on the refusal of the link when removing the document fails', function () {
+        Exceptions::fake();
+        fakeDocumentLink(linkStatus: 400, deleteStatus: 500);
+
+        $job = new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $this->files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        );
+
+        try {
+            $job->handle();
+            $thrown = null;
+        } catch (Throwable $e) {
+            $thrown = $e;
+        }
+
+        expect($thrown)->toBeInstanceOf(ApiRequestException::class)
+            ->and($thrown->getResponse()->status())->toBe(400)
+            ->and(documentDeletesSent())->toBe(1);
+        // The failed removal is reported, apart from the error of the link.
+        Exceptions::assertReported(fn (ApiRequestException $e): bool => $e->getResponse()->status() === 500);
     });
 
     test('still uploads and links a document for an open zaak', function () {
