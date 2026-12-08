@@ -86,7 +86,10 @@ class ArchiveUserInviteAction
      * An invite may go to an address that already has an account: accepting it
      * then adds the archive right next to that account's role. That only works
      * for a municipality account that does not hold an archive right in this
-     * municipality yet. Returns the reason to refuse, or null to allow.
+     * municipality yet. An account from another municipality is only allowed
+     * when it is an archivist: accepting links the account to this
+     * municipality, and any other role would then apply here as well.
+     * Returns the reason to refuse, or null to allow.
      */
     private static function refusalForExistingAccount(string $email): ?string
     {
@@ -109,6 +112,10 @@ class ArchiveUserInviteAction
 
         if ($user->archiveRoleIn($tenant->id) !== null) {
             return 'already_archive_user';
+        }
+
+        if (! $user->canBeLinkedForArchiveRight($tenant->id)) {
+            return 'other_municipality';
         }
 
         return null;

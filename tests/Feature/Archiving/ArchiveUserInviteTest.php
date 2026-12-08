@@ -100,7 +100,38 @@ test('an invite is refused for an account that cannot hold an archive right here
 
         return $user;
     }],
+    // Accepting would link the account to this municipality, and its own
+    // role would then apply here too.
+    'a reviewer of only another municipality' => [function () {
+        $user = User::factory()->create(['role' => Role::Reviewer]);
+        Municipality::factory()->create()->users()->attach($user);
+
+        return $user;
+    }],
+    'a municipality admin of only another municipality' => [function () {
+        $user = User::factory()->create(['role' => Role::MunicipalityAdmin]);
+        Municipality::factory()->create()->users()->attach($user);
+
+        return $user;
+    }],
 ]);
+
+test('an archivist of another municipality can be invited', function () {
+    $archivist = User::factory()->create(['role' => Role::Archivist]);
+    Municipality::factory()->create()->users()->attach($archivist, ['archive_role' => ArchiveRole::Reviewer->value]);
+
+    $this->actingAs($this->municipalityAdmin);
+    Filament::setTenant($this->municipality);
+
+    livewire(ListArchiveUsers::class)
+        ->callAction('invite', [
+            'email' => $archivist->email,
+            'role' => ArchiveRole::Coordinator->value,
+        ])
+        ->assertHasNoActionErrors();
+
+    expect(MunicipalityInvite::where('email', $archivist->email)->exists())->toBeTrue();
+});
 
 // --- Accepting as an existing account ---
 
@@ -124,31 +155,56 @@ test('an existing reviewer of the municipality accepts and keeps their role', fu
         ->and(MunicipalityInvite::find($invite->id))->toBeNull();
 });
 
-test('an existing account that is not linked to the municipality yet accepts and keeps their role', function () {
+test('an archivist of another municipality accepts and gains the right only here', function () {
     Filament::setTenant(null);
     $otherMunicipality = Municipality::factory()->create();
 
-    $coordinator = User::factory()->create(['role' => Role::Coordinator]);
-    $otherMunicipality->users()->attach($coordinator);
+    $archivist = User::factory()->create(['role' => Role::Archivist]);
+    $otherMunicipality->users()->attach($archivist, ['archive_role' => ArchiveRole::Reviewer->value]);
 
-    $invite = archiveInvite($this->municipality, $coordinator->email);
+    $invite = archiveInvite($this->municipality, $archivist->email);
 
-    $this->actingAs($coordinator);
+    $this->actingAs($archivist);
 
     livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
         ->call('acceptInvite')
         ->assertRedirect();
 
-    $user = User::find($coordinator->id);
+    $user = User::find($archivist->id);
 
-    expect($user->role)->toBe(Role::Coordinator)
+    expect($user->role)->toBe(Role::Archivist)
         ->and($user->archiveRoleIn($this->municipality->id))->toBe(ArchiveRole::Coordinator)
-        // The right is granted only where the invite was for.
-        ->and($user->archiveRoleIn($otherMunicipality->id))->toBeNull()
+        // The right elsewhere stays as it was.
+        ->and($user->archiveRoleIn($otherMunicipality->id))->toBe(ArchiveRole::Reviewer)
         ->and($user->municipalities()->pluck('municipalities.id')->sort()->values()->all())
         ->toBe(collect([$this->municipality->id, $otherMunicipality->id])->sort()->values()->all())
         ->and(MunicipalityInvite::find($invite->id))->toBeNull();
 });
+
+test('an account with another role of only another municipality cannot accept', function (Role $role) {
+    Filament::setTenant(null);
+    $otherMunicipality = Municipality::factory()->create();
+
+    $user = User::factory()->create(['role' => $role]);
+    $otherMunicipality->users()->attach($user);
+
+    // The invite may predate the account joining another municipality, so
+    // acceptance checks again.
+    $invite = archiveInvite($this->municipality, $user->email);
+
+    $this->actingAs($user);
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->call('acceptInvite')
+        ->assertNotified(__('shared/pages/accept-invite.not_acceptable'))
+        ->assertNoRedirect();
+
+    expect(User::find($user->id)->municipalities()->pluck('municipalities.id')->all())->toBe([$otherMunicipality->id])
+        ->and(MunicipalityInvite::find($invite->id))->not->toBeNull();
+})->with([
+    'reviewer' => [Role::Reviewer],
+    'municipality admin' => [Role::MunicipalityAdmin],
+]);
 
 test('an account of another kind cannot accept an archive invite', function () {
     $organiser = User::factory()->create(['role' => Role::Organiser]);

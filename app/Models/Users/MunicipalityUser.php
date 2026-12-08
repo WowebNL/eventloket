@@ -36,6 +36,18 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
         $this->unsetRelation('municipalities');
     }
 
+    /**
+     * Whether an archive right in the given municipality can be granted to
+     * this account without handing it more. A member of the municipality
+     * already holds its role there; an archivist's role grants nothing beyond
+     * what the right needs. Any other account would bring its own role into
+     * the municipality along with the right.
+     */
+    public function canBeLinkedForArchiveRight(int $municipalityId): bool
+    {
+        return $this->role === Role::Archivist || $this->canAccessMunicipality($municipalityId);
+    }
+
     public function canAccessMunicipality(int $municipalityId): bool
     {
         return $this->municipalities->contains($municipalityId);

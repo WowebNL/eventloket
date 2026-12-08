@@ -65,14 +65,31 @@ class AcceptMunicipalityInvite extends AbstractAcceptInvite
 
     /**
      * An archive right is held next to the role of a municipality account, so
-     * only such an account can take on an archive invite.
+     * only such an account can take on an archive invite, and only when the
+     * link it brings does not carry its role into a municipality it was not
+     * part of (see MunicipalityUser::canBeLinkedForArchiveRight()). Checked
+     * again here because the account may have changed since the invite.
      */
     protected function canBeAcceptedBy(User $user): bool
     {
         /** @var MunicipalityInvite $invite */
         $invite = $this->invite;
 
-        return $invite->archive_role === null || $user instanceof MunicipalityUser;
+        if ($invite->archive_role === null) {
+            return true;
+        }
+
+        if (! $user instanceof MunicipalityUser) {
+            return false;
+        }
+
+        foreach ($invite->municipalities as $municipality) {
+            if (! $user->canBeLinkedForArchiveRight($municipality->getKey())) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function getHeading(): string|Htmlable

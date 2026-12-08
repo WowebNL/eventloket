@@ -31,6 +31,7 @@ return [
                         'already_archive_user' => 'Dit account heeft al een archiefrecht in deze gemeente.',
                         'not_a_municipality_account' => 'Dit e-mailadres hoort bij een account dat niet bij een gemeente kan horen.',
                         'deleted_account' => 'Dit e-mailadres hoort bij een verwijderd account.',
+                        'other_municipality' => 'Dit e-mailadres hoort bij een account van een andere gemeente. Met een archiefrecht zou dat account ook zijn eigen rol in deze gemeente krijgen. Voeg het account eerst toe aan deze gemeente, of nodig een apart account uit.',
                     ],
                 ],
                 'role' => [
