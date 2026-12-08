@@ -75,6 +75,8 @@ Gemeenten waarvan de meldingen via een gedeelde Notificaties-omgeving binnenkome
 
 Bij de vraag naar de route kun je een GPX-bestand uploaden. De route verschijnt meteen op de kaart en je hoeft hem niet meer na te tekenen. Op de kaart kun je de route daarna nog aanpassen, tenzij hij te veel punten heeft (meer dan 500). Pas zo'n route aan in je routeprogramma en upload het bestand opnieuw. Verwijderen van de kaart kan altijd, ook bij een lange route. Eventloket bepaalt met die route ook door welke gemeenten het evenement gaat, net als bij een getekende route.
 
+Kies je daarna een ander GPX-bestand, dan vervangt dat het vorige: alleen het nieuwe bestand blijft staan en de route uit dat bestand komt in de plaats van de oude route op de kaart. Het uploadveld spreekt daarbij over bestanden in het meervoud en laat onder je bestand een leeg vak zien. Daar kun je een nieuw bestand in kiezen, maar er blijft altijd maar één bestand bewaard.
+
 ### Indieningstermijn voor een melding
 
 **Voor wie:** Gemeenten, organisatoren
