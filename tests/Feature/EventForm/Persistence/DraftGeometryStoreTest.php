@@ -229,6 +229,38 @@ test('the daily draft cleanup also removes orphaned geometries', function () {
     Storage::disk('local')->assertMissing("event-form-geometry/{$expired->id}");
 });
 
+test('a reference repeated in one field is resolved once', function () {
+    $route = SyntheticRoute::mapState(5000);
+    $wire = freshGeometryStore()->toWire(['routesOpKaart' => $route], $this->draft->id);
+    $reference = $wire['routesOpKaart']['geojson']['features'][0];
+
+    // Fifty copies of one reference: a request of a few kilobytes that would
+    // otherwise come back as fifty copies of the full route.
+    $wire['routesOpKaart']['geojson']['features'] = array_fill(0, 50, $reference);
+    expect(strlen((string) json_encode($wire)))->toBeLessThan(10 * 1024);
+
+    $back = freshGeometryStore()->fromWire($wire, $this->draft->id);
+
+    expect($back['routesOpKaart']['geojson']['features'])->toHaveCount(1)
+        ->and($back['routesOpKaart']['geojson']['features'][0]['geometry'])->toBe($route['geojson']['features'][0]['geometry']);
+});
+
+test('no more references are resolved per field than the limit', function () {
+    config(['maps.editing.max_references_per_field' => 3]);
+
+    $features = [];
+    for ($seed = 1; $seed <= 5; $seed++) {
+        $features[] = SyntheticRoute::mapState(600, seed: $seed)['geojson']['features'][0];
+    }
+    $route = ['lat' => 50.85, 'lng' => 5.69, 'geojson' => ['type' => 'FeatureCollection', 'features' => $features]];
+
+    $wire = freshGeometryStore()->toWire(['routesOpKaart' => $route], $this->draft->id);
+    $back = freshGeometryStore()->fromWire($wire, $this->draft->id);
+
+    expect($back['routesOpKaart']['geojson']['features'])->toHaveCount(3)
+        ->and(array_column($back['routesOpKaart']['geojson']['features'], 'geometry'))->toBe(array_column(array_slice($features, 0, 3), 'geometry'));
+});
+
 test('positions counts every position of a geometry', function () {
     expect(DraftGeometryStore::positions(['type' => 'Point', 'coordinates' => [1, 2]]))->toBe(1)
         ->and(DraftGeometryStore::positions(['type' => 'LineString', 'coordinates' => [[1, 2], [3, 4], [5, 6]]]))->toBe(3)

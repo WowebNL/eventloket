@@ -267,7 +267,9 @@ final class DraftGeometryStore
         }
 
         $resolved = [];
+        $seen = [];
         $changed = false;
+        $limit = (int) config('maps.editing.max_references_per_field');
 
         foreach ($features as $feature) {
             $properties = is_array($feature) && is_array($feature['properties'] ?? null) ? $feature['properties'] : null;
@@ -279,7 +281,17 @@ final class DraftGeometryStore
 
             $changed = true;
             $ref = $properties[self::REF_PROPERTY];
-            $geometry = is_string($ref) ? $this->load($draftId, $ref) : null;
+
+            // A reference is resolved once per field and only up to the limit:
+            // a small request must not be able to make the server copy a large
+            // geometry over and over. The server never writes the same
+            // geometry twice into one field, so a repeat is dropped.
+            if (! is_string($ref) || isset($seen[$ref]) || count($seen) >= $limit) {
+                continue;
+            }
+            $seen[$ref] = true;
+
+            $geometry = $this->load($draftId, $ref);
             if ($geometry === null) {
                 continue;
             }

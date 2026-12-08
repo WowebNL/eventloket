@@ -131,6 +131,16 @@ return [
          * the field says so and points to replacing the shape instead.
          */
         'max_points' => 500,
+
+        /*
+         * A shape above max_points travels between the browser and the server
+         * as a reference to a copy stored with the draft, so a request stays
+         * small whatever the size of the route. This bounds what a request
+         * can make the server do with those references: the most distinct
+         * references resolved per map field (a repeated reference counts
+         * once).
+         */
+        'max_references_per_field' => 50,
     ],
 
 ];
