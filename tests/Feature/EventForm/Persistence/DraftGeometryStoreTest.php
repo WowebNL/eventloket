@@ -98,8 +98,12 @@ test('the area map field is handled the same way', function () {
     $store = freshGeometryStore();
     $wire = $store->toWire(['locatieSOpKaart' => $area], $this->draft->id);
 
+    $back = freshGeometryStore()->fromWire($wire, $this->draft->id);
+
     expect($wire['locatieSOpKaart']['geojson']['features'][0]['geometry'])->toBeNull()
-        ->and(freshGeometryStore()->fromWire($wire, $this->draft->id))->toBe(['locatieSOpKaart' => $area]);
+        ->and($back['locatieSOpKaart']['geojson']['features'][0]['geometry'])->toBe($area['geojson']['features'][0]['geometry'])
+        // Empty properties come back as a GeoJSON object.
+        ->and($back['locatieSOpKaart']['geojson']['features'][0]['properties'])->toEqual(new stdClass);
 });
 
 test('a reference comes back as the full, unchanged geometry in a later request', function () {

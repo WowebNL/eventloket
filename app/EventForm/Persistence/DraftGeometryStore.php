@@ -288,7 +288,9 @@ final class DraftGeometryStore
 
             $resolved[] = [
                 'type' => 'Feature',
-                'properties' => $properties,
+                // GeoJSON wants an object here; an empty array would go out
+                // as a JSON list (the GPX import writes an empty object too).
+                'properties' => $properties === [] ? new \stdClass : $properties,
                 'geometry' => $geometry,
             ];
         }
