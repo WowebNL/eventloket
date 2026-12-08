@@ -24,6 +24,7 @@ use App\Models\Zaak;
 use App\Models\Zaaktype;
 use App\Services\Zgw\ZaakReadModel;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -44,6 +45,23 @@ function replaceGpx(float $from, int $points): string
 
     return '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">'
         .'<trk><trkseg>'.$track.'</trkseg></trk></gpx>';
+}
+
+/** A GPX file with `$segments` track segments of `$points` positions each, side by side. */
+function segmentedGpx(int $segments, int $points): string
+{
+    $tracks = '';
+
+    for ($segment = 0; $segment < $segments; $segment++) {
+        $tracks .= '<trkseg>';
+        for ($index = 0; $index < $points; $index++) {
+            $tracks .= sprintf('<trkpt lat="%.6f" lon="%.6f"/>', 0.001 * $segment, 0.5 + 0.0001 * $index);
+        }
+        $tracks .= '</trkseg>';
+    }
+
+    return '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">'
+        .'<trk>'.$tracks.'</trk></gpx>';
 }
 
 /** A finished upload as Livewire keeps it, with the original name embedded. */
@@ -303,6 +321,75 @@ test('removing the only file empties the field and its names', function () {
 
     expect($page->data['gpxBestandVanDeRoute'])->toBe([])
         ->and(routePositions($page))->toBe([300]);
+});
+
+test('a file with more long lines than the form can carry is refused and changes nothing', function () {
+    $limit = (int) config('maps.editing.max_references_per_field');
+    $long = (int) config('maps.editing.max_points') + 1;
+    $first = replaceUpload(replaceGpx(0.5, 300), 'route-a.gpx');
+
+    $component = Livewire::test(EventFormPage::class, ['draft' => $this->draft->id])
+        ->set('data.waarVindtHetEvenementPlaats', ['route'])
+        ->set('data.gpxBestandVanDeRoute', ['a' => $first]);
+
+    $routeBefore = $component->instance()->state()->get(RouteGpxImport::ROUTE_FIELD);
+    $refused = replaceUpload(segmentedGpx($limit + 1, $long), 'te-veel.gpx');
+
+    $component->set('data.gpxBestandVanDeRoute', ['a' => $first, 'b' => $refused])
+        ->assertNotified('GPX bestand niet ingeladen');
+
+    /** @var EventFormPage $page */
+    $page = $component->instance();
+
+    // The file and the route that were there stay; the refused file is gone.
+    expect(array_keys($page->data['gpxBestandVanDeRoute']))->toBe(['a'])
+        ->and($page->data['gpxBestandVanDeRoute']['a']->getClientOriginalName())->toBe('route-a.gpx')
+        ->and($page->state()->get(RouteGpxImport::ROUTE_FIELD))->toEqual($routeBefore)
+        ->and(routePositions($page))->toBe([300])
+        ->and($refused->exists())->toBeFalse();
+});
+
+test('the message names the limit from the configuration', function () {
+    config(['maps.editing.max_references_per_field' => 2]);
+
+    Livewire::test(EventFormPage::class, ['draft' => $this->draft->id])
+        ->set('data.waarVindtHetEvenementPlaats', ['route'])
+        ->set('data.gpxBestandVanDeRoute', ['b' => replaceUpload(segmentedGpx(3, 501), 'drie.gpx')])
+        ->assertNotified(
+            Notification::make()
+                ->title('GPX bestand niet ingeladen')
+                ->body('Dit GPX-bestand bevat meer dan 2 lange routes of routedelen en dat kan Eventloket niet in één keer op de kaart zetten. Verdeel de routes over meerdere aanvragen of upload een bestand met minder routes.')
+                ->danger()
+                ->persistent(),
+        )
+        ->assertSet('data.gpxBestandVanDeRoute', []);
+});
+
+test('a file with as many long lines as the form can carry is loaded completely', function () {
+    $limit = (int) config('maps.editing.max_references_per_field');
+    $long = (int) config('maps.editing.max_points') + 1;
+
+    $component = Livewire::test(EventFormPage::class, ['draft' => $this->draft->id])
+        ->set('data.waarVindtHetEvenementPlaats', ['route'])
+        ->set('data.gpxBestandVanDeRoute', ['b' => replaceUpload(segmentedGpx($limit, $long), 'precies.gpx')]);
+
+    expect(routePositions($component->instance()))->toBe(array_fill(0, $limit, $long))
+        ->and(array_keys($component->instance()->data['gpxBestandVanDeRoute']))->toBe(['b']);
+
+    // Every line still comes back in the next request, after travelling as a
+    // reference.
+    $component->set('data.naamVanDeRoute', 'Rondje');
+
+    expect(routePositions($component->instance()))->toBe(array_fill(0, $limit, $long));
+});
+
+test('a file with many short routes is loaded completely', function () {
+    $component = Livewire::test(EventFormPage::class, ['draft' => $this->draft->id])
+        ->set('data.waarVindtHetEvenementPlaats', ['route'])
+        ->set('data.gpxBestandVanDeRoute', ['b' => replaceUpload(segmentedGpx(80, 20), 'kort.gpx')])
+        ->assertNotified('Route op de kaart gezet');
+
+    expect(routePositions($component->instance()))->toBe(array_fill(0, 80, 20));
 });
 
 test('stored names follow the stored files that are left', function () {

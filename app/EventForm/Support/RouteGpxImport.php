@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\EventForm\Support;
 
+use App\EventForm\Persistence\DraftGeometryStore;
 use App\Support\Geo\GpxParser;
 use Filament\Forms\Components\FileUpload;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -63,6 +64,56 @@ final class RouteGpxImport
         }
 
         return $uploaded;
+    }
+
+    /**
+     * Whether a route read from a file has more long lines than the form can
+     * carry. A line above the edit cap (`maps.editing.max_points`) travels as
+     * a reference to a stored copy, and no more than
+     * `maps.editing.max_references_per_field` references are resolved per map
+     * field. A file with more such lines is refused at the import rather than
+     * losing the rest of its route later without a word.
+     *
+     * @param  array<string, mixed>  $mapState
+     */
+    public static function hasTooManyLongLines(array $mapState): bool
+    {
+        $features = $mapState['geojson']['features'] ?? [];
+        $cap = (int) config('maps.editing.max_points');
+        $long = 0;
+
+        foreach (is_array($features) ? $features : [] as $feature) {
+            $geometry = is_array($feature) ? ($feature['geometry'] ?? null) : null;
+            if (is_array($geometry) && DraftGeometryStore::positions($geometry) > $cap) {
+                $long++;
+            }
+        }
+
+        return $long > self::maxLongLines();
+    }
+
+    /** The most lines above the edit cap that one file may hold. */
+    public static function maxLongLines(): int
+    {
+        return (int) config('maps.editing.max_references_per_field');
+    }
+
+    /**
+     * Take a refused upload out of the field and delete it. The files that
+     * were there before stay as they were.
+     */
+    public static function dropUpload(FileUpload $component, TemporaryUploadedFile $file): void
+    {
+        $files = self::filesIn($component->getRawState());
+
+        foreach ($files as $key => $entry) {
+            if ($entry instanceof TemporaryUploadedFile && $entry->getFilename() === $file->getFilename()) {
+                unset($files[$key]);
+            }
+        }
+
+        $file->delete();
+        $component->rawState($files);
     }
 
     /**

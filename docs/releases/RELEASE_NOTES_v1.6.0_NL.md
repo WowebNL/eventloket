@@ -77,6 +77,8 @@ Bij de vraag naar de route kun je een GPX-bestand uploaden. De route verschijnt 
 
 Kies je daarna een ander GPX-bestand, dan vervangt dat het vorige: alleen het nieuwe bestand blijft staan en de route uit dat bestand komt in de plaats van de oude route op de kaart. Het uploadveld spreekt daarbij over bestanden in het meervoud en laat onder je bestand een leeg vak zien. Daar kun je een nieuw bestand in kiezen, maar er blijft altijd maar één bestand bewaard.
 
+Bevat een GPX-bestand meer dan 50 lange routes of routedelen (van elk meer dan 500 punten), dan laadt Eventloket het niet in en zie je een melding. De route en het bestand die er al stonden, blijven dan ongewijzigd. Verdeel de routes over meerdere aanvragen of upload een bestand met minder routes.
+
 ### Indieningstermijn voor een melding
 
 **Voor wie:** Gemeenten, organisatoren

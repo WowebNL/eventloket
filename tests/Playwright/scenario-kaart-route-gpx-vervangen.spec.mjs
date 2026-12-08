@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { verseStart, stap1Contactgegevens, stap2HetEvenement } from './helpers/wizard-flow.mjs';
 import { endsWithSelector, huidigeStap } from './helpers/form-invullen.mjs';
-import { schrijfRealistischeGpx } from './helpers/gpx-fixture.mjs';
+import { schrijfRealistischeGpx, schrijfGpxMetSegmenten } from './helpers/gpx-fixture.mjs';
 
 /**
  * Regression: choosing a second GPX file while the first one was still in the
@@ -126,3 +126,31 @@ for (const [eerste, tweede] of [[300, 400], [300, 5000]]) {
         expect(meting.statussen.filter((status) => status >= 400)).toEqual([]);
     });
 }
+
+test('map: a GPX file with more long lines than the form can carry is refused and changes nothing', { tag: '@smoke' }, async ({ page }, testInfo) => {
+    // Takes about 20 seconds; see above for the limit.
+    test.setTimeout(50_000);
+    const meting = instrumenteer(page);
+    const kaart = await naarRouteKaart(page, 'Route geweigerd');
+    const invoer = gpxVeld(page).locator('input[type=file]').first();
+
+    const bestandA = schrijfRealistischeGpx(testInfo, 300, 1);
+    await invoer.setInputFiles(bestandA);
+    await expect.poll(() => vormenOpKaart(kaart), { timeout: 20_000 }).toEqual([300]);
+    await rustig(page);
+
+    // 51 lines of 501 positions: one more long line than the form can carry
+    // (maps.editing.max_references_per_field and max_points).
+    await invoer.setInputFiles(schrijfGpxMetSegmenten(testInfo, 51, 501));
+    await expect(page.getByText('GPX bestand niet ingeladen')).toBeVisible({ timeout: 20_000 });
+    await rustig(page);
+
+    // The route and the file that were there stay; the refused file is gone.
+    expect(await vormenOpKaart(kaart)).toEqual([300]);
+    await expect.poll(() => bestandenInVeld(page), { timeout: 15_000 }).toEqual([bestandA.split('/').pop()]);
+    expect(await bestandenInState(page)).toBe(1);
+    await page.screenshot({ path: testInfo.outputPath('geweigerd.png') });
+
+    expect(meting.fouten, meting.fouten.join('\n')).toEqual([]);
+    expect(meting.statussen.filter((status) => status >= 400)).toEqual([]);
+});

@@ -81,3 +81,28 @@ export function schrijfRealistischeGpx(testInfo, points, seed = 1) {
 
     return file;
 }
+
+/**
+ * Write a GPX file with `segments` track segments of `points` positions each,
+ * side by side, and return its path.
+ */
+export function schrijfGpxMetSegmenten(testInfo, segments, points) {
+    let tracks = '';
+    for (let segment = 0; segment < segments; segment++) {
+        const positions = [];
+        for (let i = 0; i < points; i++) {
+            positions.push(`<trkpt lat="${(50.85 + 0.001 * segment).toFixed(6)}" lon="${(5.69 + 0.0001 * i).toFixed(6)}"/>`);
+        }
+        tracks += `<trkseg>${positions.join('')}</trkseg>`;
+    }
+
+    const file = testInfo.outputPath(`route-${segments}x${points}.gpx`);
+    fs.writeFileSync(
+        file,
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+            + '<gpx version="1.1" creator="Fixture" xmlns="http://www.topografix.com/GPX/1/1">'
+            + `<trk><name>Synthetic segments</name>${tracks}</trk></gpx>\n`,
+    );
+
+    return file;
+}
