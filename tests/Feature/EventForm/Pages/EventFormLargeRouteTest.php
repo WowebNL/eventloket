@@ -75,10 +75,36 @@ function routeFeatures(EventFormPage $page): array
     return $page->state()->get('routesOpKaart.geojson.features') ?? [];
 }
 
-/** @return array<string, mixed> */
+/**
+ * The route as the draft stored it, with the keys of every JSON object
+ * sorted. Some databases (MySQL's JSON column) store object keys in their own
+ * order, so a comparison with the saved route only holds if the expected
+ * value goes through `sortedKeys()` as well. Lists keep their order.
+ *
+ * @return array<string, mixed>
+ */
 function savedRoute(Draft $draft): array
 {
-    return $draft->refresh()->state['values']['routesOpKaart'] ?? [];
+    return sortedKeys($draft->refresh()->state['values']['routesOpKaart'] ?? []);
+}
+
+/**
+ * The value with the keys of every associative array sorted, recursively.
+ * Lists keep their order, and values keep their type.
+ */
+function sortedKeys(mixed $value): mixed
+{
+    if (! is_array($value)) {
+        return $value;
+    }
+
+    $value = array_map(sortedKeys(...), $value);
+
+    if (! array_is_list($value)) {
+        ksort($value);
+    }
+
+    return $value;
 }
 
 test('an uploaded long route goes out as a reference while the server keeps the full route', function () {
@@ -143,7 +169,7 @@ test('removing the route on the map removes it from the state', function () {
     $component->set('data.routesOpKaart', $wireState);
 
     expect(routeFeatures($component->instance()))->toBe([$drawn])
-        ->and(savedRoute($this->draft)['geojson']['features'])->toBe([$drawn]);
+        ->and(savedRoute($this->draft)['geojson']['features'])->toBe(sortedKeys([$drawn]));
 });
 
 test('a reference to a geometry of another draft is dropped from an update', function () {
