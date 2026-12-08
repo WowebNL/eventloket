@@ -141,6 +141,7 @@ test('existing user can accept a reviewer invite', function () {
     // Arrange
     $user = User::factory()->create([
         'email' => 'existinguser@example.com',
+        'role' => Role::Reviewer,
     ]);
 
     $invite = MunicipalityInvite::create([
@@ -335,6 +336,7 @@ test('existing user can accept an invite addressed in different casing', functio
     // Arrange
     $user = User::factory()->create([
         'email' => 'jan.fransen@gemeente.nl',
+        'role' => Role::Reviewer,
     ]);
 
     $invite = MunicipalityInvite::create([

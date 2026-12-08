@@ -179,15 +179,13 @@ it('fans the gemeente group choice out to every municipal handler role', functio
         'coordinator' => 'confidentieel',
         'municipality_admin' => 'confidentieel',
         'reviewer_municipality_admin' => 'confidentieel',
-        'archive_coordinator' => 'confidentieel',
-        'archive_reviewer' => 'confidentieel',
+        'archivist' => 'confidentieel',
     ])->and($connection->vertrouwelijkheid_map['upload_default'])->toEqual([
         'reviewer' => 'confidentieel',
         'coordinator' => 'confidentieel',
         'municipality_admin' => 'confidentieel',
         'reviewer_municipality_admin' => 'confidentieel',
-        'archive_coordinator' => 'confidentieel',
-        'archive_reviewer' => 'confidentieel',
+        'archivist' => 'confidentieel',
     ]);
 });
 
@@ -304,8 +302,7 @@ it('converts a legacy map of level sets to a maximum on save', function () {
         'coordinator' => 'intern',
         'municipality_admin' => 'intern',
         'reviewer_municipality_admin' => 'intern',
-        'archive_coordinator' => 'intern',
-        'archive_reviewer' => 'intern',
+        'archivist' => 'intern',
     ]);
 });
 

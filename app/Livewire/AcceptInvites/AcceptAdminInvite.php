@@ -41,6 +41,6 @@ class AcceptAdminInvite extends AbstractAcceptInvite
 
     public function getSubheading(): Htmlable|string|null
     {
-        return __('admin/pages/auth/accept-admin-invite.subheading');
+        return $this->subheadingForSituation(__('admin/pages/auth/accept-admin-invite.subheading'));
     }
 }

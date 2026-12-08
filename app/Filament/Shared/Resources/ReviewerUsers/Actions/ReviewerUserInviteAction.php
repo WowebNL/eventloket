@@ -13,6 +13,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -32,9 +33,18 @@ class ReviewerUserInviteAction
                     ->email()
                     ->required()
                     ->rules([
-                        fn () => function (string $attribute, $value, Closure $fail) {
+                        fn (Get $get) => function (string $attribute, $value, Closure $fail) use ($get, $municipality) {
                             if (MunicipalityInvite::whereEmail($value)->exists()) {
                                 $fail(__('admin/resources/user.actions.invite.form.email.validation.already_invited'));
+
+                                return;
+                            }
+
+                            $tenant = Filament::getTenant() ?? $municipality;
+                            $role = $get('is_coordinator') ? Role::Coordinator : Role::Reviewer;
+
+                            if ($tenant && $reason = MunicipalityInvite::refusalForExistingAccount($value, $role, [$tenant->getKey()])) {
+                                $fail(__("shared/municipality-invite.existing_account.$reason"));
                             }
                         },
                     ])

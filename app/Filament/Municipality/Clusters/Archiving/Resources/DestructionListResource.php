@@ -2,8 +2,8 @@
 
 namespace App\Filament\Municipality\Clusters\Archiving\Resources;
 
+use App\Enums\ArchiveRole;
 use App\Enums\DestructionListStatus;
-use App\Enums\Role;
 use App\Filament\Municipality\Clusters\Archiving;
 use App\Filament\Municipality\Clusters\Archiving\Actions\RegenerateDestructionReportAction;
 use App\Filament\Municipality\Clusters\Archiving\Resources\DestructionListResource\Pages\CreateDestructionList;
@@ -222,7 +222,7 @@ class DestructionListResource extends Resource
                 ]);
 
                 $record->municipality->users()
-                    ->where('role', Role::ArchiveReviewer)
+                    ->wherePivot('archive_role', ArchiveRole::Reviewer->value)
                     ->get()
                     ->each(fn (User $reviewer) => $reviewer->notify(new DestructionListReadyForReview($record)));
 

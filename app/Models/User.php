@@ -2,12 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\ArchiveRole;
 use App\Enums\Role;
 use App\Models\Traits\HasUuid;
 use App\Models\Users\AdminUser;
 use App\Models\Users\AdvisorUser;
-use App\Models\Users\ArchiveCoordinatorUser;
-use App\Models\Users\ArchiveReviewerUser;
+use App\Models\Users\ArchivistUser;
 use App\Models\Users\CoordinatorUser;
 use App\Models\Users\KoppelingBeheerderUser;
 use App\Models\Users\MunicipalityAdminUser;
@@ -17,9 +17,12 @@ use App\Models\Users\ReviewerUser;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Facades\Filament;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -117,9 +120,148 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
         return $this->hasMany(NotificationPreference::class);
     }
 
-    public function municipalities()
+    /** @return BelongsToMany<Municipality, $this> */
+    public function municipalities(): BelongsToMany
     {
-        return $this->belongsToMany(Municipality::class, 'municipality_user');
+        return $this->belongsToMany(Municipality::class, 'municipality_user')
+            ->withPivot('archive_role');
+    }
+
+    /**
+     * The archive right this user holds in the given municipality, if any.
+     *
+     * Archive rights live on the municipality_user pivot, next to the role, so
+     * they are read from the (cached) municipalities relation.
+     */
+    public function archiveRoleIn(int $municipalityId): ?ArchiveRole
+    {
+        $municipality = $this->municipalities->firstWhere('id', $municipalityId);
+
+        return $municipality instanceof Municipality ? self::pivotArchiveRole($municipality) : null;
+    }
+
+    /**
+     * Whether this user holds an archive right: the given one, or any when no
+     * right is given. Scoped to one municipality when an id is given, otherwise
+     * a right in any of the user's municipalities counts.
+     */
+    public function hasArchiveRole(?ArchiveRole $archiveRole = null, ?int $municipalityId = null): bool
+    {
+        $municipalities = $municipalityId === null
+            ? $this->municipalities
+            : $this->municipalities->where('id', $municipalityId);
+
+        return $municipalities->contains(function (Municipality $municipality) use ($archiveRole): bool {
+            $held = self::pivotArchiveRole($municipality);
+
+            return $held !== null && ($archiveRole === null || $held === $archiveRole);
+        });
+    }
+
+    /**
+     * The archive right on the municipality_user pivot a municipality was
+     * loaded with through the municipalities relation.
+     */
+    private static function pivotArchiveRole(Municipality $municipality): ?ArchiveRole
+    {
+        if (! $municipality->relationLoaded('pivot')) {
+            return null;
+        }
+
+        $pivot = $municipality->getRelation('pivot');
+        $value = $pivot instanceof Model ? $pivot->getAttribute('archive_role') : null;
+
+        return is_string($value) ? ArchiveRole::tryFrom($value) : null;
+    }
+
+    /**
+     * The roles an existing account may have to take on a role through a
+     * municipality invite: the roles the municipality panel itself hands out.
+     */
+    public const MUNICIPALITY_INVITE_ROLES = [
+        Role::Reviewer,
+        Role::Coordinator,
+        Role::MunicipalityAdmin,
+        Role::ReviewerMunicipalityAdmin,
+    ];
+
+    /**
+     * Why this existing account cannot take on the invited role in the given
+     * municipalities, or null when it can. The role holds for all of the
+     * account's municipalities, so an account that also belongs to a
+     * municipality outside the invite would change role there too. An
+     * invite for the role the account already has only adds the link.
+     *
+     * @param  array<int, int>  $municipalityIds
+     */
+    public function refusalForMunicipalityRoleInvite(Role $invitedRole, array $municipalityIds): ?string
+    {
+        if ($this->trashed()) {
+            return 'deleted_account';
+        }
+
+        // The same role only adds municipalities and changes nothing
+        // elsewhere, as it did before roles were set through an invite. This
+        // also covers a koppeling beheerder invited as one again.
+        if ($invitedRole === $this->role) {
+            return null;
+        }
+
+        if (! in_array($this->role, self::MUNICIPALITY_INVITE_ROLES, true)) {
+            return 'role_not_allowed';
+        }
+
+        // A koppeling beheerder cannot hold an archive right and has a
+        // different job; that takes a separate account.
+        if ($invitedRole === Role::KoppelingBeheerder) {
+            return 'koppeling_beheerder';
+        }
+
+        $ownMunicipalityIds = $this->municipalities()->pluck('municipalities.id')->map(fn ($id): int => (int) $id)->all();
+
+        if (array_diff($ownMunicipalityIds, array_map('intval', $municipalityIds)) !== []) {
+            return 'other_municipality';
+        }
+
+        return null;
+    }
+
+    /**
+     * Record a change of the archive right in the activity log. The right
+     * lives on the pivot, which the model's own activity logging does not
+     * see, and it unlocks irreversible destruction, so every grant, switch and
+     * revoke is recorded: who, for whom, where, and from what to what. The
+     * causer defaults to the logged in user.
+     */
+    public function recordArchiveRoleChange(int $municipalityId, ?ArchiveRole $previous, ?ArchiveRole $current, ?User $causer = null): void
+    {
+        if ($previous === $current) {
+            return;
+        }
+
+        activity()
+            ->performedOn($this)
+            ->causedBy($causer ?? auth()->user())
+            ->event('archive_role_changed')
+            ->withProperties([
+                'municipality_id' => $municipalityId,
+                'old' => $previous?->value,
+                'new' => $current?->value,
+            ])
+            ->log('Archive right changed.');
+    }
+
+    /**
+     * Whether this user holds an archive right in the municipality the panel
+     * is currently scoped to. Outside a municipality context (no tenant) this
+     * is false: a right in some municipality is not a right here, so a caller
+     * without a tenant has to check a specific municipality instead.
+     */
+    public function hasArchiveRoleInCurrentMunicipality(?ArchiveRole $archiveRole = null): bool
+    {
+        $tenant = Filament::getTenant();
+
+        return $tenant instanceof Municipality && $this->hasArchiveRole($archiveRole, $tenant->id);
     }
 
     /**
@@ -170,8 +312,7 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
             Role::Advisor => AdvisorUser::class,
             Role::Organiser => OrganiserUser::class,
             Role::KoppelingBeheerder => KoppelingBeheerderUser::class,
-            Role::ArchiveCoordinator => ArchiveCoordinatorUser::class,
-            Role::ArchiveReviewer => ArchiveReviewerUser::class,
+            Role::Archivist => ArchivistUser::class,
         };
     }
 

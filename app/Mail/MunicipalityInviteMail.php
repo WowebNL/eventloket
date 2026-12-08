@@ -2,7 +2,6 @@
 
 namespace App\Mail;
 
-use App\Enums\Role;
 use App\Models\MunicipalityInvite;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -30,11 +29,8 @@ class MunicipalityInviteMail extends Mailable
      */
     public function envelope(): Envelope
     {
-        /** @var Role $role */
-        $role = $this->municipalityInvite->role;
-
         return new Envelope(
-            subject: __('mail/municipality-invite.subject', ['role' => strtolower($role->getLabel())]),
+            subject: __('mail/municipality-invite.subject', ['role' => strtolower($this->municipalityInvite->getInvitedAsLabel())]),
         );
     }
 
@@ -43,13 +39,10 @@ class MunicipalityInviteMail extends Mailable
      */
     public function content(): Content
     {
-        /** @var Role $role */
-        $role = $this->municipalityInvite->role;
-
         return new Content(
             markdown: 'mail.municipality-invite',
             with: [
-                'role' => strtolower($role->getLabel()),
+                'role' => strtolower($this->municipalityInvite->getInvitedAsLabel()),
                 'municipalities' => $this->municipalityInvite->municipalities,
                 'acceptUrl' => URL::temporarySignedRoute(
                     'municipality-invites.accept',

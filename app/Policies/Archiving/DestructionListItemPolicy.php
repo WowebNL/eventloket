@@ -2,7 +2,7 @@
 
 namespace App\Policies\Archiving;
 
-use App\Enums\Role;
+use App\Enums\ArchiveRole;
 use App\Models\Archiving\DestructionListItem;
 use App\Models\User;
 use App\Models\Users\MunicipalityUser;
@@ -14,7 +14,7 @@ class DestructionListItemPolicy
      */
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, [Role::ArchiveCoordinator, Role::ArchiveReviewer]);
+        return $user->hasArchiveRoleInCurrentMunicipality();
     }
 
     /**
@@ -22,8 +22,7 @@ class DestructionListItemPolicy
      */
     public function view(User $user, DestructionListItem $destructionListItem): bool
     {
-        return in_array($user->role, [Role::ArchiveCoordinator, Role::ArchiveReviewer])
-            && $this->canAccessMunicipality($user, $destructionListItem);
+        return $this->holds($user, $destructionListItem);
     }
 
     /**
@@ -31,7 +30,7 @@ class DestructionListItemPolicy
      */
     public function create(User $user): bool
     {
-        return $user->role === Role::ArchiveCoordinator;
+        return $user->hasArchiveRoleInCurrentMunicipality(ArchiveRole::Coordinator);
     }
 
     /**
@@ -47,14 +46,20 @@ class DestructionListItemPolicy
      */
     public function delete(User $user, DestructionListItem $destructionListItem): bool
     {
-        return $user->role === Role::ArchiveCoordinator
-            && $this->canAccessMunicipality($user, $destructionListItem)
+        return $this->holds($user, $destructionListItem, ArchiveRole::Coordinator)
             && $destructionListItem->destructionList->status->isEditable();
     }
 
-    private function canAccessMunicipality(User $user, DestructionListItem $destructionListItem): bool
+    /**
+     * Whether the user holds the given archive right (or any, when none is
+     * given) in the municipality the item's list belongs to.
+     */
+    private function holds(User $user, DestructionListItem $destructionListItem, ?ArchiveRole $archiveRole = null): bool
     {
+        $municipalityId = $destructionListItem->destructionList->municipality_id;
+
         return $user instanceof MunicipalityUser
-            && $user->canAccessMunicipality($destructionListItem->destructionList->municipality_id);
+            && $user->canAccessMunicipality($municipalityId)
+            && $user->hasArchiveRole($archiveRole, $municipalityId);
     }
 }

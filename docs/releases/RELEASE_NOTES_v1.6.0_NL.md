@@ -54,12 +54,14 @@ Eens per maand anonimiseert Eventloket organisatoraccounts die geen zaken meer h
 
 **Voor wie:** Gemeenten (archiefcoördinator, archiefbeoordelaar, beheerder)
 
-- Twee nieuwe rollen in het gemeenteportaal: **Archiefcoördinator** en **Archiefbeoordelaar**. De beheerder van de gemeente nodigt ze uit via **Instellingen**.
-- Een nieuw onderdeel **Archief**, alleen voor die twee rollen.
-- De coördinator stelt een vernietigingslijst samen uit zaken die volgens het zaaksysteem vernietigd mogen worden (archiefnominatie "vernietigen" en een verstreken archiefactiedatum) en biedt hem aan ter beoordeling. De beoordelaar geeft akkoord of vraagt om wijzigingen. Daarna bevestigt de coördinator de vernietiging.
+- Twee nieuwe archiefrechten in het gemeenteportaal: **Archiefcoördinator** en **Archiefbeoordelaar**. Een archiefrecht geldt per gemeente en komt naast de eigen rol: een behandelaar of beheerder die archiefcoördinator wordt, blijft ook behandelaar of beheerder. De beheerder van de gemeente nodigt nieuwe en bestaande gebruikers uit via **Instellingen**, of geeft een behandelaar het recht in de lijst met behandelaars. Wie alleen archiefwerk doet, krijgt de rol **Archiefmedewerker**.
+- Een bestaand account kan alleen een archiefrecht krijgen als het al bij deze gemeente hoort of de rol Archiefmedewerker heeft. Een koppeling beheerder krijgt geen archiefrecht; daarvoor is een apart account met de rol Archiefmedewerker nodig.
+- Elke toekenning, wijziging en intrekking van een archiefrecht komt in de activiteitenlog, met wie het deed, bij wie, in welke gemeente en het oude en nieuwe recht.
+- Een nieuw onderdeel **Archief**, alleen voor wie in die gemeente een archiefrecht heeft.
+- De coördinator stelt een vernietigingslijst samen uit zaken die volgens het zaaksysteem vernietigd mogen worden (archiefnominatie "vernietigen" en een verstreken archiefactiedatum) en biedt hem aan ter beoordeling. De beoordelaar geeft akkoord of vraagt om wijzigingen. Wie de lijst heeft gemaakt, kan hem niet zelf beoordelen, ook niet na een wissel naar het recht van beoordelaar. Daarna bevestigt de coördinator de vernietiging.
 - Na de vernietiging volgt een permanent vernietigingsrapport (PDF), met een eigen batchnummer, de datum en wijze van vernietiging, de coördinator en per zaak de grondslag en wat er met het formulierinzending-object is gebeurd.
 - Vernietigen gebeurt alleen voor zaken op het zaaksysteem van Eventloket zelf. Een gemeente met een eigen zaaksysteem ziet wel de rapporten, maar kan geen vernietigingslijst maken; zij vernietigt in haar eigen systeem.
-- Archiefgebruikers zien de inhoud van documenten ten minste tot en met vertrouwelijkheid Confidentieel, ook als de koppeling dat voor andere gemeentegebruikers lager instelt.
+- Archiefmedewerkers zien de inhoud van documenten ten minste tot en met vertrouwelijkheid Confidentieel, ook als de koppeling dat voor andere gemeentegebruikers lager instelt. Een behandelaar of beheerder met een archiefrecht ziet documenten zoals de koppeling dat voor zijn eigen rol instelt.
 
 ### Eventloket ruimt zijn eigen gegevens op na vernietiging
 
@@ -94,5 +96,6 @@ Zet je een vooraankondiging om naar een definitieve aanvraag, dan zijn de antwoo
 - **Kaart in samenvatting en inzendingsbewijs.** Een kaart in de samenvatting of het inzendingsbewijs toont geen half gevulde achtergrondkaart meer: is de kaart niet volledig op te halen, dan verschijnt hij op de effen achtergrond. Reageert de kaartdienst niet, dan laadt de samenvatting nu binnen enkele seconden in plaats van lang te blijven hangen.
 - **Status van een zaak.** Een zaak waarvan het statustype verder in de lijst van het zaaksysteem stond, toont nu wel zijn status (uiterlijk een dag na de uitrol).
 - **Bewaking van notificaties (beheer).** Elke ochtend om 07:00 controleert Eventloket of meldingen uit het zaaksysteem nog binnenkomen en of de abonnementen in orde zijn, en meldt het een probleem. Een koppeling die bewust via de hoofdkoppeling ontvangt, wordt niet als fout gemeld. Het adres waarop het zaaksysteem meldingen aflevert, heeft een limiet per afzender gekregen.
+- **Uitnodiging voor een bestaand account (gemeente).** Nodigt een gemeente een bestaand account uit als behandelaar, coördinator of beheerder, dan krijgt dat account bij het accepteren ook echt die rol. Heeft het account die rol al, dan komt er alleen de gemeente bij, zoals voorheen, ook als het account bij andere gemeenten hoort. Een andere rol kan alleen voor een account dat nog bij geen andere gemeente hoort, omdat de rol in al zijn gemeenten geldt. De uitnodiging weigert anders met een melding, net als een andere rol voor accounts van organisatoren, adviesdiensten, archiefmedewerkers, koppeling beheerders en platformbeheerders. Een archiefrecht blijft staan als de rol verandert, en de rolwijziging komt in de activiteitenlog.
 - **Abonnementen per koppeling (beheer).** Twee koppelingen op dezelfde Notificaties API zetten niet langer elkaars sleutel op hetzelfde abonnement, en de verbindingstest meldt het als dat toch zo is vastgelegd.
 - Onderliggende onderdelen bijgewerkt.
