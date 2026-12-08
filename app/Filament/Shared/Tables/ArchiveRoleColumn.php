@@ -33,7 +33,7 @@ class ArchiveRoleColumn
 
                 return $municipality === null ? null : $record->archiveRoleIn($municipality->id)?->value;
             })
-            ->updateStateUsing(function (MunicipalityUser $record, HasTable $livewire, mixed $state): ?string {
+            ->updateStateUsing(function (MunicipalityUser $record, HasTable $livewire, mixed $state) use ($allowNone): ?string {
                 $municipality = self::municipality($livewire);
 
                 if ($municipality === null || ! $record->canAccessMunicipality($municipality->id)) {
@@ -41,6 +41,13 @@ class ArchiveRoleColumn
                 }
 
                 $archiveRole = is_string($state) ? ArchiveRole::tryFrom($state) : null;
+
+                // Hiding the empty option is only a UI hint, so an empty or
+                // unknown value is refused here when the column may not
+                // clear the right; revoking then goes through its own action.
+                if ($archiveRole === null && ! $allowNone) {
+                    return $record->archiveRoleIn($municipality->id)?->value;
+                }
 
                 $record->setArchiveRoleIn($municipality->id, $archiveRole);
 

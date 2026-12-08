@@ -273,3 +273,21 @@ test('an archive right in another municipality does not open the module here', f
 
     expect(Archiving::canAccess())->toBeTrue();
 });
+
+test('the archive screen does not clear an archive right through an empty value', function (?string $value) {
+    $archivist = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($archivist, ['archive_role' => ArchiveRole::Reviewer->value]);
+
+    // Without a right the archivist would stay linked but drop out of every
+    // user list; revoking goes through the revoke action, which detaches.
+    rescue(function () use ($archivist, $value) {
+        livewire(ListArchiveUsers::class)
+            ->call('updateTableColumnState', 'archive_role', $archivist->getKey(), $value);
+    }, report: false);
+
+    expect(archiveRoleOf($archivist, $this->municipality))->toBe(ArchiveRole::Reviewer);
+})->with([
+    'empty string' => [''],
+    'null' => [null],
+    'unknown value' => ['archivist'],
+]);
