@@ -5,8 +5,8 @@ declare(strict_types=1);
 /**
  * The map in the summary and the PDF is a 512 px SVG. A route recorded once
  * per second puts many positions on the same pixel; those are left out of the
- * drawn line, which changes nothing that can be seen but keeps a route of tens
- * of thousands of positions from exhausting the memory.
+ * drawn line, which changes nothing that can be seen but keeps the image of a
+ * route of tens of thousands of positions small.
  */
 
 use App\EventForm\Reporting\SubmissionReport;
