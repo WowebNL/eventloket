@@ -43,6 +43,6 @@ class AcceptAdvisoryInvite extends AbstractAcceptInvite
 
     public function getSubheading(): Htmlable|string|null
     {
-        return __('advisor/pages/auth/accept-advisory-invite.subheading');
+        return $this->subheadingForSituation(__('advisor/pages/auth/accept-advisory-invite.subheading'));
     }
 }

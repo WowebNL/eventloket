@@ -182,6 +182,23 @@ abstract class AbstractAcceptInvite extends SimplePage implements HasSchemas
         return $user instanceof User && $user->email !== strtolower($this->invite->email);
     }
 
+    /**
+     * The subheading for the situation the invitee is in. The given text is
+     * the one for a new account, which registers on this page.
+     */
+    protected function subheadingForSituation(string $newAccountSubheading): string
+    {
+        if ($this->isLoggedInAsSomeoneElse()) {
+            return __('shared/pages/accept-invite.subheading_other_account');
+        }
+
+        if (! auth()->check() && $this->inviteeHasAccount()) {
+            return __('shared/pages/accept-invite.subheading_existing_account');
+        }
+
+        return $newAccountSubheading;
+    }
+
     public function getLoginUrl(): string
     {
         return Filament::getPanel($this->getPanelName())->getLoginUrl() ?? url('/');

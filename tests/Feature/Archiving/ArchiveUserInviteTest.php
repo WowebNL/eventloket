@@ -311,3 +311,33 @@ test('logging out from the invite leaves the invite open and logs the other acco
         ->and($this->municipalityAdmin->refresh()->municipalities()->pluck('municipalities.id')->all())
         ->toBe([$this->municipality->id]);
 });
+
+// --- Subheading per situation ---
+
+test('the subheading of the invite page fits the situation', function (string $situation, string $expected) {
+    $reviewer = User::factory()->create(['role' => Role::Reviewer]);
+    $this->municipality->users()->attach($reviewer);
+
+    $email = $situation === 'new account' ? 'new-archivist@example.com' : $reviewer->email;
+    $invite = archiveInvite($this->municipality, $email);
+
+    if ($situation === 'other account') {
+        $this->actingAs($this->municipalityAdmin);
+    }
+
+    $subheadings = [
+        'existing account' => __('shared/pages/accept-invite.subheading_existing_account'),
+        'other account' => __('shared/pages/accept-invite.subheading_other_account'),
+        'new account' => __('municipality/pages/auth/accept-municipality-invite.subheading'),
+    ];
+
+    $response = $this->get(signedArchiveInviteUrl($invite))->assertOk();
+
+    foreach ($subheadings as $key => $text) {
+        $key === $expected ? $response->assertSee($text) : $response->assertDontSee($text);
+    }
+})->with([
+    'an existing account that is not logged in' => ['existing account', 'existing account'],
+    'logged in with another account' => ['other account', 'other account'],
+    'a new account' => ['new account', 'new account'],
+]);

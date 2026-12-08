@@ -111,6 +111,6 @@ class AcceptMunicipalityInvite extends AbstractAcceptInvite
 
     public function getSubheading(): Htmlable|string|null
     {
-        return __('municipality/pages/auth/accept-municipality-invite.subheading');
+        return $this->subheadingForSituation(__('municipality/pages/auth/accept-municipality-invite.subheading'));
     }
 }
