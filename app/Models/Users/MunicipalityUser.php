@@ -40,7 +40,6 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
         $this->recordArchiveRoleChange($municipalityId, $previous, $archiveRole);
     }
 
-
     /**
      * Whether an archive right in the given municipality can be granted to
      * this account without handing it more. A member of the municipality
