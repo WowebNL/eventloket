@@ -64,6 +64,9 @@ jobs:
       with:
         php-version: 8.4
         extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, pdo_pgsql, pgsql, bcmath, soap, intl, gd, exif, iconv, imagick
+        # Set explicitly so the scenarios with long GPX routes (files up to
+        # about 2 MB) do not depend on the defaults of the runner image.
+        ini-values: upload_max_filesize=8M, post_max_size=16M, memory_limit=512M
         coverage: none
 
     - name: Setup NodeJS

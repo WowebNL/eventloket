@@ -110,8 +110,10 @@ async function rustig(page) {
 }
 
 for (const punten of [20000, 50000]) {
-    test(`map: a recorded route of ${punten} positions keeps the form working`, async ({ page }, testInfo) => {
-        test.setTimeout(600_000);
+    test(`map: a recorded route of ${punten} positions keeps the form working`, { tag: '@smoke' }, async ({ page }, testInfo) => {
+        // Takes about 20 seconds; the limit keeps a failing run from using up
+        // the time of the whole job, retries included.
+        test.setTimeout(75_000);
         const meting = instrumenteer(page);
         const resultaat = { punten };
 
@@ -121,7 +123,7 @@ for (const punten of [20000, 50000]) {
         let t0 = Date.now();
         const wrapper = page.locator('[data-field-wrapper]', { hasText: 'GPX bestand van de route' }).first();
         await wrapper.locator('input[type=file]').first().setInputFiles(schrijfRealistischeGpx(testInfo, punten));
-        await expect.poll(() => puntenOpKaart(kaart), { timeout: 120_000 }).toBe(punten);
+        await expect.poll(() => puntenOpKaart(kaart), { timeout: 30_000 }).toBe(punten);
         resultaat.uploadTotGetekendMs = Date.now() - t0;
         await rustig(page);
         expect(await allesVergrendeld(kaart)).toBe(true);
@@ -144,7 +146,7 @@ for (const punten of [20000, 50000]) {
         t0 = Date.now();
         await page.reload();
         kaart = await wachtOpKaart(page);
-        await expect.poll(() => puntenOpKaart(kaart), { timeout: 120_000 }).toBe(punten + 2);
+        await expect.poll(() => puntenOpKaart(kaart), { timeout: 30_000 }).toBe(punten + 2);
         resultaat.heropenenTotGetekendMs = Date.now() - t0;
         resultaat.snapshotNaHeropenen = await snapshotBytes(page);
         await rustig(page);
@@ -162,7 +164,7 @@ for (const punten of [20000, 50000]) {
         // 6. Open it again: only the drawn line is left.
         await page.reload();
         kaart = await wachtOpKaart(page);
-        await expect.poll(() => puntenOpKaart(kaart), { timeout: 60_000 }).toBe(2);
+        await expect.poll(() => puntenOpKaart(kaart), { timeout: 30_000 }).toBe(2);
         await rustig(page);
 
         resultaat.verzoeken = meting.verzoeken.length;

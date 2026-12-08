@@ -37,7 +37,7 @@ function instrumenteer(page) {
 async function wachtOpKaart(page) {
     const kaart = page.locator('[x-ref="map"]').first();
     await expect(kaart).toHaveClass(/leaflet-container/, { timeout: 30_000 });
-    await expect.poll(() => kaart.evaluate((el) => Boolean(el.__leafletMap && el.__featureGroup)), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => kaart.evaluate((el) => Boolean(el.__leafletMap && el.__featureGroup)), { timeout: 30_000 }).toBe(true);
     await kaart.scrollIntoViewIfNeeded();
 
     return kaart;
@@ -90,21 +90,23 @@ async function rustig(page) {
 }
 
 for (const [eerste, tweede] of [[300, 400], [300, 5000]]) {
-    test(`map: a second GPX file of ${tweede} positions replaces the first without removing it`, async ({ page }, testInfo) => {
-        test.setTimeout(300_000);
+    test(`map: a second GPX file of ${tweede} positions replaces the first without removing it`, { tag: '@smoke' }, async ({ page }, testInfo) => {
+        // Takes about 20 seconds; the limit keeps a failing run from using up
+        // the time of the whole job, retries included.
+        test.setTimeout(50_000);
         const meting = instrumenteer(page);
         let kaart = await naarRouteKaart(page, `Route vervangen ${tweede}`);
         const invoer = gpxVeld(page).locator('input[type=file]').first();
 
         await invoer.setInputFiles(schrijfRealistischeGpx(testInfo, eerste, 1));
-        await expect.poll(() => vormenOpKaart(kaart), { timeout: 60_000 }).toEqual([eerste]);
+        await expect.poll(() => vormenOpKaart(kaart), { timeout: 20_000 }).toEqual([eerste]);
         await rustig(page);
 
         // The second file goes straight onto the field; the first is not
         // removed beforehand.
         const bestandB = schrijfRealistischeGpx(testInfo, tweede, 2);
         await invoer.setInputFiles(bestandB);
-        await expect.poll(() => vormenOpKaart(kaart), { timeout: 60_000 }).toEqual([tweede]);
+        await expect.poll(() => vormenOpKaart(kaart), { timeout: 20_000 }).toEqual([tweede]);
         await rustig(page);
 
         const naamB = bestandB.split('/').pop();
@@ -118,7 +120,7 @@ for (const [eerste, tweede] of [[300, 400], [300, 5000]]) {
         // the map is checked here.
         await page.reload();
         kaart = await wachtOpKaart(page);
-        await expect.poll(() => vormenOpKaart(kaart), { timeout: 60_000 }).toEqual([tweede]);
+        await expect.poll(() => vormenOpKaart(kaart), { timeout: 20_000 }).toEqual([tweede]);
 
         expect(meting.fouten, meting.fouten.join('\n')).toEqual([]);
         expect(meting.statussen.filter((status) => status >= 400)).toEqual([]);
