@@ -14,6 +14,7 @@ use App\EventForm\Support\RouteGpxImport;
 use App\Filament\Forms\Components\BasemapMap;
 use App\Models\Organisation;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -37,6 +38,27 @@ use LogicException;
 final class LocatieVanHetEvenement2Step
 {
     public const UUID = '2186344f-9821-45d1-bd52-9900ae15fcb6';
+
+    /**
+     * Alpine `x-init` for the GPX upload field: once a file has been uploaded,
+     * take the files that were there before out of the upload widget. The
+     * server already left them out of the state (see
+     * RouteGpxImport::keepNewestUpload). Files still being read or uploaded
+     * are left alone; status 2 is a stored file, 5 a finished upload
+     * (FilePond's FileStatus). FilePond fires its events on the DOM as
+     * `FilePond:<event>`, with the instance in `detail.pond`.
+     */
+    private const KEEP_NEWEST_FILE_IN_WIDGET = <<<'JS'
+        $el.addEventListener('FilePond:processfile', (event) => {
+            const { pond, file, error } = event.detail ?? {};
+            if (error || ! pond || ! file) {
+                return;
+            }
+            pond.getFiles()
+                .filter((other) => other.id !== file.id && [2, 5].includes(other.status))
+                .forEach((other) => pond.removeFile(other.id));
+        })
+        JS;
 
     /**
      * Tells the organiser which route the municipality determination is based
@@ -180,11 +202,30 @@ final class LocatieVanHetEvenement2Step
                                     ->columnSpanFull()
                                     ->required(),
                             ]),
-                        EventloketFileUpload::make('gpxBestandVanDeRoute', $organisation)
+                        EventloketFileUpload::make(RouteGpxImport::UPLOAD_FIELD, $organisation)
                             ->label('GPX bestand van de route')
                             ->helperText('De route uit het bestand komt op de kaart hierboven te staan en kan daar nog aangepast worden, tenzij de route te veel punten heeft. Pas de route dan aan in je routeprogramma en upload het bestand opnieuw.')
+                            // A second file replaces the first. In single file
+                            // mode the widget removes the first file on the
+                            // server while it reads the second, and the state
+                            // update of that removal drops the second file
+                            // again. Several files avoid that removal; the
+                            // server keeps the newest (see keepNewestUpload)
+                            // and the listener below takes the older one out
+                            // of the widget once the new one is uploaded.
+                            ->multiple()
+                            ->extraAlpineAttributes(['x-init' => self::KEEP_NEWEST_FILE_IN_WIDGET])
+                            ->afterStateHydrated(function (FileUpload $component, Get $get, Set $set): void {
+                                // Filament's own hydration, replaced by this callback.
+                                $component->hydrateFiles();
+                                $set(RouteGpxImport::UPLOAD_NAMES_FIELD, RouteGpxImport::storedNames($component->getRawState(), $get(RouteGpxImport::UPLOAD_NAMES_FIELD)));
+                            })
                             ->live()
-                            ->afterStateUpdated(fn (Set $set, mixed $state, $livewire) => self::importGpxRoute($set, $state, $livewire)),
+                            ->afterStateUpdated(function (FileUpload $component, Get $get, Set $set, $livewire): void {
+                                $state = RouteGpxImport::keepNewestUpload($component);
+                                $set(RouteGpxImport::UPLOAD_NAMES_FIELD, RouteGpxImport::storedNames($state, $get(RouteGpxImport::UPLOAD_NAMES_FIELD)));
+                                self::importGpxRoute($set, $state, $livewire);
+                            }),
                         TextInput::make('naamVanDeRoute')
                             ->label('Naam van de route')
                             ->required()
