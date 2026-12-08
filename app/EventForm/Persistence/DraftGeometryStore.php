@@ -71,10 +71,16 @@ final class DraftGeometryStore
      */
     public function toWire(array $values, int $draftId, bool $persist = true): array
     {
+        $issued = [];
+
         foreach (self::MAP_FIELDS as $field) {
             if (isset($values[$field]) && is_array($values[$field])) {
-                $values[$field] = $this->mapToWire($values[$field], $draftId, $persist);
+                $values[$field] = $this->mapToWire($values[$field], $draftId, $persist, $issued);
             }
+        }
+
+        if ($persist && $issued !== []) {
+            $this->keepWithinLimit($draftId, $issued);
         }
 
         return $values;
@@ -212,9 +218,10 @@ final class DraftGeometryStore
 
     /**
      * @param  array<string, mixed>  $mapState
+     * @param  array<string, true>  $issued  references handed out, filled in here
      * @return array<string, mixed>
      */
-    private function mapToWire(array $mapState, int $draftId, bool $persist): array
+    private function mapToWire(array $mapState, int $draftId, bool $persist, array &$issued): array
     {
         $features = $mapState['geojson']['features'] ?? null;
         if (! is_array($features)) {
@@ -235,6 +242,7 @@ final class DraftGeometryStore
             }
 
             $ref = self::referenceOf($geometry);
+            $issued[$ref] = true;
             if ($persist) {
                 $this->store($draftId, $ref, $geometry);
             }
@@ -312,6 +320,49 @@ final class DraftGeometryStore
         }
 
         return $mapState;
+    }
+
+    /**
+     * Keep at most `maps.editing.max_stored_geometries_per_draft` stored
+     * geometries for a draft. Every request can hand in other geometries, and
+     * each one is written to disk, so without a bound a single draft could
+     * fill the disk until the daily cleanup runs. Above the limit the oldest
+     * files go first; a geometry this response refers to, or that the saved
+     * draft holds, is never removed.
+     *
+     * @param  array<string, true>  $issued
+     */
+    private function keepWithinLimit(int $draftId, array $issued): void
+    {
+        $disk = $this->disk();
+        $files = $disk->files(self::directory($draftId));
+        $limit = (int) config('maps.editing.max_stored_geometries_per_draft');
+
+        if (count($files) <= $limit) {
+            return;
+        }
+
+        $draft = Draft::query()->find($draftId);
+        $keep = $issued + ($draft instanceof Draft ? $this->referencesIn($draft) : []);
+
+        $candidates = [];
+        foreach ($files as $file) {
+            $ref = basename($file, '.json');
+            if (! isset($keep[$ref])) {
+                $candidates[$file] = $disk->lastModified($file);
+            }
+        }
+        asort($candidates);
+
+        $excess = count($files) - $limit;
+        foreach (array_keys($candidates) as $file) {
+            if ($excess-- <= 0) {
+                break;
+            }
+
+            $disk->delete($file);
+            unset($this->resolved[$draftId.':'.basename($file, '.json')]);
+        }
     }
 
     /** @param  array<string, mixed>  $geometry */

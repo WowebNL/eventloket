@@ -261,6 +261,47 @@ test('no more references are resolved per field than the limit', function () {
         ->and(array_column($back['routesOpKaart']['geojson']['features'], 'geometry'))->toBe(array_column(array_slice($features, 0, 3), 'geometry'));
 });
 
+test('no more geometries are kept per draft than the limit', function () {
+    $limit = (int) config('maps.editing.max_stored_geometries_per_draft');
+    $saved = SyntheticRoute::mapState(600, seed: 1000);
+    $draft = ($this->makeDraft)(['routesOpKaart' => $saved]);
+    $directory = "event-form-geometry/{$draft->id}";
+
+    // The saved draft's geometry was written first, so it is the oldest file.
+    freshGeometryStore()->toWire(['routesOpKaart' => $saved], $draft->id);
+    touch(Storage::disk('local')->path($directory.'/'.DraftGeometryStore::referenceOf($saved['geojson']['features'][0]['geometry']).'.json'), now()->subHour()->getTimestamp());
+
+    // One request after another, each with a different large geometry.
+    $last = null;
+    for ($seed = 1; $seed <= $limit + 5; $seed++) {
+        $last = freshGeometryStore()->toWire(['routesOpKaart' => SyntheticRoute::mapState(600, seed: $seed)], $draft->id);
+    }
+
+    expect(Storage::disk('local')->files($directory))->toHaveCount($limit);
+
+    // What the last response and the saved draft refer to still resolves.
+    $back = freshGeometryStore()->fromWire($last, $draft->id);
+    expect($back['routesOpKaart']['geojson']['features'][0]['geometry'])->toBe(SyntheticRoute::mapState(600, seed: $limit + 5)['geojson']['features'][0]['geometry']);
+
+    $savedWire = freshGeometryStore()->toWire(['routesOpKaart' => $saved], $draft->id, persist: false);
+    Storage::disk('local')->assertExists($directory.'/'.$savedWire['routesOpKaart']['geojson']['features'][0]['properties']['wireRef'].'.json');
+});
+
+test('a response that refers to more geometries than the limit keeps them all', function () {
+    config(['maps.editing.max_stored_geometries_per_draft' => 2]);
+
+    $features = [];
+    for ($seed = 1; $seed <= 4; $seed++) {
+        $features[] = SyntheticRoute::mapState(600, seed: $seed)['geojson']['features'][0];
+    }
+    $route = ['lat' => 50.85, 'lng' => 5.69, 'geojson' => ['type' => 'FeatureCollection', 'features' => $features]];
+
+    $wire = freshGeometryStore()->toWire(['routesOpKaart' => $route], $this->draft->id);
+
+    expect(Storage::disk('local')->files("event-form-geometry/{$this->draft->id}"))->toHaveCount(4)
+        ->and(freshGeometryStore()->fromWire($wire, $this->draft->id)['routesOpKaart']['geojson']['features'])->toHaveCount(4);
+});
+
 test('positions counts every position of a geometry', function () {
     expect(DraftGeometryStore::positions(['type' => 'Point', 'coordinates' => [1, 2]]))->toBe(1)
         ->and(DraftGeometryStore::positions(['type' => 'LineString', 'coordinates' => [[1, 2], [3, 4], [5, 6]]]))->toBe(3)

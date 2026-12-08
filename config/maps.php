@@ -135,12 +135,15 @@ return [
         /*
          * A shape above max_points travels between the browser and the server
          * as a reference to a copy stored with the draft, so a request stays
-         * small whatever the size of the route. This bounds what a request
+         * small whatever the size of the route. These bound what a request
          * can make the server do with those references: the most distinct
          * references resolved per map field (a repeated reference counts
-         * once).
+         * once), and the most stored copies kept per draft. Above the latter
+         * the oldest copies that neither the last response nor the saved
+         * draft refers to are removed.
          */
         'max_references_per_field' => 50,
+        'max_stored_geometries_per_draft' => 20,
     ],
 
 ];
