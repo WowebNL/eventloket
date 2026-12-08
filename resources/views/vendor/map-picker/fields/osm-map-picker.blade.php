@@ -440,6 +440,12 @@
                 if (Array.isArray(geojson.features)) {
                     let count = 0;
                     for (const feature of geojson.features) {
+                        // A geometry the server keeps out of the Livewire
+                        // state arrives as a reference with its size.
+                        if (feature && !feature.geometry && feature.properties && feature.properties.wirePositions) {
+                            count += Number(feature.properties.wirePositions) || 0;
+                            continue;
+                        }
                         count += countGeometryVertices(feature && feature.geometry);
                     }
 
@@ -449,6 +455,52 @@
                 return countGeometryVertices(geojson.type === 'Feature' ? geojson.geometry : geojson);
             };
             const exceedsEditCap = (geojson) => countVertices(geojson) > _maxEditablePoints;
+
+            // Geometries above the vertex cap are not part of the Livewire
+            // state: the server sends a feature without geometry that carries
+            // a reference (properties.wireRef), and the page hands out the
+            // geometry behind it. The reference stays on the drawn feature, so
+            // writing the state back sends the reference, not the geometry.
+            const wireRefOf = (feature) => (feature && !feature.geometry && feature.properties && typeof feature.properties.wireRef === 'string')
+                ? feature.properties.wireRef
+                : null;
+            const wireGeometries = new Map();
+            // Referenced features whose geometry could not be fetched. They
+            // are not drawn, but they go back with every write, so a failed
+            // fetch never removes a route from the state.
+            let unresolvedFeatures = [];
+            const resolveWireRefs = async (geojson) => {
+                const features = (geojson && Array.isArray(geojson.features)) ? geojson.features : [];
+                const resolved = [];
+                const unresolved = [];
+                for (const raw of features) {
+                    const feature = JSON.parse(JSON.stringify(raw));
+                    const ref = wireRefOf(feature);
+                    if (!ref) {
+                        resolved.push(feature);
+                        continue;
+                    }
+                    let geometry = wireGeometries.get(ref) || null;
+                    if (!geometry) {
+                        try {
+                            geometry = await $wire.loadMapGeometry(ref);
+                        } catch (e) {
+                            geometry = null;
+                        }
+                        if (geometry) {
+                            wireGeometries.set(ref, geometry);
+                        }
+                    }
+                    if (geometry) {
+                        resolved.push({ type: 'Feature', properties: feature.properties, geometry });
+                    } else {
+                        unresolved.push(feature);
+                    }
+                }
+                unresolvedFeatures = unresolved;
+
+                return { type: 'FeatureCollection', features: resolved };
+            };
 
             do {
                 await (new Promise(resolve => setTimeout(resolve, 100)));
@@ -508,7 +560,7 @@
             // features op DEZE map door de juiste geojson uit onze eigen
             // _expectedStatePath. Bind ook eigen draw-event-handlers die
             // naar _expectedStatePath schrijven.
-            setTimeout(() => {
+            setTimeout(async () => {
                 const mapEl = $refs.map;
                 const map = mapEl && mapEl.__leafletMap;
                 if (!map) return;
@@ -525,7 +577,8 @@
 
                 // Lees onze eigen state, los van dotswan's gedeelde config.
                 const state = $wire.get(_expectedStatePath) || {};
-                const initialGeoJson = state.geojson || { type: 'FeatureCollection', features: [] };
+                const wireGeoJson = state.geojson || { type: 'FeatureCollection', features: [] };
+                const initialGeoJson = await resolveWireRefs(wireGeoJson);
 
                 // Whether the shapes on this map are above the vertex cap.
                 // Set before shapes are (re)drawn, so onEachFeature can read it.
@@ -692,25 +745,41 @@
                 // properties as an object, and the server echoes them back as
                 // an empty array, which is not a change to what is drawn.
                 const emptyGeoJson = { type: 'FeatureCollection', features: [] };
+                // A referenced geometry counts by its reference, which is what
+                // the state holds and what this map writes back.
                 const fingerprint = (value) => {
                     try {
                         const features = (value && Array.isArray(value.features)) ? value.features : [];
 
-                        return JSON.stringify(features.map((feature) => (feature && feature.geometry) ? feature.geometry : null));
+                        return JSON.stringify(features.map((feature) => {
+                            const ref = feature && feature.properties && feature.properties.wireRef;
+                            if (typeof ref === 'string') {
+                                return { ref };
+                            }
+
+                            return (feature && feature.geometry) ? feature.geometry : null;
+                        }));
                     } catch (e) {
                         return null;
                     }
                 };
-                let renderedGeoJson = fingerprint(initialGeoJson);
+                let renderedGeoJson = fingerprint(wireGeoJson);
 
                 // Sync onze FeatureGroup naar _expectedStatePath.
                 const syncToState = async () => {
                     const features = [];
                     fg.eachLayer((layer) => {
                         if (layer.toGeoJSON) {
-                            features.push(layer.toGeoJSON());
+                            const feature = layer.toGeoJSON();
+                            // Send a referenced geometry back as its reference.
+                            if (feature.properties && typeof feature.properties.wireRef === 'string') {
+                                features.push({ type: 'Feature', properties: feature.properties, geometry: null });
+                            } else {
+                                features.push(feature);
+                            }
                         }
                     });
+                    features.push(...unresolvedFeatures);
                     renderedGeoJson = fingerprint({ type: 'FeatureCollection', features });
                     const current = $wire.get(_expectedStatePath) || {};
                     const center = map.getCenter();
@@ -781,16 +850,23 @@
                 // above are only read from the state once, so redraw them
                 // whenever the geometries in the state differ from what this
                 // map last drew or wrote itself.
-                $wire.watch(_expectedStatePath, () => {
+                let watchRound = 0;
+                $wire.watch(_expectedStatePath, async () => {
                     const state = $wire.get(_expectedStatePath) || {};
-                    const geojson = state.geojson || emptyGeoJson;
-                    const incoming = fingerprint(geojson);
+                    const wireState = state.geojson || emptyGeoJson;
+                    const incoming = fingerprint(wireState);
 
                     if (incoming === renderedGeoJson) {
                         return;
                     }
 
                     renderedGeoJson = incoming;
+                    const round = ++watchRound;
+                    const geojson = await resolveWireRefs(wireState);
+                    // A newer change arrived while this one was fetched.
+                    if (round !== watchRound) {
+                        return;
+                    }
 
                     // A new shape can cross the cap either way, so decide
                     // again before drawing it.
