@@ -125,12 +125,12 @@ test('a reference that does not belong to this draft drops its feature', functio
     Storage::disk('local')->put('secret.json', '{"type":"Point","coordinates":[1,2]}');
 
     $ref = str_replace('{other}', $otherRef, $ref);
-    $forged = ['routesOpKaart' => ['geojson' => ['type' => 'FeatureCollection', 'features' => [
+    $tampered = ['routesOpKaart' => ['geojson' => ['type' => 'FeatureCollection', 'features' => [
         ['type' => 'Feature', 'properties' => ['wireRef' => $ref, 'wirePositions' => 2000], 'geometry' => null],
         $route['geojson']['features'][1],
     ]]]];
 
-    $back = freshGeometryStore()->fromWire($forged, $this->draft->id);
+    $back = freshGeometryStore()->fromWire($tampered, $this->draft->id);
 
     expect($back['routesOpKaart']['geojson']['features'])->toBe([$route['geojson']['features'][1]])
         ->and(freshGeometryStore()->load($this->draft->id, $ref))->toBeNull();
@@ -146,11 +146,11 @@ test('a reference that does not belong to this draft drops its feature', functio
 ]);
 
 test('a reference that is not a string drops its feature', function () {
-    $forged = ['routesOpKaart' => ['geojson' => ['type' => 'FeatureCollection', 'features' => [
+    $tampered = ['routesOpKaart' => ['geojson' => ['type' => 'FeatureCollection', 'features' => [
         ['type' => 'Feature', 'properties' => ['wireRef' => ['../x']], 'geometry' => null],
     ]]]];
 
-    $back = freshGeometryStore()->fromWire($forged, $this->draft->id);
+    $back = freshGeometryStore()->fromWire($tampered, $this->draft->id);
 
     expect($back['routesOpKaart']['geojson']['features'])->toBe([]);
 });
