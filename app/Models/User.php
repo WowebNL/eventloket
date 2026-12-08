@@ -189,7 +189,8 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
      * Why this existing account cannot take on the invited role in the given
      * municipalities, or null when it can. The role holds for all of the
      * account's municipalities, so an account that also belongs to a
-     * municipality outside the invite would change role there too.
+     * municipality outside the invite would change role there too. An
+     * invite for the role the account already has only adds the link.
      *
      * @param  array<int, int>  $municipalityIds
      */
@@ -197,6 +198,13 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
     {
         if ($this->trashed()) {
             return 'deleted_account';
+        }
+
+        // The same role only adds municipalities and changes nothing
+        // elsewhere, as it did before roles were set through an invite. This
+        // also covers a koppeling beheerder invited as one again.
+        if ($invitedRole === $this->role) {
+            return null;
         }
 
         if (! in_array($this->role, self::MUNICIPALITY_INVITE_ROLES, true)) {

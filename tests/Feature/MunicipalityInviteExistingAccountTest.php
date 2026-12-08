@@ -167,8 +167,9 @@ test('the reviewer invite refuses an existing account that cannot take the role 
 
     expect(MunicipalityInvite::where('email', $user->email)->exists())->toBeFalse();
 })->with([
-    'a member of another municipality too' => [function (Municipality $municipality) {
-        $user = User::factory()->create(['role' => Role::Reviewer]);
+    // Invited as reviewer, so the role would change in the other municipality.
+    'a member of another municipality too, with another role' => [function (Municipality $municipality) {
+        $user = User::factory()->create(['role' => Role::Coordinator]);
         $municipality->users()->attach($user);
         Municipality::factory()->create()->users()->attach($user);
 
@@ -245,4 +246,116 @@ test('the municipality admin invite accepts an existing account of only this mun
         ->assertHasNoActionErrors();
 
     expect(MunicipalityInvite::where('email', $reviewer->email)->sole()->role)->toBe(Role::ReviewerMunicipalityAdmin);
+});
+
+// --- The same role in another municipality ---
+
+test('an account of another municipality can be invited and accept with the role it already has', function () {
+    $other = Municipality::factory()->create();
+    $reviewer = User::factory()->create(['role' => Role::Reviewer]);
+    $other->users()->attach($reviewer, ['archive_role' => ArchiveRole::Coordinator->value]);
+
+    $this->actingAs($this->municipalityAdmin);
+    Filament::setTenant($this->municipality);
+
+    livewire(ListReviewerUsers::class)
+        ->callAction('invite', [
+            'email' => $reviewer->email,
+            'is_coordinator' => false,
+        ])
+        ->assertHasNoActionErrors();
+
+    $invite = MunicipalityInvite::where('email', $reviewer->email)->sole();
+
+    Filament::setTenant(null);
+    $this->actingAs($reviewer);
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->call('acceptInvite')
+        ->assertRedirect(route('filament.municipality.pages.dashboard', ['tenant' => $this->municipality->id]));
+
+    $user = User::find($reviewer->id);
+
+    expect($user->role)->toBe(Role::Reviewer)
+        ->and($user->archiveRoleIn($other->id))->toBe(ArchiveRole::Coordinator)
+        ->and($user->municipalities()->pluck('municipalities.id')->sort()->values()->all())
+        ->toBe(collect([$this->municipality->id, $other->id])->sort()->values()->all())
+        ->and(MunicipalityInvite::find($invite->id))->toBeNull();
+});
+
+test('the municipality admin invite allows the same role across several municipalities', function () {
+    $other = Municipality::factory()->create();
+    $second = Municipality::factory()->create();
+    $second->users()->attach($this->municipalityAdmin);
+
+    $admin = User::factory()->create(['role' => Role::MunicipalityAdmin]);
+    $other->users()->attach($admin);
+
+    $this->actingAs($this->municipalityAdmin);
+    Filament::setTenant($this->municipality);
+
+    livewire(ListMunicipalityAdminUsers::class)
+        ->callAction('invite', [
+            'email' => $admin->email,
+            'municipalities' => [$this->municipality->id, $second->id],
+            'role' => Role::MunicipalityAdmin->value,
+        ])
+        ->assertHasNoActionErrors();
+
+    expect(MunicipalityInvite::where('email', $admin->email)->sole()->municipalities()->count())->toBe(2);
+});
+
+test('a role that changed after the invite was sent is checked again on acceptance', function () {
+    $other = Municipality::factory()->create();
+    $user = User::factory()->create(['role' => Role::Reviewer]);
+    $other->users()->attach($user);
+
+    // Sent while the roles matched.
+    $invite = roleInvite($this->municipality, $user->email, Role::Reviewer);
+
+    $user->update(['role' => Role::Coordinator]);
+
+    $this->actingAs(User::find($user->id));
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->call('acceptInvite')
+        ->assertNotified(__('shared/pages/accept-invite.not_acceptable'))
+        ->assertNoRedirect();
+
+    $user = User::find($user->id);
+
+    expect($user->role)->toBe(Role::Coordinator)
+        ->and($user->municipalities()->pluck('municipalities.id')->all())->toBe([$other->id])
+        ->and(MunicipalityInvite::find($invite->id))->not->toBeNull();
+});
+
+test('a koppeling beheerder of another municipality can be invited as koppeling beheerder again', function () {
+    $other = Municipality::factory()->create();
+    $beheerder = User::factory()->create(['role' => Role::KoppelingBeheerder]);
+    $other->users()->attach($beheerder);
+
+    $this->actingAs($this->municipalityAdmin);
+    Filament::setTenant($this->municipality);
+
+    livewire(ListMunicipalityAdminUsers::class)
+        ->callAction('invite', [
+            'email' => $beheerder->email,
+            'municipalities' => [$this->municipality->id],
+            'role' => Role::KoppelingBeheerder->value,
+        ])
+        ->assertHasNoActionErrors();
+
+    $invite = MunicipalityInvite::where('email', $beheerder->email)->sole();
+
+    Filament::setTenant(null);
+    $this->actingAs($beheerder);
+
+    livewire(AcceptMunicipalityInvite::class, ['token' => $invite->token])
+        ->call('acceptInvite')
+        ->assertRedirect();
+
+    $user = User::find($beheerder->id);
+
+    expect($user->role)->toBe(Role::KoppelingBeheerder)
+        ->and($user->municipalities()->count())->toBe(2);
 });
