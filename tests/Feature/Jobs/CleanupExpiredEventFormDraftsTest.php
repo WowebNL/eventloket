@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Role;
 use App\EventForm\Persistence\Draft;
+use App\EventForm\Persistence\DraftGeometryStore;
 use App\EventForm\Persistence\DraftStore;
 use App\Jobs\CleanupExpiredEventFormDrafts;
 use App\Models\Organisation;
@@ -29,7 +30,7 @@ test('de job verwijdert verlopen concepten en laat recente staan', function () {
         'state' => ['values' => ['marker' => 'recent'], 'system' => []],
     ]);
 
-    (new CleanupExpiredEventFormDrafts)->handle(new DraftStore);
+    (new CleanupExpiredEventFormDrafts)->handle(new DraftStore, new DraftGeometryStore);
 
     expect(Draft::whereKey($expired->id)->exists())->toBeFalse()
         ->and(Draft::whereKey($recent->id)->exists())->toBeTrue();

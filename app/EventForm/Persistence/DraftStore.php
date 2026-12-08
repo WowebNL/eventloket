@@ -136,9 +136,16 @@ class DraftStore
         $draft->update(['current_step_key' => $currentStepKey]);
     }
 
+    /**
+     * Remove a draft together with the map geometries stored for it (see
+     * DraftGeometryStore). Drafts removed in bulk, such as the expired ones
+     * below, are covered by the daily cleanup of orphaned geometries.
+     */
     public function delete(Draft $draft): void
     {
         $draft->delete();
+
+        app(DraftGeometryStore::class)->forgetDraft($draft->id);
     }
 
     /**

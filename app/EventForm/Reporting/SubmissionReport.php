@@ -951,9 +951,40 @@ final class SubmissionReport
         if ($points === []) {
             return '';
         }
+        $points = $this->withoutSubPixelSteps($points);
         $d = implode(' ', array_map(fn ($i, $pt) => ($i === 0 ? 'M' : 'L').$pt[0].' '.$pt[1], array_keys($points), $points));
 
         return sprintf('<path d="%s" fill="none" stroke="#e74c3c" stroke-width="2.5" stroke-linejoin="round"/>', $d);
+    }
+
+    /**
+     * Drop the points of a projected line that lie within half a pixel of the
+     * last point kept, on both axes. The canvas has a fixed size, so those
+     * points cannot change what is drawn, while a route recorded once per
+     * second has tens of thousands of them. The first and the last point are
+     * always kept.
+     *
+     * @param  array<int, array{0: float, 1: float}>  $points
+     * @return list<array{0: float, 1: float}>
+     */
+    private function withoutSubPixelSteps(array $points): array
+    {
+        $kept = [];
+        $last = null;
+        $lastIndex = array_key_last($points);
+
+        foreach ($points as $index => $point) {
+            if ($last === null
+                || $index === $lastIndex
+                || abs($point[0] - $last[0]) >= 0.5
+                || abs($point[1] - $last[1]) >= 0.5
+            ) {
+                $kept[] = $point;
+                $last = $point;
+            }
+        }
+
+        return $kept;
     }
 
     private function svgPolygon(array $points): string
