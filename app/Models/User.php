@@ -201,15 +201,15 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
 
     /**
      * Whether this user holds an archive right in the municipality the panel
-     * is currently scoped to. Outside a municipality context (no tenant) a
-     * right in any of the user's municipalities counts; checks on a record
-     * then scope to the record's municipality.
+     * is currently scoped to. Outside a municipality context (no tenant) this
+     * is false: a right in some municipality is not a right here, so a caller
+     * without a tenant has to check a specific municipality instead.
      */
     public function hasArchiveRoleInCurrentMunicipality(?ArchiveRole $archiveRole = null): bool
     {
         $tenant = Filament::getTenant();
 
-        return $this->hasArchiveRole($archiveRole, $tenant instanceof Municipality ? $tenant->id : null);
+        return $tenant instanceof Municipality && $this->hasArchiveRole($archiveRole, $tenant->id);
     }
 
     /**

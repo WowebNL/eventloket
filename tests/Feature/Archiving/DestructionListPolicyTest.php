@@ -7,6 +7,7 @@ use App\Models\Archiving\DestructionList;
 use App\Models\Archiving\DestructionReport;
 use App\Models\Municipality;
 use App\Models\User;
+use Filament\Facades\Filament;
 
 beforeEach(function () {
     $this->municipality = Municipality::factory()->create();
@@ -23,6 +24,13 @@ beforeEach(function () {
 });
 
 test('only the archive coordinator can create destruction lists', function () {
+    // Creating is checked against the right in the current municipality, so
+    // outside a municipality context nobody may create.
+    expect($this->coordinator->can('create', DestructionList::class))->toBeFalse();
+
+    $this->actingAs($this->coordinator);
+    Filament::setTenant($this->municipality);
+
     expect($this->coordinator->can('create', DestructionList::class))->toBeTrue()
         ->and($this->archiveReviewer->can('create', DestructionList::class))->toBeFalse()
         ->and($this->reviewer->can('create', DestructionList::class))->toBeFalse();
