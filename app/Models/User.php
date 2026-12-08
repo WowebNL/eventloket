@@ -175,6 +175,31 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
     }
 
     /**
+     * Record a change of the archive right in the activity log. The right
+     * lives on the pivot, which the model's own activity logging does not
+     * see, and it unlocks irreversible destruction, so every grant, switch and
+     * revoke is recorded: who, for whom, where, and from what to what. The
+     * causer defaults to the logged in user.
+     */
+    public function recordArchiveRoleChange(int $municipalityId, ?ArchiveRole $previous, ?ArchiveRole $current, ?User $causer = null): void
+    {
+        if ($previous === $current) {
+            return;
+        }
+
+        activity()
+            ->performedOn($this)
+            ->causedBy($causer ?? auth()->user())
+            ->event('archive_role_changed')
+            ->withProperties([
+                'municipality_id' => $municipalityId,
+                'old' => $previous?->value,
+                'new' => $current?->value,
+            ])
+            ->log('Archive right changed.');
+    }
+
+    /**
      * Whether this user holds an archive right in the municipality the panel
      * is currently scoped to. Outside a municipality context (no tenant) a
      * right in any of the user's municipalities counts; checks on a record

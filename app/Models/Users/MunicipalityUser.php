@@ -29,12 +29,17 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
      */
     public function setArchiveRoleIn(int $municipalityId, ?ArchiveRole $archiveRole): void
     {
+        $previous = $this->archiveRoleIn($municipalityId);
+
         $this->municipalities()->updateExistingPivot($municipalityId, [
             'archive_role' => $archiveRole?->value,
         ]);
 
         $this->unsetRelation('municipalities');
+
+        $this->recordArchiveRoleChange($municipalityId, $previous, $archiveRole);
     }
+
 
     /**
      * Whether an archive right in the given municipality can be granted to

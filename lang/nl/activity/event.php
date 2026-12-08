@@ -17,6 +17,8 @@ return [
     'updated' => 'Bijgewerkt',
     'deleted' => 'Verwijderd',
 
+    'archive_role_changed' => 'Archiefrecht gewijzigd',
+
     'multi_upload' => ':count documenten geüpload',
     'multi_download' => ':count documenten gedownload als ZIP',
     'multi_download_serve' => 'ZIP-download geserveerd',

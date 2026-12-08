@@ -109,7 +109,11 @@ class ArchiveUserResource extends Resource
                 }
 
                 if ($record->role === Role::Archivist) {
+                    $previous = $record->archiveRoleIn($tenant->id);
+
                     $record->municipalities()->detach($tenant->id);
+
+                    $record->recordArchiveRoleChange($tenant->id, $previous, null);
                 } else {
                     $record->setArchiveRoleIn($tenant->id, null);
                 }

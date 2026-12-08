@@ -53,14 +53,23 @@ class AcceptMunicipalityInvite extends AbstractAcceptInvite
         $pivot = $archiveRole !== null ? ['archive_role' => $archiveRole->value] : [];
 
         $links = [];
+        $previous = [];
 
         foreach ($invite->municipalities as $municipality) {
             $links[$municipality->getKey()] = $pivot;
+            $previous[$municipality->getKey()] = $user->archiveRoleIn($municipality->getKey());
         }
 
         $user->municipalities()->syncWithoutDetaching($links);
 
         $user->unsetRelation('municipalities');
+
+        if ($archiveRole !== null) {
+            foreach ($previous as $municipalityId => $previousRole) {
+                // The invitee accepts, so they are the one who acts here.
+                $user->recordArchiveRoleChange($municipalityId, $previousRole, $archiveRole, $user);
+            }
+        }
     }
 
     /**
