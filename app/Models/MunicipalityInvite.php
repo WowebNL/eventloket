@@ -60,4 +60,18 @@ class MunicipalityInvite extends Model
 
         return $role->getLabel();
     }
+
+    /**
+     * Why the account behind this email address cannot take on the role
+     * through a municipality invite, or null when there is no account or
+     * it can (see User::refusalForMunicipalityRoleInvite()).
+     *
+     * @param  array<int, int>  $municipalityIds
+     */
+    public static function refusalForExistingAccount(string $email, Role $role, array $municipalityIds): ?string
+    {
+        $user = User::withTrashed()->where('email', strtolower($email))->first();
+
+        return $user?->refusalForMunicipalityRoleInvite($role, $municipalityIds);
+    }
 }

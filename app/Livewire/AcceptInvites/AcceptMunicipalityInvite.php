@@ -64,6 +64,17 @@ class AcceptMunicipalityInvite extends AbstractAcceptInvite
 
         $user->unsetRelation('municipalities');
 
+        // A role invite sets the role, also for an existing account. The
+        // archive right on the pivot stays as it is. The user's own activity
+        // logging records the change.
+        /** @var Role $invitedRole */
+        $invitedRole = $invite->role;
+
+        if ($archiveRole === null && $user->role !== $invitedRole) {
+            $user->role = $invitedRole;
+            $user->save();
+        }
+
         if ($archiveRole !== null) {
             foreach ($previous as $municipalityId => $previousRole) {
                 // The invitee accepts, so they are the one who acts here.
@@ -73,6 +84,10 @@ class AcceptMunicipalityInvite extends AbstractAcceptInvite
     }
 
     /**
+     * A role invite changes the role of an existing account, which holds in
+     * all its municipalities, so it is only accepted under the same rule the
+     * invite form applies (see User::refusalForMunicipalityRoleInvite()).
+     *
      * An archive right is held next to the role of a municipality account, so
      * only such an account can take on an archive invite, and only when the
      * link it brings does not carry its role into a municipality it was not
@@ -85,7 +100,10 @@ class AcceptMunicipalityInvite extends AbstractAcceptInvite
         $invite = $this->invite;
 
         if ($invite->archive_role === null) {
-            return true;
+            /** @var Role $role */
+            $role = $invite->role;
+
+            return $user->refusalForMunicipalityRoleInvite($role, $invite->municipalities->modelKeys()) === null;
         }
 
         if (! $user instanceof MunicipalityUser) {

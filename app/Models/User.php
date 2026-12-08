@@ -175,6 +175,50 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
     }
 
     /**
+     * The roles an existing account may have to take on a role through a
+     * municipality invite: the roles the municipality panel itself hands out.
+     */
+    public const MUNICIPALITY_INVITE_ROLES = [
+        Role::Reviewer,
+        Role::Coordinator,
+        Role::MunicipalityAdmin,
+        Role::ReviewerMunicipalityAdmin,
+    ];
+
+    /**
+     * Why this existing account cannot take on the invited role in the given
+     * municipalities, or null when it can. The role holds for all of the
+     * account's municipalities, so an account that also belongs to a
+     * municipality outside the invite would change role there too.
+     *
+     * @param  array<int, int>  $municipalityIds
+     */
+    public function refusalForMunicipalityRoleInvite(Role $invitedRole, array $municipalityIds): ?string
+    {
+        if ($this->trashed()) {
+            return 'deleted_account';
+        }
+
+        if (! in_array($this->role, self::MUNICIPALITY_INVITE_ROLES, true)) {
+            return 'role_not_allowed';
+        }
+
+        // A koppeling beheerder cannot hold an archive right and has a
+        // different job; that takes a separate account.
+        if ($invitedRole === Role::KoppelingBeheerder) {
+            return 'koppeling_beheerder';
+        }
+
+        $ownMunicipalityIds = $this->municipalities()->pluck('municipalities.id')->map(fn ($id): int => (int) $id)->all();
+
+        if (array_diff($ownMunicipalityIds, array_map('intval', $municipalityIds)) !== []) {
+            return 'other_municipality';
+        }
+
+        return null;
+    }
+
+    /**
      * Record a change of the archive right in the activity log. The right
      * lives on the pivot, which the model's own activity logging does not
      * see, and it unlocks irreversible destruction, so every grant, switch and
