@@ -107,6 +107,12 @@ class ArchiveUserInviteAction
             return 'not_a_municipality_account';
         }
 
+        // A koppeling beheerder manages connections and has no user policy, so
+        // nobody could change or revoke an archive right granted to them.
+        if ($user->role === Role::KoppelingBeheerder) {
+            return 'koppeling_beheerder';
+        }
+
         /** @var Municipality $tenant */
         $tenant = Filament::getTenant();
 

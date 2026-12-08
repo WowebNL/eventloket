@@ -116,6 +116,25 @@ test('an invite is refused for an account that cannot hold an archive right here
     }],
 ]);
 
+test('an invite to a koppeling beheerder is refused with the reason', function () {
+    $beheerder = User::factory()->create(['role' => Role::KoppelingBeheerder]);
+    $this->municipality->users()->attach($beheerder);
+
+    $this->actingAs($this->municipalityAdmin);
+    Filament::setTenant($this->municipality);
+
+    livewire(ListArchiveUsers::class)
+        ->callAction('invite', [
+            'email' => $beheerder->email,
+            'role' => ArchiveRole::Reviewer->value,
+        ])
+        ->assertHasActionErrors([
+            'email' => __('municipality/resources/archive_user.actions.invite.form.email.validation.koppeling_beheerder'),
+        ]);
+
+    expect(MunicipalityInvite::where('email', $beheerder->email)->exists())->toBeFalse();
+});
+
 test('an archivist of another municipality can be invited', function () {
     $archivist = User::factory()->create(['role' => Role::Archivist]);
     Municipality::factory()->create()->users()->attach($archivist, ['archive_role' => ArchiveRole::Reviewer->value]);
