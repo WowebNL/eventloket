@@ -180,6 +180,7 @@ De tabellen hieronder noemen per scope de aanroep in Eventloket die hem nodig he
 | `documenten.lezen` | Het tonen en downloaden van documenten, ook een eerdere versie (`GET`, `/download`). |
 | `documenten.lock` | "Nieuwe versie" van een bestaand document, op het tabblad Bestanden en bij een bericht. Eventloket vergrendelt het document eerst (`POST /enkelvoudiginformatieobjecten/{uuid}/lock`) en ontgrendelt het daarna weer (`POST .../unlock`). |
 | `documenten.bijwerken` | "Nieuwe versie" van een bestaand document: het opslaan van de nieuwe inhoud (`PATCH /enkelvoudiginformatieobjecten/{uuid}`). |
+| `documenten.verwijderen` | Het opruimen van een net geüpload document als het zaaksysteem weigert het aan de zaak te koppelen, bijvoorbeeld omdat de zaak inmiddels is afgesloten (`DELETE /enkelvoudiginformatieobjecten/{uuid}`). Zonder deze scope blijft het document los in het zaaksysteem staan. |
 | `audittrails.lezen` | De knop "Audit trail" bij een document op het tabblad Bestanden (`GET /enkelvoudiginformatieobjecten/{uuid}/audittrail`). |
 
 **Let op bij "Nieuwe versie".** Dat documenten aanmaken lukt, zegt niets over `documenten.lock` en `documenten.bijwerken`: dat zijn aparte scopes. Ontbreken ze voor het informatieobjecttype van het document, of ligt de vertrouwelijkheid van het document boven het toegestane maximum, dan weigert het zaaksysteem de vergrendeling, doorgaans met HTTP 403. Bij zo'n weigering krijgt de gebruiker de melding dat het zaaksysteem geen toestemming geeft om een nieuwe versie te maken. Een organisator leest daarbij dat hij contact moet opnemen met de gemeente; in de andere portalen staat dat de beheerder van de zaaksysteemkoppeling dit moet nakijken. Er wordt dan geen nieuwe versie opgeslagen.
@@ -568,7 +569,7 @@ Gebruik deze checklist als samenvatting bij het opzetten van een nieuwe gemeente
 
 - [ ] De vijf tot zes ZGW-API-componenten zijn actief; de base-URL's zijn genoteerd (met versiepad en afsluitende slash).
 - [ ] Er is een API-client aangemaakt; client-ID en een client-secret van minimaal 32 tekens zijn genoteerd.
-- [ ] De client heeft autorisaties voor zaken, catalogi, documenten, besluiten en notificaties, voor documenten ook `documenten.lock` en `documenten.bijwerken` (zie [sectie 4.3](#43-ken-de-juiste-autorisaties-scopes-toe)).
+- [ ] De client heeft autorisaties voor zaken, catalogi, documenten, besluiten en notificaties, voor documenten ook `documenten.lock`, `documenten.bijwerken` en `documenten.verwijderen` (zie [sectie 4.3](#43-ken-de-juiste-autorisaties-scopes-toe)).
 - [ ] De zaaktypen bestaan en zijn gepubliceerd, met de juiste eigenschappen, statustypen, roltypen, resultaattypen en documenttypen.
 - [ ] De Notificaties API is bereikbaar; bij een eigen zaaksysteem is ook de base-URL daarvan genoteerd (zie [sectie 4.5](#45-bereid-notificaties-voor)).
 
