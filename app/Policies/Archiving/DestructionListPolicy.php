@@ -97,10 +97,15 @@ class DestructionListPolicy
 
     /**
      * Determine whether the user can review (approve or request changes on) the list.
+     *
+     * The author of a list never reviews it, whatever right they hold now:
+     * archive rights can be switched, and destruction rests on a second
+     * person approving what the coordinator compiled.
      */
     public function review(User $user, DestructionList $destructionList): bool
     {
-        return $this->holds($user, $destructionList, ArchiveRole::Reviewer)
+        return (int) $destructionList->created_by_user_id !== (int) $user->getKey()
+            && $this->holds($user, $destructionList, ArchiveRole::Reviewer)
             && $destructionList->status === DestructionListStatus::ReadyToReview;
     }
 

@@ -85,3 +85,21 @@ test('destruction reports are read only and scoped to the municipality', functio
         ->and($this->coordinator->can('update', $ownReport))->toBeFalse()
         ->and($this->coordinator->can('delete', $ownReport))->toBeFalse();
 });
+
+test('the author of a list cannot review it, also not after switching to the reviewer right', function () {
+    $admin = User::factory()->create(['role' => Role::ReviewerMunicipalityAdmin]);
+    $this->municipality->users()->attach($admin, ['archive_role' => ArchiveRole::Coordinator->value]);
+
+    $list = DestructionList::factory()->create([
+        'municipality_id' => $this->municipality->id,
+        'created_by_user_id' => $admin->id,
+        'status' => DestructionListStatus::ReadyToReview,
+    ]);
+
+    // Archive rights can be switched, so the same person could compile a list
+    // as coordinator and then approve it as reviewer.
+    User::find($admin->id)->setArchiveRoleIn($this->municipality->id, ArchiveRole::Reviewer);
+
+    expect(User::find($admin->id)->can('review', $list))->toBeFalse()
+        ->and($this->archiveReviewer->can('review', $list))->toBeTrue();
+});
