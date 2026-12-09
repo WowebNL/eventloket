@@ -241,6 +241,42 @@ describe('getMunicipalityHandlers', function () {
         expect($handlers[0]->id)->toBe($reviewer->id);
     });
 
+    it('skips an assigned user without a reviewer role and falls back to coordinators', function () {
+        $coordinator = User::factory()->create(['role' => Role::Coordinator]);
+        $coordinator->municipalities()->attach($this->municipality);
+
+        $archivist = User::factory()->create(['role' => Role::Archivist]);
+        $archivist->municipalities()->attach($this->municipality);
+
+        $zaak = Zaak::factory()->create([
+            'zaaktype_id' => $this->zaaktype->id,
+            'organisation_id' => $this->organisation->id,
+            'reviewer_user_id' => $archivist->id,
+        ]);
+
+        $handlers = $zaak->getMunicipalityHandlers();
+
+        expect(collect($handlers)->pluck('id')->all())->toBe([$coordinator->id]);
+    });
+
+    it('skips an assigned user without a reviewer role and falls back to all reviewers', function () {
+        $reviewer = User::factory()->create(['role' => Role::Reviewer]);
+        $reviewer->municipalities()->attach($this->municipality);
+
+        $archivist = User::factory()->create(['role' => Role::Archivist]);
+        $archivist->municipalities()->attach($this->municipality);
+
+        $zaak = Zaak::factory()->create([
+            'zaaktype_id' => $this->zaaktype->id,
+            'organisation_id' => $this->organisation->id,
+            'reviewer_user_id' => $archivist->id,
+        ]);
+
+        $handlers = $zaak->getMunicipalityHandlers();
+
+        expect(collect($handlers)->pluck('id')->all())->toBe([$reviewer->id]);
+    });
+
     it('returns coordinators when no reviewer assigned and coordinators exist', function () {
         $coordinator = User::factory()->create(['role' => Role::Coordinator]);
         $coordinator->municipalities()->attach($this->municipality);

@@ -78,7 +78,7 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
     #[Scope]
     protected function reviewers(Builder $query): void
     {
-        $query->whereIn('role', [Role::Reviewer, Role::ReviewerMunicipalityAdmin, Role::Coordinator]);
+        $query->whereIn('role', Role::reviewerRoles());
     }
 
     #[Scope]

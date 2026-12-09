@@ -19,6 +19,20 @@ enum Role: string implements HasLabel
     // municipality_user pivot (see ArchiveRole), next to any role.
     case Archivist = 'archivist';
 
+    /**
+     * Roles that handle zaken on the municipality side.
+     *
+     * @return self[]
+     */
+    public static function reviewerRoles(): array
+    {
+        return [
+            self::Reviewer,
+            self::ReviewerMunicipalityAdmin,
+            self::Coordinator,
+        ];
+    }
+
     public function getLabel(): string
     {
         return __("enums/role.{$this->value}.label");
