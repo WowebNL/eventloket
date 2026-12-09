@@ -781,10 +781,14 @@ class Zaak extends Model implements Eventable
     /**
      * Returns the municipality-side users to notify for this zaak.
      * Priority: assigned reviewer → coordinators (if present) → all reviewers (fallback).
+     *
+     * The assigned reviewer only counts while that user still holds a reviewer
+     * role. A user whose role changed afterwards (for example to an archive-only
+     * role) no longer handles the zaak, so the fallback applies instead.
      */
     public function getMunicipalityHandlers(): array
     {
-        if ($this->reviewer_user_id) {
+        if ($this->reviewer_user_id && in_array($this->reviewerUser?->role, Role::reviewerRoles(), true)) {
             return [$this->reviewerUser];
         }
 

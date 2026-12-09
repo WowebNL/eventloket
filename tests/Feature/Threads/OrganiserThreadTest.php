@@ -133,6 +133,41 @@ test('organiser creates thread with zaak status Ontvangen notifies all reviewers
     expect($organiserThread->activities()->count())->toBeGreaterThan(0);
 });
 
+// An assigned user that no longer holds a reviewer role must not receive the
+// notification; the fallback (coordinators first) applies instead.
+test('organiser creates thread on zaak assigned to a user without reviewer role notifies coordinators instead', function () {
+    $archivist = User::factory()->create([
+        'email' => 'archivist@example.com',
+        'role' => Role::Archivist,
+    ]);
+    $coordinator = User::factory()->create([
+        'email' => 'coordinator@example.com',
+        'role' => Role::Coordinator,
+    ]);
+    $this->municipality->users()->attach([$archivist->id, $coordinator->id]);
+
+    $this->zaak->update(['reviewer_user_id' => $archivist->id]);
+
+    Filament::setCurrentPanel(Filament::getPanel('organiser'));
+    $this->actingAs($this->organiser);
+    Filament::setTenant($this->organisation);
+
+    livewire(CreateOrganiserThread::class, [
+        'parentRecord' => $this->zaak,
+    ])
+        ->fillForm([
+            'title' => 'Question about my event',
+            'body' => 'I have a question',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect($this->zaak->organiserThreads()->count())->toBe(1);
+
+    Notification::assertSentTo([$coordinator], NewOrganiserThread::class);
+    Notification::assertNotSentTo([$archivist], NewOrganiserThread::class);
+});
+
 // Test organiser creates thread when zaak has "In behandeling" with behandelaar - only behandelaar receives notification
 test('organiser creates thread with zaak status In behandeling notifies only behandelaar', function () {
     // Set zaak to "In behandeling" status and assign behandelaar
