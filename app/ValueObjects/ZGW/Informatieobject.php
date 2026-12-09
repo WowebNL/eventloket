@@ -33,7 +33,10 @@ class Informatieobject implements Arrayable
         public readonly string $auteur,
         public readonly string|int $versie,
         public readonly string $bestandsnaam,
-        public readonly string $inhoud,
+        // The Documenten API allows this to be null: a document without a file,
+        // or one whose file is still being uploaded in parts, has no content
+        // url. Readers that download the content treat it as not retrievable.
+        public readonly ?string $inhoud,
         // Optional in ZGW: OpenZaak returns an empty string, but some backends
         // (e.g. RX Mission) omit it or return null.
         public readonly ?string $beschrijving,
