@@ -135,6 +135,29 @@ test('the drafts page does not select the state in a sorted query', function () 
     expect($offending)->toBe([]);
 });
 
+test('the progress column only reads the state of drafts owned by the current user and tenant', function () {
+    $extraQuestions = [
+        'watIsDeNaamVanHetEvenementVergunning' => 'Other',
+        'gemeenteVariabelen' => [
+            'extra_questions' => [
+                ['id' => 1, 'type' => 'text', 'label' => 'Anything else?', 'options' => []],
+            ],
+        ],
+    ];
+
+    $own = draftWithValues($this->user, $this->organisation, $extraQuestions);
+
+    $colleague = User::factory()->create(['role' => Role::Organiser]);
+    $colleague->organisations()->attach($this->organisation->id, ['role' => 'admin']);
+    $ofColleague = draftWithValues($colleague, $this->organisation, $extraQuestions);
+
+    $page = Livewire::test(EventFormDraftsPage::class)->instance();
+    $hasExtraQuestions = new ReflectionMethod($page, 'draftHasAanvullendeVragen');
+
+    expect($hasExtraQuestions->invoke($page, $own))->toBeTrue()
+        ->and($hasExtraQuestions->invoke($page, $ofColleague))->toBeFalse();
+});
+
 test('listing drafts with a large state works within the minimum MySQL sort buffer', function () {
     if (DB::getDriverName() !== 'mysql') {
         $this->markTestSkipped('Sort buffer behaviour is specific to MySQL.');

@@ -304,11 +304,15 @@ class EventFormDraftsPage extends Page implements HasTable
      *
      * The table rows are loaded without `state` (see Draft::LIST_COLUMNS),
      * so the state is read here with its own query by primary key, which
-     * does not sort.
+     * does not sort. The query has the same ownership scope as the table,
+     * so it can only ever read a draft of the current user and tenant.
      */
     private function draftHasAanvullendeVragen(Draft $draft): bool
     {
-        $snapshot = Draft::query()->whereKey($draft->getKey())->value('state');
+        $snapshot = Draft::query()
+            ->ownedBy($this->authUser(), $this->tenant())
+            ->whereKey($draft->getKey())
+            ->value('state');
 
         if (! is_array($snapshot)) {
             return false;
