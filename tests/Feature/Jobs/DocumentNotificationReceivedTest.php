@@ -196,6 +196,42 @@ test('A notification IS sent for a definitief document', function () {
     Notification::assertSentTo($organisation->users, NewZaakDocument::class);
 });
 
+/**
+ * The Documenten API allows `inhoud` to be null: a document without a file, or
+ * one whose file is still being uploaded in parts. The notification does not
+ * depend on the content, so it goes out as for any other document.
+ */
+test('A notification is sent for a document without content', function () {
+    $zaakUrl = ZgwHttpFake::fakeSingleZaak();
+    $documentUrl = ZgwHttpFake::fakeSingleDocument('1', ['status' => 'definitief', 'inhoud' => null]);
+    ZgwHttpFake::fakeZaakinformatieobjecten();
+
+    $organisation = Organisation::factory(['type' => OrganisationType::Business])->create();
+    $users = User::factory(['role' => Role::Organiser])->createMany(2);
+    $organisation->users()->attach($users, ['role' => OrganisationRole::Admin]);
+
+    $zaaktype = Zaaktype::factory()->for(Municipality::factory())->create();
+    Zaak::factory()->create([
+        'zgw_zaak_url' => $zaakUrl,
+        'organisation_id' => $organisation->id,
+        'zaaktype_id' => $zaaktype->id,
+    ]);
+
+    dispatch(new DocumentNotificationReceived(
+        new OpenNotification(
+            actie: 'create',
+            kanaal: 'documenten',
+            resource: 'enkelvoudiginformatieobject',
+            hoofdObject: $documentUrl,
+            resourceUrl: $documentUrl,
+            aanmaakdatum: now(),
+        ),
+        true
+    ));
+
+    Notification::assertSentTo($organisation->users, NewZaakDocument::class);
+});
+
 test('No notification is sent for the aanvraagformulier PDF on initial upload', function () {
     $zaakUrl = ZgwHttpFake::fakeSingleZaak();
     $documentUrl = ZgwHttpFake::fakeSingleDocument('1', ['bestandsnaam' => 'aanvraagformulier.pdf']);
