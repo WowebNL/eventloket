@@ -109,7 +109,8 @@ class EventFormDraftsPage extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(Draft::query()->ownedBy($this->authUser(), $this->tenant()))
+            // Without `state`: the table is sorted, see Draft::LIST_COLUMNS.
+            ->query(Draft::query()->select(Draft::LIST_COLUMNS)->ownedBy($this->authUser(), $this->tenant()))
             ->defaultSort('updated_at', 'desc')
             ->columns([
                 TextColumn::make('display_name')
@@ -300,10 +301,18 @@ class EventFormDraftsPage extends Page implements HasTable
      * Whether the wizard for this draft contains the "Aanvullende vragen"
      * step. Same check as `EventFormPage::hasAanvullendeVragen()`, but on the
      * stored state of the draft.
+     *
+     * The table rows are loaded without `state` (see Draft::LIST_COLUMNS),
+     * so the state is read here with its own query by primary key, which
+     * does not sort. The query has the same ownership scope as the table,
+     * so it can only ever read a draft of the current user and tenant.
      */
     private function draftHasAanvullendeVragen(Draft $draft): bool
     {
-        $snapshot = $draft->state;
+        $snapshot = Draft::query()
+            ->ownedBy($this->authUser(), $this->tenant())
+            ->whereKey($draft->getKey())
+            ->value('state');
 
         if (! is_array($snapshot)) {
             return false;
