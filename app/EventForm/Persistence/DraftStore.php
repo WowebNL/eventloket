@@ -10,11 +10,11 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Persistence-laag voor de concept-opslag van het evenementformulier.
- * Wraps de `Draft`-eloquent zodat de Filament-pages niet direct met
- * DB-records rommelen. Een gebruiker kan per organisatie meerdere
- * concepten hebben, gecapt op MAX_DRAFTS; concepten die EXPIRY_MONTHS
- * niet zijn aangeraakt worden opgeruimd.
+ * Persistence layer for the draft storage of the event form. Wraps the
+ * `Draft` Eloquent model so the Filament pages do not handle database
+ * records directly. A user can have several drafts per organisation,
+ * capped at MAX_DRAFTS; drafts that have not been touched for
+ * EXPIRY_MONTHS are pruned.
  */
 class DraftStore
 {
@@ -22,7 +22,7 @@ class DraftStore
 
     public const EXPIRY_MONTHS = 6;
 
-    /** Veld-key waaruit de weergavenaam van een concept wordt afgeleid. */
+    /** Field key the display name of a draft is derived from. */
     private const NAME_FIELD = 'watIsDeNaamVanHetEvenementVergunning';
 
     /**
@@ -48,9 +48,9 @@ class DraftStore
     }
 
     /**
-     * Ownership-scoped lookup: geeft null terug bij een onbekend id óf
-     * een concept van een andere gebruiker/organisatie, zodat callers
-     * geen onderscheid (en dus geen informatie-lek) hebben.
+     * Ownership-scoped lookup: returns null for an unknown id as well as
+     * for a draft of another user or organisation, so callers cannot tell
+     * the two apart (and nothing leaks).
      */
     public function findFor(User $user, Organisation $organisation, int|string $draftId): ?Draft
     {
@@ -92,10 +92,10 @@ class DraftStore
         ?string $sourceZaakId = null,
     ): Draft {
         if ($state->fields() === []) {
-            // In PHP filteren i.p.v. een JSON-query: een lege values-bag
-            // serialiseert als `[]` maar een gevulde als object, waardoor
-            // bv. jsonb_array_length() op Postgres zou breken. Het zijn
-            // hooguit MAX_DRAFTS rijen, dus dit is goedkoop.
+            // Filter in PHP instead of with a JSON query: an empty values
+            // bag serialises as `[]` but a filled one as an object, which
+            // would break e.g. jsonb_array_length() on Postgres. These are
+            // at most MAX_DRAFTS rows, so this is cheap.
             $existingEmpty = Draft::query()
                 ->ownedBy($user, $organisation)
                 ->get()
@@ -121,7 +121,7 @@ class DraftStore
     }
 
     /**
-     * Persisteer state + huidige stap en werk de afgeleide weergavenaam bij.
+     * Persist the state and current step, and update the derived display name.
      */
     public function save(Draft $draft, FormState $state, ?string $currentStepKey): void
     {
@@ -133,8 +133,8 @@ class DraftStore
     }
 
     /**
-     * Goedkope update van alleen de huidige stap (stap-navigatie zonder
-     * veldwijziging hoeft niet de hele state-JSON opnieuw te schrijven).
+     * Cheap update of only the current step (step navigation without a
+     * field change does not need to rewrite the whole state JSON).
      */
     public function saveStep(Draft $draft, ?string $currentStepKey): void
     {
@@ -154,11 +154,11 @@ class DraftStore
     }
 
     /**
-     * Verwijder concepten die EXPIRY_MONTHS niet zijn bewerkt. Zonder
-     * argumenten globaal (voor de scheduled job); met user+organisation
-     * gescoped (defensieve opruiming vóór het tonen van de lijst).
+     * Remove drafts that have not been edited for EXPIRY_MONTHS. Without
+     * arguments globally (for the scheduled job); with user and organisation
+     * scoped to them (defensive cleanup before the list is shown).
      *
-     * @return int aantal verwijderde concepten
+     * @return int number of removed drafts
      */
     public function pruneExpired(?User $user = null, ?Organisation $organisation = null): int
     {
