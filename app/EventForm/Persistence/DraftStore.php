@@ -26,9 +26,13 @@ class DraftStore
     private const NAME_FIELD = 'watIsDeNaamVanHetEvenementVergunning';
 
     /**
-     * Alle concepten van deze gebruiker binnen deze organisatie, meest
-     * recent bewerkt eerst. Ruimt eerst verlopen concepten op zodat de
-     * lijst nooit concepten toont die op het punt van verdwijnen staan.
+     * All drafts of this user within this organisation, most recently
+     * edited first. Expired drafts are pruned first, so the list never
+     * shows drafts that are about to disappear.
+     *
+     * The returned models are loaded with Draft::LIST_COLUMNS and have no
+     * `state` attribute: load the state with a separate query (for example
+     * findFor()) when it is needed.
      *
      * @return Collection<int, Draft>
      */
@@ -37,6 +41,7 @@ class DraftStore
         $this->pruneExpired($user, $organisation);
 
         return Draft::query()
+            ->select(Draft::LIST_COLUMNS)
             ->ownedBy($user, $organisation)
             ->orderByDesc('updated_at')
             ->get();

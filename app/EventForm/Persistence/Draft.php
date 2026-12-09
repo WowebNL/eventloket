@@ -25,6 +25,27 @@ class Draft extends Model
 {
     protected $table = 'event_form_drafts';
 
+    /**
+     * Columns needed to list drafts, i.e. every column except `state`.
+     *
+     * Use this select for any query that sorts drafts. On MySQL 8.0.20 and
+     * later a filesort carries JSON columns in the sort buffer, so a large
+     * `state` value (a long imported route, for example) can exceed
+     * `sort_buffer_size` and make the query fail. Models loaded with this
+     * select have no `state` attribute; load it with a separate query that
+     * does not sort.
+     */
+    public const LIST_COLUMNS = [
+        'id',
+        'user_id',
+        'organisation_id',
+        'source_zaak_id',
+        'name',
+        'current_step_key',
+        'created_at',
+        'updated_at',
+    ];
+
     protected $fillable = [
         'user_id',
         'organisation_id',
