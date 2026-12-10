@@ -141,6 +141,20 @@ test('giving a right only accepts an archive right', function (string $value) {
     'a role' => [Role::MunicipalityAdmin->value],
 ]);
 
+test('the right column of an archivist without a right shows none, and picking a right grants it', function () {
+    livewire(ListArchiveUsers::class)
+        ->assertTableColumnStateSet('archive_role', null, $this->withoutRight)
+        ->call('updateTableColumnState', 'archive_role', $this->withoutRight->getKey(), '');
+
+    expect(rightIn($this->withoutRight, $this->municipality))->toBeNull();
+
+    livewire(ListArchiveUsers::class)
+        ->call('updateTableColumnState', 'archive_role', $this->withoutRight->getKey(), ArchiveRole::Reviewer->value);
+
+    expect(rightIn($this->withoutRight, $this->municipality))->toBe(ArchiveRole::Reviewer)
+        ->and(User::find($this->withoutRight->id)->role)->toBe(Role::Archivist);
+});
+
 test('the edit page opens for an archivist without a right and saving gives the right', function () {
     livewire(EditArchiveUser::class, ['record' => $this->withoutRight->getRouteKey()])
         ->assertOk()

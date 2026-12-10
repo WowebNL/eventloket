@@ -45,6 +45,9 @@ return [
                 'title' => 'Uitnodiging verstuurd',
             ],
         ],
+        'group' => [
+            'tooltip' => 'Meer acties',
+        ],
         'grant' => [
             'label' => 'Archiefrecht geven',
             'submit' => 'Archiefrecht geven',

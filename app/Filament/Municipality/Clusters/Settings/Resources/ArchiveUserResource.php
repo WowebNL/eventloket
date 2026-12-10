@@ -13,6 +13,7 @@ use App\Models\Municipality;
 use App\Models\User;
 use App\Models\Users\MunicipalityUser;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
@@ -70,7 +71,11 @@ class ArchiveUserResource extends Resource
                     ->label(__('municipality/resources/archive_user.columns.name.label'))
                     ->description(fn (User $record): string => $record->email)
                     ->searchable(),
-                ArchiveRoleColumn::make(allowNone: false),
+                ArchiveRoleColumn::make(allowNone: false)
+                    // Without a right the select has to show that, instead of
+                    // the first right as if it were held; picking "none" there
+                    // changes nothing, picking a right grants it.
+                    ->selectablePlaceholder(fn (MunicipalityUser $record): bool => self::isArchivistWithoutRight($record)),
                 TextColumn::make('role')
                     ->label(__('municipality/resources/archive_user.columns.role.label'))
                     ->description(fn (MunicipalityUser $record): ?string => self::isArchivistWithoutRight($record)
@@ -82,9 +87,11 @@ class ArchiveUserResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                self::grantArchiveRoleAction(),
-                self::changeRoleAction(),
-                self::revokeArchiveRoleAction(),
+                ActionGroup::make([
+                    self::grantArchiveRoleAction(),
+                    self::changeRoleAction(),
+                    self::revokeArchiveRoleAction(),
+                ])->tooltip(__('municipality/resources/archive_user.actions.group.tooltip')),
             ])
             ->toolbarActions([
                 //
