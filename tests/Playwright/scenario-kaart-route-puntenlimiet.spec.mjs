@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { verseStart, stap1Contactgegevens, stap2HetEvenement } from './helpers/wizard-flow.mjs';
 import { endsWithSelector, huidigeStap } from './helpers/form-invullen.mjs';
 import { schrijfGpxMetPunten } from './helpers/gpx-fixture.mjs';
+import { volgLivewire, livewireRustig } from './helpers/livewire.mjs';
 
 /**
  * Regression: a route with many points, typically read from an uploaded GPX
@@ -144,6 +145,7 @@ test('map: a route below the point cap stays editable', { tag: '@smoke' }, async
 test('map: a route above the point cap is drawn but not editable', { tag: '@smoke' }, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
     const fouten = verzamelFouten(page);
+    volgLivewire(page);
     let kaart = await naarRouteKaart(page);
 
     await uploadGpx(page, kaart, schrijfGpxMetPunten(testInfo, BOVEN_LIMIET), BOVEN_LIMIET);
@@ -196,6 +198,8 @@ test('map: a route above the point cap is drawn but not editable', { tag: '@smok
 
         return state && state.geojson ? state.geojson.features.length : 0;
     }), { timeout: 15_000 }).toBe(1);
+    // The state above is the browser's copy; wait for the server to have it too.
+    await livewireRustig(page);
     await page.addInitScript(() => {
         window.__vertexMarkersAdded = 0;
         new MutationObserver((mutations) => {
