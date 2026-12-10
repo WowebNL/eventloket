@@ -60,6 +60,26 @@ test('list items show the archiefactiedatum as a date and the bewaartermijn in w
         ->assertTableColumnFormattedStateSet('bewaartermijn', 'P1DT12H', $unreadable);
 });
 
+test('the bewaartermijn column is shown by default and can still be hidden', function () {
+    $list = DestructionList::factory()->create(['municipality_id' => $this->municipality->id]);
+    DestructionListItem::factory()->create([
+        'destruction_list_id' => $list->id,
+        'bewaartermijn' => 'P10Y',
+    ]);
+
+    $component = livewire(ItemsRelationManager::class, [
+        'ownerRecord' => $list,
+        'pageClass' => EditDestructionList::class,
+    ])
+        ->assertCanRenderTableColumn('bewaartermijn')
+        ->assertSee('10 jaar');
+
+    $column = $component->instance()->getTable()->getColumn('bewaartermijn');
+
+    expect($column->isToggleable())->toBeTrue()
+        ->and($column->isToggledHiddenByDefault())->toBeFalse();
+});
+
 test('destruction list moments use the application date-time format', function () {
     $list = DestructionList::factory()->create([
         'municipality_id' => $this->municipality->id,

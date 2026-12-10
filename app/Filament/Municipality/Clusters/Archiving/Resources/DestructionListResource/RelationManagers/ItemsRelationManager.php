@@ -55,7 +55,7 @@ class ItemsRelationManager extends RelationManager
                 TextColumn::make('bewaartermijn')
                     ->label(__('municipality/resources/destruction_list.items.columns.bewaartermijn.label'))
                     ->formatStateUsing(fn (mixed $state): string => DestructionReportFormatter::duration($state))
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(),
                 TextColumn::make('status')
                     ->label(__('municipality/resources/destruction_list.items.columns.status.label'))
                     ->badge(),
