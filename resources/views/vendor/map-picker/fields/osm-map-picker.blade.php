@@ -519,13 +519,9 @@
             // renames the confusing 'Bewaar' tooltip on the finish action of
             // the eraser to 'Klaar' ('Verwijder' and 'Bewaar' on the same
             // button read as ambiguous).
-            // The hint next to the cursor while a line is drawn names the
-            // ways a route map finishes a line (the last point or a double
-            // click); the stock text says any point, which on a map with
-            // several routes is not true.
             if (window.L && window.L.PM) {
                 try {
-                    L.PM.setLang('nlEventloket', { actions: { finish: 'Klaar' }, tooltips: { finishLine: 'Klik op het laatste punt of dubbelklik om af te ronden' } }, 'nl');
+                    L.PM.setLang('nlEventloket', { actions: { finish: 'Klaar' } }, 'nl');
                     window.L.PM.activeLang = 'nlEventloket';
                 } catch (e) {
                     window.L.PM.activeLang = 'nl';
@@ -940,6 +936,18 @@
 
                     // The toolbar is replaced by the route controls.
                     map.pm.removeControls();
+
+                    // The hint next to the cursor while a line is drawn names
+                    // the ways a line finishes here (the last point or a
+                    // double click); the stock text says any point, which on
+                    // a map with several routes is not true. Only lines use
+                    // this text. Set after removing the toolbar: setLang
+                    // rebuilds the toolbar only when it is shown.
+                    try {
+                        map.pm.setLang('nl', { tooltips: { finishLine: 'Klik op het laatste punt of dubbelklik om af te ronden' } }, 'nl');
+                    } catch (e) {
+                        // Keep the stock text.
+                    }
 
                     let workingLayer = null;
                     let lastVertexAt = 0;

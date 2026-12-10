@@ -184,6 +184,8 @@ test('map: a route is drawn and finished with the buttons under the map', { tag:
     await klikPunten(page, kaart, [[0.4, 0.35], [0.55, 0.55]]);
     await expect(uitleg(page)).toContainText('Route afronden');
     await expect(knop(page, 'Route afronden')).toBeEnabled();
+    // The hint next to the cursor names the last point, not any point.
+    await expect(kaart.locator('.leaflet-tooltip')).toContainText('Klik op het laatste punt of dubbelklik');
     const zoom = (await toestand(kaart)).zoom;
 
     await knop(page, 'Route afronden').click();
