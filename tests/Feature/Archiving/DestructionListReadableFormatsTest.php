@@ -95,6 +95,21 @@ test('destruction list moments use the application date-time format', function (
         ->assertDontSee('Mar 5, 2026');
 });
 
+test('destruction list review and confirmation moments use the application date-time format', function () {
+    $list = DestructionList::factory()->create([
+        'municipality_id' => $this->municipality->id,
+        'created_by_user_id' => $this->coordinator->id,
+        'reviewed_at' => '2026-03-06 09:15:00',
+        'confirmed_at' => '2026-03-07 16:42:00',
+    ]);
+
+    livewire(ViewDestructionList::class, ['record' => $list->getRouteKey()])
+        ->assertSee('06-03-2026 09:15')
+        ->assertSee('07-03-2026 16:42')
+        ->assertDontSee('Mar 6, 2026')
+        ->assertDontSee('Mar 7, 2026');
+});
+
 test('destruction report moments use the application date-time format', function () {
     $report = DestructionReport::factory()->create([
         'municipality_id' => $this->municipality->id,
