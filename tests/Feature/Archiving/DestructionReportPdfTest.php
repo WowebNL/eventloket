@@ -4,6 +4,9 @@ use App\Enums\DestructionReportType;
 use App\Models\Archiving\DestructionReport;
 use App\Models\Municipality;
 use App\Services\Archiving\DestructionReportPdf;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Dompdf\Canvas;
+use Dompdf\Frame;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -112,18 +115,89 @@ test('a zaak without a selectielijst reference shows only the category', functio
         ->not->toContain('<span class="reference">');
 });
 
-test('a report with long values still renders to a pdf', function () {
-    $report = zakenReport($this->municipality, [
-        zakenReportItem([
-            'naam_evenement' => str_repeat('Evenementnaamzonderspaties', 6),
-            'selectielijstklasse' => 'https://selectielijst.example.com/api/v1/resultaten/'.str_repeat('0123456789abcdef', 8),
-        ]),
+/**
+ * Renders the report with dompdf and returns, for every text fragment, how far
+ * it sticks out past the right edge of the page and past its own table cell.
+ *
+ * @return array{page: list<string>, cell: list<string>, fragments: int}
+ */
+function measureReportOverflow(DestructionReport $report): array
+{
+    $overflow = ['page' => [], 'cell' => [], 'fragments' => 0];
+    $tolerance = 0.5;
+
+    $dompdf = Pdf::loadView('pdf.destruction-report', ['report' => $report])
+        // The paper of the stored PDF is covered by the MediaBox test; this one
+        // checks that the table fits on that paper.
+        ->setPaper('a4', 'landscape')
+        ->getDomPDF();
+
+    $dompdf->setCallbacks([[
+        'event' => 'end_frame',
+        'f' => function (Frame $frame, Canvas $canvas) use (&$overflow, $tolerance): void {
+            if (! $frame->is_text_node() || trim($frame->get_text()) === '') {
+                return;
+            }
+
+            $overflow['fragments']++;
+            $text = trim($frame->get_text());
+            $right = $frame->get_position('x') + $frame->get_margin_width();
+
+            if ($right > $canvas->get_width() + $tolerance) {
+                $overflow['page'][] = sprintf('%s (right %.2f, page %.2f)', $text, $right, $canvas->get_width());
+            }
+
+            $cell = $frame->get_parent();
+            while ($cell && ! in_array($cell->get_node()->nodeName, ['td', 'th'], true)) {
+                $cell = $cell->get_parent();
+            }
+
+            if (! $cell) {
+                return;
+            }
+
+            $box = $cell->get_padding_box();
+
+            if ($frame->get_position('x') < $box['x'] - $tolerance || $right > $box['x'] + $box['w'] + $tolerance) {
+                $overflow['cell'][] = sprintf('%s (right %.2f, cell %.2f)', $text, $right, $box['x'] + $box['w']);
+            }
+        },
+    ]]);
+
+    $dompdf->render();
+
+    return $overflow;
+}
+
+test('long values stay within the page and within their own cell', function (DestructionReportType $type) {
+    $longWord = str_repeat('Zonderspatie', 6);
+
+    $report = DestructionReport::factory()->create([
+        'municipality_id' => $this->municipality->id,
+        'type' => $type,
+        'items' => [
+            zakenReportItem([
+                'zaaknummer' => 'ZAAK-2024-0000000000123456789',
+                'zaaktype' => 'Zaaktype'.$longWord,
+                'naam_evenement' => 'Evenement'.$longWord,
+                'zgw_connection' => 'Koppeling'.$longWord,
+                'selectielijstklasse' => 'https://selectielijst.example.com/api/v1/resultaten/8af64c99-a168-40dd-8afd-9fbe0597b6dc',
+            ]),
+            zakenReportItem(),
+        ],
+        'total_count' => 2,
+        'deleted_count' => 2,
     ]);
 
-    app(DestructionReportPdf::class)->store($report);
+    $overflow = measureReportOverflow($report);
 
-    expect(Storage::disk('local')->get($report->refresh()->pdf_path))->toStartWith('%PDF-');
-});
+    expect($overflow['fragments'])->toBeGreaterThan(0)
+        ->and($overflow['page'])->toBe([])
+        ->and($overflow['cell'])->toBe([]);
+})->with([
+    'zaken' => DestructionReportType::Zaakdata,
+    'eventloket data' => DestructionReportType::EventloketData,
+]);
 
 test('the counts line uses singular and plural forms', function (int $total, string $expected) {
     $report = zakenReport($this->municipality, array_fill(0, $total, zakenReportItem()));
