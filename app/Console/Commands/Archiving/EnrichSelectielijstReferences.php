@@ -10,6 +10,9 @@ use Illuminate\Console\Command;
 /**
  * Adds the readable selectielijst reference to destruction list items that
  * were added before it was looked up, or whose lookup failed at the time.
+ * That includes items with a resultaat but no procestype: every resultaat in
+ * the selectielijst belongs to a procestype, so a missing one means its
+ * lookup failed. An item is only updated when the new lookup gives an answer.
  *
  * Only items on lists without a destruction report: a report is a fixed
  * record of what was destroyed, and its items are copied into it when it is
@@ -18,19 +21,21 @@ use Illuminate\Console\Command;
 class EnrichSelectielijstReferences extends Command
 {
     protected $signature = 'archiving:enrich-selectielijst-references
-                            {--dry-run : Report how many items would be enriched without looking anything up}';
+                            {--dry-run : Report how many items lack a complete reference without looking anything up}';
 
-    protected $description = 'Look up the readable selectielijst reference for destruction list items that do not have one yet';
+    protected $description = 'Look up the readable selectielijst reference for destruction list items that do not have a complete one yet';
 
     public function handle(SelectielijstLookup $lookup): int
     {
         $query = DestructionListItem::query()
             ->whereNotNull('selectielijstklasse')
-            ->whereNull('selectielijst_resultaat_nummer')
+            ->where(fn ($query) => $query
+                ->whereNull('selectielijst_resultaat_nummer')
+                ->orWhereNull('selectielijst_procestype_nummer'))
             ->whereHas('destructionList', fn ($query) => $query->whereNull('destruction_report_id'));
 
         if ($this->option('dry-run')) {
-            $this->info("{$query->count()} item(s) without a selectielijst reference.");
+            $this->info("{$query->count()} item(s) without a complete selectielijst reference.");
 
             return self::SUCCESS;
         }

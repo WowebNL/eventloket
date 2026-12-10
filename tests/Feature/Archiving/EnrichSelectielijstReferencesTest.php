@@ -6,6 +6,7 @@ use App\Models\Archiving\DestructionReport;
 use Illuminate\Support\Facades\Http;
 
 const ENRICH_RESULTAAT = 'https://selectielijst.openzaak.nl/api/v1/resultaten/cc5ae4e3-a9e6-4386-bcee-46be4986a829';
+const ENRICH_PROCESTYPE = 'https://selectielijst.openzaak.nl/api/v1/procestypen/e1b73b12-b2f6-4c4e-8929-94f84dd2a57d';
 
 beforeEach(function () {
     config()->set('services.selectielijst.base_url', 'https://selectielijst.openzaak.nl/api/v1/');
@@ -13,9 +14,15 @@ beforeEach(function () {
     Http::fake([
         ENRICH_RESULTAAT => Http::response([
             'url' => ENRICH_RESULTAAT,
-            'procesType' => null,
+            'procesType' => ENRICH_PROCESTYPE,
             'volledigNummer' => '11.1',
             'naam' => 'Verleend',
+        ]),
+        ENRICH_PROCESTYPE => Http::response([
+            'url' => ENRICH_PROCESTYPE,
+            'nummer' => 11,
+            'jaar' => 2020,
+            'naam' => 'Verlenen vergunning',
         ]),
         '*' => Http::response(['detail' => 'Not found'], 404),
     ]);
@@ -30,7 +37,8 @@ test('items on lists without a report get the readable reference', function () {
 
     expect($item->refresh()->selectielijst_resultaat_nummer)->toBe('11.1')
         ->and($item->selectielijst_resultaat_naam)->toBe('Verleend')
-        ->and($item->selectielijst_procestype_nummer)->toBeNull();
+        ->and($item->selectielijst_procestype_nummer)->toBe(11)
+        ->and($item->selectielijst_procestype_naam)->toBe('Verlenen vergunning');
 });
 
 test('items that are reported, already enriched or without a selectielijst class are left alone', function () {
@@ -46,6 +54,8 @@ test('items that are reported, already enriched or without a selectielijst class
         'selectielijstklasse' => ENRICH_RESULTAAT,
         'selectielijst_resultaat_nummer' => '1.1',
         'selectielijst_resultaat_naam' => 'Ingericht',
+        'selectielijst_procestype_nummer' => 1,
+        'selectielijst_procestype_naam' => 'Instellen en inrichten organisatie',
     ]);
     DestructionListItem::factory()->create(['selectielijstklasse' => null]);
 
@@ -71,11 +81,36 @@ test('an item without an answer stays as it is', function () {
     expect($item->refresh()->selectielijst_resultaat_nummer)->toBeNull();
 });
 
+test('an item with a resultaat but no procestype gets its procestype', function () {
+    // The procestype lookup failed when the zaak was added.
+    $item = DestructionListItem::factory()->create([
+        'selectielijstklasse' => ENRICH_RESULTAAT,
+        'selectielijst_resultaat_nummer' => '11.1',
+        'selectielijst_resultaat_naam' => 'Verleend',
+    ]);
+
+    $this->artisan('archiving:enrich-selectielijst-references')
+        ->expectsOutputToContain('Enriched 1 item(s)')
+        ->assertSuccessful();
+
+    expect($item->refresh()->selectielijst_procestype_nummer)->toBe(11)
+        ->and($item->selectielijst_procestype_naam)->toBe('Verlenen vergunning');
+
+    // A second run finds nothing left to look up.
+    $sent = count(Http::recorded());
+
+    $this->artisan('archiving:enrich-selectielijst-references')
+        ->expectsOutputToContain('Enriched 0 item(s); 0 item(s) without an answer')
+        ->assertSuccessful();
+
+    expect(count(Http::recorded()))->toBe($sent);
+});
+
 test('a dry run only counts', function () {
     DestructionListItem::factory()->count(2)->create(['selectielijstklasse' => ENRICH_RESULTAAT]);
 
     $this->artisan('archiving:enrich-selectielijst-references', ['--dry-run' => true])
-        ->expectsOutputToContain('2 item(s) without a selectielijst reference.')
+        ->expectsOutputToContain('2 item(s) without a complete selectielijst reference.')
         ->assertSuccessful();
 
     Http::assertNothingSent();
