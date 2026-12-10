@@ -1,6 +1,6 @@
 # Eventloket versie 1.6.0: wat is er nieuw?
 
-**Releasedatum:** nog in te vullen
+**Releasedatum:** 10 december 2026
 
 ---
 
@@ -33,6 +33,12 @@ Per Notificaties API heeft Eventloket voortaan maar één abonnement. Laat je bi
 **Voor wie:** Behandelaars, beheerders van Eventloket
 
 Verwijst het zaaksysteem bij het openen van een document of het maken van een zip door naar een adres dat niet bij de koppeling hoort, dan volgt Eventloket die doorverwijzing niet meer en mislukt het openen.
+
+### Geen nieuwe bestanden meer bij een afgeronde zaak
+
+**Voor wie:** Organisatoren, behandelaars, adviesdiensten, beheerders van Eventloket
+
+Heeft een zaak een resultaat, omdat hij is afgerond of ingetrokken, dan kun je er geen bestanden meer aan toevoegen. Bij de documenten verdwijnen de knoppen **Nieuw bestand toevoegen** en **Nieuwe versie**, en bij een bericht verdwijnt **Bestand bijvoegen**. Dat geldt voor iedereen, ook voor beheerders van Eventloket.
 
 ### Bevestiging bij vernietiging noemt de volgorde
 
@@ -102,4 +108,6 @@ Zet je een vooraankondiging om naar een definitieve aanvraag, dan zijn de antwoo
 - **Bewaking van notificaties (beheer).** Elke ochtend om 07:00 controleert Eventloket of meldingen uit het zaaksysteem nog binnenkomen en of de abonnementen in orde zijn, en meldt het een probleem. Een koppeling die bewust via de hoofdkoppeling ontvangt, wordt niet als fout gemeld. Het adres waarop het zaaksysteem meldingen aflevert, heeft een limiet per afzender gekregen.
 - **Uitnodiging voor een bestaand account (gemeente).** Nodigt een gemeente een bestaand account uit als behandelaar, coördinator of beheerder, dan krijgt dat account bij het accepteren ook echt die rol. Heeft het account die rol al, dan komt er alleen de gemeente bij, zoals voorheen, ook als het account bij andere gemeenten hoort. Een andere rol kan alleen voor een account dat nog bij geen andere gemeente hoort, omdat de rol in al zijn gemeenten geldt. De uitnodiging weigert anders met een melding, net als een andere rol voor accounts van organisatoren, adviesdiensten, archiefmedewerkers, koppeling beheerders en platformbeheerders. Een archiefrecht blijft staan als de rol verandert, en de rolwijziging komt in de activiteitenlog.
 - **Abonnementen per koppeling (beheer).** Twee koppelingen op dezelfde Notificaties API zetten niet langer elkaars sleutel op hetzelfde abonnement, en de verbindingstest meldt het als dat toch zo is vastgelegd.
+- **Meldingen voor de behandelaar van een zaak (gemeente).** Heeft de behandelaar die aan een zaak is toegewezen inmiddels een rol waarin hij geen zaken behandelt, bijvoorbeeld omdat hij alleen nog archiefwerk doet, dan gaan meldingen voor de behandelaar, zoals een nieuw bericht van de organisator, naar de coördinatoren van de gemeente. Heeft de gemeente geen coördinatoren, dan gaan ze naar alle behandelaars. Voorheen gingen ze naar de toegewezen persoon, en kwam zo'n melding bij een account voor alleen archiefwerk nergens aan.
+- **Documenten zonder inhoud.** Een document waar (nog) geen bestand in zit, bijvoorbeeld omdat het bestand nog wordt geüpload, staat nu gewoon in de lijst met documenten. Download je documenten als zip, dan zit het bestand er niet in en staat het document in ONTBREKENDE-BESTANDEN.txt onder "Niet opgehaald". De melding over een nieuw of bijgewerkt document wordt voor zo'n document ook verstuurd. Kies je het als bijlage bij het afronden van een zaak, dan wordt de zaak niet afgerond en zie je het document in de melding, net als bij andere bestanden die niet op te halen zijn.
 - Onderliggende onderdelen bijgewerkt.
