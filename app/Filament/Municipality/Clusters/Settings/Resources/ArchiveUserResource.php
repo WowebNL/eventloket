@@ -220,6 +220,7 @@ class ArchiveUserResource extends Resource
                     $record->municipalities()->detach($tenant->id);
 
                     $record->recordArchiveRoleChange($tenant->id, $previous, null);
+                    $record->recordMunicipalityRemoval($tenant->id, $previous);
                 } else {
                     $record->setArchiveRoleIn($tenant->id, null);
                 }

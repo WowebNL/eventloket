@@ -123,6 +123,26 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
     }
 
     /**
+     * Record in the activity log that this account was removed from a
+     * municipality. The link lives on the municipality_user pivot, which the
+     * model's own activity logging does not see, and it carries read access
+     * to the municipality's zaken, so every removal is recorded, also when
+     * no archive right was held. The causer is the logged in user.
+     */
+    public function recordMunicipalityRemoval(int $municipalityId, ?ArchiveRole $previousArchiveRole): void
+    {
+        activity()
+            ->performedOn($this)
+            ->causedBy(auth()->user())
+            ->event('municipality_membership_removed')
+            ->withProperties([
+                'municipality_id' => $municipalityId,
+                'archive_role' => $previousArchiveRole?->value,
+            ])
+            ->log('Removed from municipality.');
+    }
+
+    /**
      * Whether this account belongs to no municipality other than the given
      * one. A role holds in every municipality of the account, so only then
      * can an admin of that municipality change it without changing what the

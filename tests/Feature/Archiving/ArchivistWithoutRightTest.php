@@ -7,7 +7,9 @@ use App\Filament\Municipality\Clusters\Settings\Resources\ArchiveUserResource\Pa
 use App\Filament\Municipality\Resources\ReviewerUserResource\Pages\ListReviewerUsers;
 use App\Models\Municipality;
 use App\Models\User;
+use App\Models\Users\MunicipalityUser;
 use Filament\Facades\Filament;
+use Spatie\Activitylog\Models\Activity;
 
 use function Pest\Livewire\livewire;
 
@@ -298,4 +300,104 @@ test('a reviewer of the municipality cannot give a right or role to an archivist
 
     expect(User::find($this->withoutRight->id)->role)->toBe(Role::Archivist)
         ->and(rightIn($this->withoutRight, $this->municipality))->toBeNull();
+});
+
+// --- Activity log ---
+
+test('removing an archivist without a right from the municipality is logged', function () {
+    livewire(ListArchiveUsers::class)
+        ->callTableAction('revokeArchiveRole', $this->withoutRight);
+
+    $activities = Activity::query()->where('event', 'municipality_membership_removed')->get();
+
+    expect($activities)->toHaveCount(1)
+        ->and((int) $activities->first()->causer_id)->toBe($this->municipalityAdmin->id)
+        ->and((int) $activities->first()->subject_id)->toBe($this->withoutRight->id)
+        ->and($activities->first()->properties['municipality_id'])->toBe($this->municipality->id)
+        ->and($activities->first()->properties['archive_role'])->toBeNull();
+});
+
+test('revoking the right of an archivist logs both the right and the removal', function () {
+    livewire(ListArchiveUsers::class)
+        ->callTableAction('revokeArchiveRole', $this->withRight);
+
+    $removal = Activity::query()->where('event', 'municipality_membership_removed')->sole();
+    $rightChange = Activity::query()->where('event', 'archive_role_changed')->sole();
+
+    expect((int) $removal->subject_id)->toBe($this->withRight->id)
+        ->and($removal->properties['archive_role'])->toBe(ArchiveRole::Reviewer->value)
+        ->and((int) $rightChange->subject_id)->toBe($this->withRight->id)
+        ->and($rightChange->properties['old'])->toBe(ArchiveRole::Reviewer->value);
+});
+
+test('giving another role is logged with the old and the new role', function () {
+    livewire(ListArchiveUsers::class)
+        ->callTableAction('changeRole', $this->withoutRight, data: ['role' => Role::Reviewer->value]);
+
+    $activity = Activity::query()
+        ->where('subject_id', $this->withoutRight->id)
+        ->where('event', 'updated')
+        ->latest('id')
+        ->first();
+
+    expect($activity)->not->toBeNull()
+        ->and((int) $activity->causer_id)->toBe($this->municipalityAdmin->id)
+        ->and($activity->properties['old']['role'] ?? null)->toBe(Role::Archivist->value)
+        ->and($activity->properties['attributes']['role'] ?? null)->toBe(Role::Reviewer->value);
+});
+
+// --- Each layer on its own ---
+
+test('the archive team scope only holds the team of the given municipality', function () {
+    $archivistElsewhere = User::factory()->create(['role' => Role::Archivist]);
+    $this->otherMunicipality->users()->attach($archivistElsewhere);
+
+    $reviewerWithRightElsewhere = User::factory()->create(['role' => Role::Reviewer]);
+    $this->otherMunicipality->users()->attach($reviewerWithRightElsewhere, ['archive_role' => ArchiveRole::Coordinator->value]);
+
+    $ids = MunicipalityUser::query()
+        ->archiveTeam($this->municipality->id)
+        ->get()
+        ->pluck('id')
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($ids)->toBe(collect([$this->withoutRight->id, $this->withRight->id])->sort()->values()->all());
+});
+
+test('the policy only lets admins of a shared municipality update an archivist', function () {
+    $reviewer = User::factory()->create(['role' => Role::Reviewer]);
+    $this->municipality->users()->attach($reviewer);
+
+    $archivist = User::find($this->withoutRight->id);
+
+    expect(User::find($this->otherAdmin->id)->can('update', $archivist))->toBeFalse()
+        ->and(User::find($this->municipalityAdmin->id)->can('update', $archivist))->toBeTrue()
+        ->and(User::find($reviewer->id)->can('update', $archivist))->toBeFalse();
+});
+
+test('an admin of two municipalities only changes the archivist in the current one', function () {
+    $this->otherMunicipality->users()->attach($this->municipalityAdmin);
+    $this->otherMunicipality->users()->attach($this->withoutRight, ['archive_role' => ArchiveRole::Coordinator->value]);
+
+    livewire(ListArchiveUsers::class)
+        ->callTableAction('grantArchiveRole', $this->withoutRight, data: ['archive_role' => ArchiveRole::Reviewer->value]);
+
+    expect(rightIn($this->withoutRight, $this->municipality))->toBe(ArchiveRole::Reviewer)
+        ->and(rightIn($this->withoutRight, $this->otherMunicipality))->toBe(ArchiveRole::Coordinator);
+
+    rescue(function () {
+        livewire(ListArchiveUsers::class)
+            ->callTableAction('changeRole', $this->withoutRight, data: ['role' => Role::Reviewer->value]);
+    }, report: false);
+
+    expect(User::find($this->withoutRight->id)->role)->toBe(Role::Archivist);
+
+    livewire(ListArchiveUsers::class)
+        ->callTableAction('revokeArchiveRole', $this->withoutRight);
+
+    expect(User::find($this->withoutRight->id)->municipalities()->pluck('municipalities.id')->all())
+        ->toBe([$this->otherMunicipality->id])
+        ->and(rightIn($this->withoutRight, $this->otherMunicipality))->toBe(ArchiveRole::Coordinator);
 });
