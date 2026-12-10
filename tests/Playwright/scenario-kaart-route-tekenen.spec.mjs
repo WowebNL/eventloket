@@ -148,6 +148,16 @@ async function verwachtStateGelijkAanKaart(kaart, aantal) {
     }, { timeout: 15_000, message: 'state and map must hold the same routes' }).toBe(true);
 }
 
+/**
+ * Resolves once the server answered a request that saved the route map. A
+ * reload before that answer would drop the change, as for any form field.
+ */
+function opgeslagen(page) {
+    return page.waitForResponse((response) => response.request().method() === 'POST'
+        && response.url().includes('/livewire')
+        && (response.request().postData() || '').includes('"data.routesOpKaart"'), { timeout: 15_000 });
+}
+
 /** A double click whose second click lands dx pixels to the right of the first. */
 async function dubbelklikVerschoven(page, p, dx) {
     await page.mouse.move(p.x, p.y);
@@ -198,7 +208,7 @@ test('map: a route is drawn and finished with the buttons under the map', { tag:
 
     // A route that was just finished can be adjusted right away. Every
     // change is saved already, so the help text asks for no further step.
-    await expect(uitleg(page)).toHaveText('Je route is afgerond. Wil je nog een punt verplaatsen? Sleep het naar de goede plek.');
+    await expect(uitleg(page)).toHaveText('Je route is afgerond. Wil je nog een punt verplaatsen? Sleep het naar de goede plek. Het laatste punt weghalen kan met ‘Laatste punt verwijderen’.');
     await expect(hoekpunten(kaart)).toHaveCount(3);
     await expect(knop(page, 'Nog een route tekenen')).toBeVisible();
     await expect(knop(page, 'Klaar met aanpassen')).toBeVisible();
@@ -601,6 +611,212 @@ test('map: a map shown again after unchecking the route handles each action once
     });
     await page.waitForTimeout(500);
     await verwachtStateGelijkAanKaart(kaart, 1);
+
+    expect(fouten, fouten.join('\n')).toEqual([]);
+});
+
+/**
+ * The flow an organiser reported: draw a short route and finish it with a
+ * double click on a page that was just opened, remove it, and do that again
+ * a few times, also after a reload and after logging in again. Each round
+ * must behave the same as the first.
+ */
+async function tekenRouteMetDubbelklik(page, kaart, hoogte) {
+    const voor = await toestand(kaart);
+    await bediening(page).locator('[data-route-draw-action="start"]').click();
+    await klikPunten(page, kaart, [[0.25, hoogte], [0.4, hoogte - 0.1]]);
+    const box = await kaartBox(kaart);
+    const eind = punt(box, 0.55, hoogte);
+    await page.mouse.dblclick(eind.x, eind.y);
+    await page.waitForTimeout(400);
+    const na = await toestand(kaart);
+    expect(na.tekenen, 'the double click finishes the route').toBe(false);
+    expect(na.zoom, 'the double click does not zoom').toBe(voor.zoom);
+    expect(na.routesOpKaart).toHaveLength(voor.routesOpKaart.length + 1);
+    expect(na.routesOpKaart.at(-1), 'the route has the three points').toHaveLength(3);
+    await verwachtStateGelijkAanKaart(kaart, voor.routesOpKaart.length + 1);
+}
+
+async function verwijderEnigeRoute(page, kaart) {
+    await knop(page, 'Route verwijderen').click();
+    await bevestiging(page).getByRole('button', { name: 'Verwijderen' }).click();
+    await expect(bevestiging(page)).toBeHidden();
+    await verwachtStateGelijkAanKaart(kaart, 0);
+    await expect(knop(page, 'Route tekenen')).toBeVisible();
+}
+
+async function tekenEnVerwijderHerhaald(page, kaart, keer) {
+    for (let ronde = 1; ronde <= keer; ronde++) {
+        await test.step(`round ${ronde}: draw, finish with a double click, remove`, async () => {
+            await tekenRouteMetDubbelklik(page, kaart, 0.5);
+            await verwijderEnigeRoute(page, kaart);
+        });
+    }
+}
+
+test.describe('tester flow', () => {
+    test('map: on a fresh form a double click finishes the first route, and draw and remove repeat', async ({ page }) => {
+        test.setTimeout(180_000);
+        const fouten = verzamelFouten(page);
+        const kaart = await naarRouteKaart(page, 'Testerverloop vers formulier');
+
+        await tekenEnVerwijderHerhaald(page, kaart, 4);
+
+        expect(fouten, fouten.join('\n')).toEqual([]);
+    });
+
+    test('map: draw and remove keep working after a reload', async ({ page }) => {
+        test.setTimeout(180_000);
+        const fouten = verzamelFouten(page);
+        let kaart = await naarRouteKaart(page, 'Testerverloop na herladen');
+
+        const getekend = opgeslagen(page);
+        await tekenRouteMetDubbelklik(page, kaart, 0.5);
+        await getekend;
+        await page.reload({ waitUntil: 'networkidle' });
+        kaart = await wachtOpKaart(page);
+        await expect.poll(async () => (await toestand(kaart)).routesOpKaart.length).toBe(1);
+        await verwijderEnigeRoute(page, kaart);
+
+        await tekenEnVerwijderHerhaald(page, kaart, 3);
+
+        expect(fouten, fouten.join('\n')).toEqual([]);
+    });
+
+    test('map: with two routes, one and then the other is removed', async ({ page }) => {
+        test.setTimeout(180_000);
+        const fouten = verzamelFouten(page);
+        const kaart = await naarRouteKaart(page, 'Testerverloop twee routes');
+
+        await tekenRouteMetDubbelklik(page, kaart, 0.35);
+        await tekenRouteMetDubbelklik(page, kaart, 0.7);
+        const tweede = (await toestand(kaart)).routesOpKaart[1];
+
+        const lijst = page.locator('[data-route-draw-list]');
+        await lijst.getByRole('button', { name: 'Route 1 verwijderen' }).click();
+        await bevestiging(page).getByRole('button', { name: 'Verwijderen' }).click();
+        await verwachtStateGelijkAanKaart(kaart, 1);
+        expect((await toestand(kaart)).routesOpKaart[0]).toEqual(tweede);
+
+        await verwijderEnigeRoute(page, kaart);
+
+        expect(fouten, fouten.join('\n')).toEqual([]);
+    });
+});
+
+test.describe('tester flow with its own login', () => {
+    // A session of its own, so logging out leaves the shared session alone.
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test('map: draw and remove keep working after logging out and in again', async ({ page }) => {
+        test.setTimeout(240_000);
+        const fouten = verzamelFouten(page);
+        let kaart = await naarRouteKaart(page, 'Testerverloop opnieuw inloggen');
+
+        await tekenEnVerwijderHerhaald(page, kaart, 1);
+        const getekend = opgeslagen(page);
+        await tekenRouteMetDubbelklik(page, kaart, 0.5);
+        await getekend;
+
+        // Log out the way the user menu does, then log in again.
+        await page.locator('form[action$="/logout"]').first().evaluate((form) => form.submit());
+        await page.waitForURL(/\/login/, { timeout: 15_000 });
+
+        kaart = await naarRouteKaart(page, 'Testerverloop opnieuw inloggen');
+        await tekenEnVerwijderHerhaald(page, kaart, 3);
+
+        expect(fouten, fouten.join('\n')).toEqual([]);
+    });
+});
+
+test('map: the last point of a finished route is removed while adjusting it', async ({ page }) => {
+    test.setTimeout(180_000);
+    const fouten = verzamelFouten(page);
+    let kaart = await naarRouteKaart(page, 'Laatste punt van een route verwijderen');
+
+    await knop(page, 'Route tekenen').click();
+    await klikPunten(page, kaart, [[0.2, 0.5], [0.35, 0.35], [0.5, 0.55], [0.65, 0.4]]);
+    await knop(page, 'Route afronden').click();
+    await verwachtStateGelijkAanKaart(kaart, 1);
+    const getekend = (await toestand(kaart)).routesOpKaart[0];
+    expect(getekend).toHaveLength(4);
+
+    // A route that was just finished is in edit mode; the help text names
+    // the button.
+    await expect(uitleg(page)).toContainText('Laatste punt verwijderen');
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeEnabled();
+    await knop(page, 'Laatste punt verwijderen').click();
+    await verwachtStateGelijkAanKaart(kaart, 1);
+    expect((await toestand(kaart)).routesOpKaart[0]).toEqual(getekend.slice(0, 3));
+    await expect(hoekpunten(kaart)).toHaveCount(3);
+
+    const korter = opgeslagen(page);
+    await knop(page, 'Laatste punt verwijderen').click();
+    await korter;
+    await verwachtStateGelijkAanKaart(kaart, 1);
+    expect((await toestand(kaart)).routesOpKaart[0]).toEqual(getekend.slice(0, 2));
+    // A line keeps at least two points.
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeDisabled();
+
+    // The shorter route is what the form stored.
+    await page.reload({ waitUntil: 'networkidle' });
+    kaart = await wachtOpKaart(page);
+    await expect.poll(async () => (await toestand(kaart)).routesOpKaart.length).toBe(1);
+    await verwachtStateGelijkAanKaart(kaart, 1);
+    expect((await toestand(kaart)).routesOpKaart[0]).toEqual(getekend.slice(0, 2));
+
+    // The button only shows while adjusting.
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeHidden();
+    await knop(page, 'Route aanpassen').click();
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeVisible();
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeDisabled();
+    await expect(uitleg(page)).toContainText('Laatste punt verwijderen');
+    await knop(page, 'Klaar met aanpassen').click();
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeHidden();
+
+    expect(fouten, fouten.join('\n')).toEqual([]);
+});
+
+test('map: with two routes the last point is removed from the chosen route only', async ({ page }) => {
+    test.setTimeout(180_000);
+    const fouten = verzamelFouten(page);
+    let kaart = await naarRouteKaart(page, 'Laatste punt bij twee routes');
+
+    for (const hoogte of [0.3, 0.6]) {
+        await bediening(page).locator('[data-route-draw-action="start"]').click();
+        await klikPunten(page, kaart, [[0.2, hoogte], [0.4, hoogte], [0.6, hoogte]]);
+        await knop(page, 'Route afronden').click();
+    }
+    await verwachtStateGelijkAanKaart(kaart, 2);
+    const [eerste, tweede] = (await toestand(kaart)).routesOpKaart;
+
+    const lijst = page.locator('[data-route-draw-list]');
+
+    // Pointing at a row highlights its route, and only while pointing.
+    const kleur = (index) => kaart.evaluate((el, i) => el.__featureGroup.getLayers()[i].options.color, index);
+    const gewoon = await kleur(0);
+    await lijst.getByRole('listitem').first().hover();
+    await expect.poll(() => kleur(0)).toBe('#f59e0b');
+    await page.mouse.move(5, 5);
+    await expect.poll(() => kleur(0)).toBe(gewoon);
+
+    const korter = opgeslagen(page);
+    await lijst.getByRole('button', { name: 'Laatste punt verwijderen, route 2' }).click();
+    await korter;
+    await verwachtStateGelijkAanKaart(kaart, 2);
+    let routes = (await toestand(kaart)).routesOpKaart;
+    expect(routes[0]).toEqual(eerste);
+    expect(routes[1]).toEqual(tweede.slice(0, 2));
+    await expect(lijst.getByRole('button', { name: 'Laatste punt verwijderen, route 2' })).toBeDisabled();
+    await expect(lijst.getByRole('button', { name: 'Laatste punt verwijderen, route 1' })).toBeEnabled();
+
+    await page.reload({ waitUntil: 'networkidle' });
+    kaart = await wachtOpKaart(page);
+    await expect.poll(async () => (await toestand(kaart)).routesOpKaart.length).toBe(2);
+    routes = (await toestand(kaart)).routesOpKaart;
+    expect(routes[0]).toEqual(eerste);
+    expect(routes[1]).toEqual(tweede.slice(0, 2));
+    await verwachtStateGelijkAanKaart(kaart, 2);
 
     expect(fouten, fouten.join('\n')).toEqual([]);
 });

@@ -166,6 +166,8 @@ test('map: a route above the point cap is drawn but not editable', { tag: '@smok
     await expect(melding(page)).toBeVisible();
     await expect(uitleg(page)).toContainText('te veel punten');
     await expect(uitleg(page)).not.toContainText('Sleep');
+    // Taking the last point off is changing the route, so no button for it.
+    await expect(page.locator('[data-route-draw-action="remove-last-point"]').first()).toBeHidden();
     await expect(melding(page)).toContainText(MELDING);
     await expect(melding(page)).toHaveAttribute('role', 'status');
     await page.waitForTimeout(1_000);

@@ -958,6 +958,16 @@
                     const isDrawing = () => drawLine.enabled();
                     const pointsInDrawing = () => (isDrawing() && workingLayer) ? workingLayer.getLatLngs().length : 0;
                     const isEditing = () => map.pm.globalEditModeEnabled() || fg.getLayers().some((layer) => layer.pm && layer.pm.enabled());
+                    // The points of a route, or null for a shape that is not
+                    // a single line (for example a route in several parts).
+                    const linePoints = (layer) => {
+                        const latlngs = layer.getLatLngs ? layer.getLatLngs() : null;
+                        if (!Array.isArray(latlngs) || latlngs.some((latlng) => Array.isArray(latlng))) {
+                            return null;
+                        }
+
+                        return latlngs;
+                    };
 
                     const emit = () => {
                         window.dispatchEvent(new CustomEvent('route-draw-state', {
@@ -969,6 +979,11 @@
                                 editing: !isDrawing() && isEditing(),
                                 locked: overEditCap,
                                 justFinished,
+                                routePoints: fg.getLayers().map((layer) => {
+                                    const points = linePoints(layer);
+
+                                    return points ? points.length : 0;
+                                }),
                             },
                         }));
                     };
@@ -1075,6 +1090,8 @@
                         return Number.isInteger(index) && index >= 0 && index < layers.length ? layers[index] : null;
                     };
 
+                    const highlighted = new WeakMap();
+
                     const actions = {
                         sync: () => {},
                         start: () => startDrawing(),
@@ -1120,14 +1137,39 @@
                                 removeShape(layer);
                             }
                         },
+                        // Takes the last point off a finished route. A line
+                        // keeps at least two points, and a map above the
+                        // point cap is not changed, as with dragging.
+                        removeLastPoint: (detail) => {
+                            const layer = routeAt(detail.index);
+                            const points = layer ? linePoints(layer) : null;
+                            if (overEditCap || !points || points.length <= 2) return;
+                            const editing = layer.pm && layer.pm.enabled();
+                            if (editing) {
+                                layer.pm.disable();
+                            }
+                            layer.setLatLngs(points.slice(0, -1));
+                            if (editing) {
+                                layer.pm.enable({ allowSelfIntersection: false });
+                            }
+                            syncToState();
+                        },
+                        // The style of a route is put back from what it was
+                        // before the highlight. fg.resetStyle() cannot do that
+                        // for a route drawn in this session: it has no GeoJSON
+                        // feature for the style function to read.
                         highlight: (detail) => {
                             const layer = routeAt(detail.index);
                             if (!layer || !layer.setStyle) return;
                             if (detail.on) {
+                                if (!highlighted.has(layer)) {
+                                    highlighted.set(layer, { color: layer.options.color, weight: layer.options.weight });
+                                }
                                 layer.setStyle({ color: '#f59e0b', weight: 6 });
                                 if (layer.bringToFront) layer.bringToFront();
-                            } else {
-                                fg.resetStyle(layer);
+                            } else if (highlighted.has(layer)) {
+                                layer.setStyle(highlighted.get(layer));
+                                highlighted.delete(layer);
                             }
                         },
                     };
@@ -1151,6 +1193,9 @@
                         emit();
                     };
                     window.addEventListener('route-draw-action', onAction);
+                    // Adding or removing a point while editing changes the
+                    // number of points the controls show.
+                    fg.on('pm:edit', () => emit());
 
                     emit();
                 }
@@ -1215,6 +1260,7 @@
                     editing: false,
                     locked: false,
                     justFinished: false,
+                    routePoints: [],
                     pending: null,
 
                     apply(state) {
@@ -1225,6 +1271,12 @@
                         this.editing = state.editing;
                         this.locked = state.locked;
                         this.justFinished = state.justFinished;
+                        this.routePoints = Array.isArray(state.routePoints) ? state.routePoints : [];
+                    },
+
+                    // A line keeps at least two points.
+                    canRemoveLastPoint(index) {
+                        return (this.routePoints[index] || 0) > 2;
                     },
 
                     act(action, extra = {}) {
@@ -1283,11 +1335,12 @@
                         if (this.editing) {
                             // Every change is saved right away, so a route that
                             // was just finished needs no further step.
+                            const lastPoint = 'Het laatste punt weghalen kan met ‘Laatste punt verwijderen’.';
                             if (this.justFinished) {
-                                return 'Je route is afgerond. Wil je nog een punt verplaatsen? Sleep het naar de goede plek.';
+                                return 'Je route is afgerond. Wil je nog een punt verplaatsen? Sleep het naar de goede plek. ' + lastPoint;
                             }
 
-                            return 'Wil je een punt verplaatsen? Sleep het naar de goede plek. Klaar? Klik op ‘Klaar met aanpassen’.';
+                            return 'Wil je een punt verplaatsen? Sleep het naar de goede plek. ' + lastPoint + ' Klaar? Klik op ‘Klaar met aanpassen’.';
                         }
 
                         return onMap + ' Wil je een punt verplaatsen? Klik op ‘Route aanpassen’.';
@@ -1406,6 +1459,17 @@
                     </x-filament::button>
 
                     <x-filament::button
+                        color="gray"
+                        icon="heroicon-m-backspace"
+                        x-show="editing && !locked && routes === 1"
+                        x-bind:disabled="!canRemoveLastPoint(0)"
+                        x-on:click="act('removeLastPoint', { index: 0 })"
+                        data-route-draw-action="remove-last-point"
+                    >
+                        Laatste punt verwijderen
+                    </x-filament::button>
+
+                    <x-filament::button
                         color="danger"
                         outlined
                         icon="heroicon-m-trash"
@@ -1433,17 +1497,31 @@
                             x-on:focusout="pending || act('highlight', { index: number - 1, on: false })"
                         >
                             <span x-text="'Route ' + number"></span>
-                            <x-filament::button
-                                size="sm"
-                                color="danger"
-                                outlined
-                                icon="heroicon-m-trash"
-                                x-on:click="askRemove(number - 1)"
-                                x-bind:aria-label="'Route ' + number + ' verwijderen'"
-                                data-route-draw-action="remove-one"
-                            >
-                                Verwijderen
-                            </x-filament::button>
+                            <span class="flex flex-wrap justify-end gap-2">
+                                <x-filament::button
+                                    size="sm"
+                                    color="gray"
+                                    icon="heroicon-m-backspace"
+                                    x-show="editing && !locked"
+                                    x-bind:disabled="!canRemoveLastPoint(number - 1)"
+                                    x-on:click="act('removeLastPoint', { index: number - 1 })"
+                                    x-bind:aria-label="'Laatste punt verwijderen, route ' + number"
+                                    data-route-draw-action="remove-last-point-one"
+                                >
+                                    Laatste punt verwijderen
+                                </x-filament::button>
+                                <x-filament::button
+                                    size="sm"
+                                    color="danger"
+                                    outlined
+                                    icon="heroicon-m-trash"
+                                    x-on:click="askRemove(number - 1)"
+                                    x-bind:aria-label="'Route ' + number + ' verwijderen'"
+                                    data-route-draw-action="remove-one"
+                                >
+                                    Verwijderen
+                                </x-filament::button>
+                            </span>
                         </li>
                     </template>
                 </ul>
