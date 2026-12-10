@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\AdminUserResource\Widgets;
 
+use App\Filament\Shared\Actions\ResendInviteAction;
 use App\Models\AdminInvite;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -27,7 +28,7 @@ class PendingAdminInvitesWidget extends TableWidget
                     ->searchable(),
                 TextColumn::make('created_at')
                     ->label(__('admin/resources/admin.widgets.pending_invites.columns.created_at.label'))
-                    ->dateTime()
+                    ->dateTime(config('app.datetime_format'))
                     ->sortable(),
             ])
             ->filters([
@@ -37,6 +38,7 @@ class PendingAdminInvitesWidget extends TableWidget
                 //
             ])
             ->recordActions([
+                ResendInviteAction::make(),
                 DeleteAction::make()
                     ->authorize('delete'),
             ])

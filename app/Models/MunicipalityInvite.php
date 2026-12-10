@@ -7,16 +7,17 @@ use App\Enums\Role;
 use App\Mail\MunicipalityInviteMail;
 use App\Models\Traits\Expirable;
 use App\Models\Traits\NormalisesEmail;
+use App\Models\Traits\Resendable;
 use Database\Factories\MunicipalityInviteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Mail\Mailable;
 
 class MunicipalityInvite extends Model
 {
     /** @use HasFactory<MunicipalityInviteFactory> */
-    use Expirable, HasFactory, NormalisesEmail;
+    use Expirable, HasFactory, NormalisesEmail, Resendable;
 
     protected $fillable = [
         'name',
@@ -77,17 +78,9 @@ class MunicipalityInvite extends Model
         }
     }
 
-    /**
-     * Send the invite again, with a fresh expiry period. The accept page and
-     * the cleanup of expired invites both count from created_at, so a link
-     * sent near the end of the period would otherwise expire right away.
-     */
-    public function resend(): void
+    public function inviteMail(): Mailable
     {
-        $this->created_at = now();
-        $this->save();
-
-        Mail::to($this->email)->send(new MunicipalityInviteMail($this));
+        return new MunicipalityInviteMail($this);
     }
 
     /**

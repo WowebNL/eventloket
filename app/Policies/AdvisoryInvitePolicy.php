@@ -63,6 +63,15 @@ class AdvisoryInvitePolicy
     }
 
     /**
+     * Determine whether the user can send the invite again: whoever may
+     * withdraw it.
+     */
+    public function resend(User $user, AdvisoryInvite $advisoryInvite): bool
+    {
+        return $this->delete($user, $advisoryInvite);
+    }
+
+    /**
      * Determine whether the user can restore the model.
      */
     public function restore(User $user, AdvisoryInvite $advisoryInvite): bool

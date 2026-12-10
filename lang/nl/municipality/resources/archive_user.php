@@ -70,18 +70,6 @@ return [
                     'label' => 'Verstuurd op',
                 ],
             ],
-            'actions' => [
-                'resend' => [
-                    'label' => 'Opnieuw versturen',
-                    'description' => 'De uitnodiging wordt opnieuw gemaild en is daarna weer de volledige termijn geldig.',
-                    'notification' => 'Uitnodiging opnieuw verstuurd',
-                ],
-                'revoke' => [
-                    'label' => 'Intrekken',
-                    'description' => 'De uitnodiging vervalt voor deze gemeente. De link in de e-mail werkt daarna niet meer voor deze gemeente.',
-                    'notification' => 'Uitnodiging ingetrokken',
-                ],
-            ],
         ],
     ],
 ];
