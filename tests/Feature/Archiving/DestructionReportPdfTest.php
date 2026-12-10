@@ -81,7 +81,7 @@ test('both item tables use a fixed layout with wrapping cells', function (Destru
     expect($html)->toContain('table-layout: fixed')
         ->toContain('overflow-wrap: break-word')
         ->toContain('<table class="items">')
-        ->toContain('<colgroup>');
+        ->toContain('<th style="width: ');
 })->with([
     'zaken' => DestructionReportType::Zaakdata,
     'eventloket data' => DestructionReportType::EventloketData,

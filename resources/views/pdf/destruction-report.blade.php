@@ -108,20 +108,13 @@
 
     @if($isEventloketData)
         <table class="items">
-            <colgroup>
-                <col style="width: 18%;">
-                <col style="width: 22%;">
-                <col style="width: 18%;">
-                <col style="width: 14%;">
-                <col style="width: 28%;">
-            </colgroup>
             <thead>
                 <tr>
-                    <th>{{ __('pdf/destruction-report.columns.zaaknummer') }}</th>
-                    <th>{{ __('pdf/destruction-report.columns.zaaktype') }}</th>
-                    <th>{{ __('pdf/destruction-report.fields.connection') }}</th>
-                    <th>{{ __('pdf/destruction-report.fields.destroyed_at') }}</th>
-                    <th>{{ __('pdf/destruction-report.columns.data_object_status') }}</th>
+                    <th style="width: 18%;">{{ __('pdf/destruction-report.columns.zaaknummer') }}</th>
+                    <th style="width: 22%;">{{ __('pdf/destruction-report.columns.zaaktype') }}</th>
+                    <th style="width: 18%;">{{ __('pdf/destruction-report.fields.connection') }}</th>
+                    <th style="width: 14%;">{{ __('pdf/destruction-report.fields.destroyed_at') }}</th>
+                    <th style="width: 28%;">{{ __('pdf/destruction-report.columns.data_object_status') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -139,24 +132,15 @@
         </table>
     @else
         <table class="items">
-            <colgroup>
-                <col style="width: 13%;">
-                <col style="width: 15%;">
-                <col style="width: 18%;">
-                <col style="width: 21%;">
-                <col style="width: 9%;">
-                <col style="width: 11%;">
-                <col style="width: 13%;">
-            </colgroup>
             <thead>
                 <tr>
-                    <th>{{ __('pdf/destruction-report.columns.zaaknummer') }}</th>
-                    <th>{{ __('pdf/destruction-report.columns.zaaktype') }}</th>
-                    <th>{{ __('pdf/destruction-report.columns.naam_evenement') }}</th>
-                    <th>{{ __('pdf/destruction-report.columns.grondslag') }}</th>
-                    <th>{{ __('pdf/destruction-report.columns.bewaartermijn') }}</th>
-                    <th>{{ __('pdf/destruction-report.columns.archiefactiedatum') }}</th>
-                    <th>{{ __('pdf/destruction-report.columns.status') }}</th>
+                    <th style="width: 13%;">{{ __('pdf/destruction-report.columns.zaaknummer') }}</th>
+                    <th style="width: 16%;">{{ __('pdf/destruction-report.columns.zaaktype') }}</th>
+                    <th style="width: 17%;">{{ __('pdf/destruction-report.columns.naam_evenement') }}</th>
+                    <th style="width: 18%;">{{ __('pdf/destruction-report.columns.grondslag') }}</th>
+                    <th style="width: 11%;">{{ __('pdf/destruction-report.columns.bewaartermijn') }}</th>
+                    <th style="width: 13%;">{{ __('pdf/destruction-report.columns.archiefactiedatum') }}</th>
+                    <th style="width: 12%;">{{ __('pdf/destruction-report.columns.status') }}</th>
                 </tr>
             </thead>
             <tbody>
