@@ -66,6 +66,7 @@ return [
             'description' => 'De gebruiker verliest het archiefrecht in deze gemeente. De eigen rol, zoals behandelaar, blijft behouden.',
             'description_archivist' => 'Een archiefmedewerker heeft geen andere rol in deze gemeente en wordt daarom van de gemeente losgekoppeld. Het account staat daarna niet meer in de lijsten van deze gemeente en kan alleen met een nieuwe uitnodiging terugkomen. Moet deze persoon in de gemeente blijven met een andere functie, gebruik dan eerst Andere rol geven.',
             'notification' => 'Archiefrecht ingetrokken',
+            'notification_without_right' => 'Uit gemeente verwijderd',
         ],
     ],
 

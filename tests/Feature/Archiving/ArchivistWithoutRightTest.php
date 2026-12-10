@@ -247,6 +247,7 @@ test('the change role action is not offered for users who are not archivists', f
 test('an archivist without a right can be removed from the municipality', function () {
     livewire(ListArchiveUsers::class)
         ->callTableAction('revokeArchiveRole', $this->withoutRight)
+        ->assertNotified(__('municipality/resources/archive_user.actions.revoke.notification_without_right'))
         ->assertCanNotSeeTableRecords([$this->withoutRight]);
 
     expect(User::find($this->withoutRight->id))->not->toBeNull()
@@ -403,4 +404,10 @@ test('an admin of two municipalities only changes the archivist in the current o
     expect(User::find($this->withoutRight->id)->municipalities()->pluck('municipalities.id')->all())
         ->toBe([$this->otherMunicipality->id])
         ->and(rightIn($this->withoutRight, $this->otherMunicipality))->toBe(ArchiveRole::Coordinator);
+});
+
+test('revoking the right of an archivist with a right still says the right was revoked', function () {
+    livewire(ListArchiveUsers::class)
+        ->callTableAction('revokeArchiveRole', $this->withRight)
+        ->assertNotified(__('municipality/resources/archive_user.actions.revoke.notification'));
 });

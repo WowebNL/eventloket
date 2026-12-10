@@ -187,9 +187,8 @@ class ArchiveUserResource extends Resource
      * Take the archive right in this municipality away. The account itself
      * stays: a user with another role keeps that role and their membership of
      * the municipality. An archivist has no other function here, so they are
-     * also detached from the municipality: linked without a right, they would
-     * still read the zaken of the municipality. For an archivist without a
-     * right the same action only removes them from the municipality.
+     * also detached from the municipality. For an archivist without a right
+     * the same action only removes them from the municipality.
      */
     public static function revokeArchiveRoleAction(): Action
     {
@@ -214,6 +213,8 @@ class ArchiveUserResource extends Resource
                     return;
                 }
 
+                $withoutRight = self::isArchivistWithoutRight($record);
+
                 if ($record->role === Role::Archivist) {
                     $previous = $record->archiveRoleIn($tenant->id);
 
@@ -226,7 +227,9 @@ class ArchiveUserResource extends Resource
                 }
 
                 Notification::make()
-                    ->title(__('municipality/resources/archive_user.actions.revoke.notification'))
+                    ->title($withoutRight
+                        ? __('municipality/resources/archive_user.actions.revoke.notification_without_right')
+                        : __('municipality/resources/archive_user.actions.revoke.notification'))
                     ->success()
                     ->send();
             });
