@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { verseStart, stap1Contactgegevens, stap2HetEvenement } from './helpers/wizard-flow.mjs';
 import { endsWithSelector, huidigeStap } from './helpers/form-invullen.mjs';
 import { schrijfRealistischeGpx, schrijfGpxMetSegmenten } from './helpers/gpx-fixture.mjs';
+import { volgLivewire, livewireRustig } from './helpers/livewire.mjs';
 
 /**
  * Regression: choosing a second GPX file while the first one was still in the
@@ -84,9 +85,9 @@ async function bestandenInState(page) {
     });
 }
 
+/** Wait until every Livewire request so far is answered. */
 async function rustig(page) {
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(1_000);
+    await livewireRustig(page);
 }
 
 for (const [eerste, tweede] of [[300, 400], [300, 5000]]) {
@@ -95,6 +96,7 @@ for (const [eerste, tweede] of [[300, 400], [300, 5000]]) {
         // the time of the whole job, retries included.
         test.setTimeout(50_000);
         const meting = instrumenteer(page);
+        volgLivewire(page);
         let kaart = await naarRouteKaart(page, `Route vervangen ${tweede}`);
         const invoer = gpxVeld(page).locator('input[type=file]').first();
 
@@ -118,6 +120,7 @@ for (const [eerste, tweede] of [[300, 400], [300, 5000]]) {
         // is still a temporary upload at this point, and those do not come
         // back with a reopened draft (with or without this change), so only
         // the map is checked here.
+        await rustig(page);
         await page.reload();
         kaart = await wachtOpKaart(page);
         await expect.poll(() => vormenOpKaart(kaart), { timeout: 20_000 }).toEqual([tweede]);
@@ -131,6 +134,7 @@ test('map: a GPX file with more long lines than the form can carry is refused an
     // Takes about 20 seconds; see above for the limit.
     test.setTimeout(50_000);
     const meting = instrumenteer(page);
+    volgLivewire(page);
     const kaart = await naarRouteKaart(page, 'Route geweigerd');
     const invoer = gpxVeld(page).locator('input[type=file]').first();
 
