@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Enums\ZaakDocumentAccess;
 use App\Models\User;
 use App\Models\Users\AdvisorUser;
+use App\Models\Users\MunicipalityUser;
 use App\Models\Users\OrganiserUser;
 use App\Models\Zaak;
 
@@ -52,9 +53,7 @@ class ZaakPolicy
             /** @phpstan-ignore-next-line */
             Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin, Role::Coordinator, Role::Reviewer, Role::KoppelingBeheerder => $user->canAccessMunicipality($zaak->zaaktype->municipality_id),
             Role::Admin => true,
-            // An archivist works in a municipality through its archive right
-            // only, see MunicipalityUser::canWorkInMunicipality().
-            Role::Archivist => $user->hasArchiveRole(null, $zaak->zaaktype->municipality_id),
+            Role::Archivist => $this->archivistWorksInMunicipalityOf($user, $zaak),
             default => false,
         };
     }
@@ -64,10 +63,24 @@ class ZaakPolicy
         return match ($user->role) {
             /** @phpstan-ignore-next-line */
             Role::Reviewer, Role::Coordinator, Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin => $user->canAccessMunicipality($zaak->zaaktype->municipality_id),
-            Role::Archivist => $user->hasArchiveRole(null, $zaak->zaaktype->municipality_id),
+            Role::Archivist => $this->archivistWorksInMunicipalityOf($user, $zaak),
             Role::Admin => true,
             default => false,
         };
+    }
+
+    /**
+     * An archivist works in a municipality through its archive right, see
+     * MunicipalityUser::canWorkInMunicipality(). A zaak whose zaaktype has no
+     * municipality belongs to none, so no archive right covers it.
+     */
+    private function archivistWorksInMunicipalityOf(User $user, Zaak $zaak): bool
+    {
+        $municipalityId = $zaak->zaaktype->municipality_id;
+
+        return $municipalityId !== null
+            && $user instanceof MunicipalityUser
+            && $user->canWorkInMunicipality($municipalityId);
     }
 
     public function uploadDocument(User $user, Zaak $zaak)

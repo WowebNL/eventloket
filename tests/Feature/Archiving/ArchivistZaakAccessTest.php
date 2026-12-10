@@ -188,6 +188,18 @@ test('an archivist reaches the zaken pages only of a municipality where they hol
         ->assertNotFound();
 });
 
+test('an archive right covers no zaak whose zaaktype has no municipality', function () {
+    $zaak = Zaak::factory()->create([
+        'zaaktype_id' => Zaaktype::factory()->create(['municipality_id' => null])->id,
+        'organisation_id' => Organisation::factory()->create()->id,
+    ]);
+
+    $policy = new ZaakPolicy;
+
+    expect($policy->view($this->archivist, $zaak))->toBeFalse()
+        ->and($policy->viewActivity($this->archivist, $zaak))->toBeFalse();
+});
+
 test('members with another role keep their access to the zaken of their municipality', function (Role $role, ?ArchiveRole $archiveRole) {
     $user = User::factory()->create(['role' => $role]);
     $this->withoutRight->users()->attach($user, ['archive_role' => $archiveRole?->value]);
