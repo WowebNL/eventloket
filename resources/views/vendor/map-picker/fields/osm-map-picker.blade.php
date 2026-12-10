@@ -169,6 +169,10 @@
             $isRouteMap = str_contains($getStatePath(), 'routes');
             $_geoMan = json_decode($getMapConfig(), true)['geoMan'] ?? [];
             $isMarkerMap = ($_geoMan['drawMarker'] ?? false) && !($_geoMan['drawPolygon'] ?? false) && !($_geoMan['drawPolyline'] ?? false);
+            // A map that only draws lines gets its own route controls under
+            // the map instead of the Geoman toolbar (see further down).
+            $hasRouteDrawControls = \App\Filament\Forms\Components\BasemapMap::drawsOnlyRoutes($_geoMan);
+            $routeConfirmModalId = 'route-draw-confirm-' . md5($getStatePath());
         @endphp
         <div class="flex items-center gap-x-2">
             <div class="fi-input-wrp flex-1">
@@ -295,19 +299,20 @@
                 {{-- Scrollable content --}}
                 <div class="overflow-y-auto flex-1 px-6 py-5 space-y-4 text-sm text-gray-700 dark:text-gray-300">
                     @if($isRouteMap)
-                        <p>Op deze kaart tekent u de route(s) van uw evenement in, zoals een optocht, wandeling of fietstocht. Een route wordt als een <strong>lijn</strong> op de kaart getekend.</p>
+                        <p>Op deze kaart teken je de route van je evenement in, zoals een optocht, wandeling of fietstocht. Een route is een <strong>lijn</strong> op de kaart. De knoppen staan onder de kaart.</p>
                         <ol class="list-decimal list-outside ml-4 space-y-2">
-                            <li>Gebruik de <strong>zoekbalk</strong> hierboven om de kaart te verplaatsen naar uw startpunt.</li>
-                            <li>Klik op het <strong>lijn-icoontje</strong> (een streep met punten) in de werkbalk aan de rechterkant van de kaart.</li>
-                            <li>Klik op de kaart om het <strong>beginpunt</strong> van de route te zetten.</li>
-                            <li>Klik daarna op alle volgende punten langs de route. Elk klik voegt een nieuw punt toe.</li>
-                            <li><strong>Dubbelklik</strong> op het eindpunt om de route af te ronden.</li>
+                            <li>Gebruik de <strong>zoekbalk</strong> hierboven om de kaart naar je startpunt te verplaatsen.</li>
+                            <li>Klik op <strong>Route tekenen</strong>.</li>
+                            <li>Klik op de kaart op het <strong>beginpunt</strong> van de route.</li>
+                            <li>Klik daarna op de volgende punten langs de route. Elke klik zet een nieuw punt. Een punt verkeerd gezet? Klik op <strong>Laatste punt ongedaan maken</strong>.</li>
+                            <li>Ben je bij het eindpunt? Klik op <strong>Route afronden</strong>. Dubbelklikken op het eindpunt, of nog een keer klikken op het laatste punt, kan ook.</li>
                         </ol>
-                        <p>Heeft uw evenement meerdere routes (bijv. een heen- en een terugweg)? Herhaal dan stap 2 t/m 5 voor elke route.</p>
-                        <p>Een route verwijderen: klik op het <strong>gum-icoontje</strong> in de werkbalk en klik daarna op de route die u wilt verwijderen.</p>
-                        <p>Heeft een route te veel punten, bijvoorbeeld uit een GPX bestand, dan kunt u die route niet op de kaart aanpassen, wel verwijderen. Pas de route dan aan in uw routeprogramma en upload het GPX bestand opnieuw.</p>
+                        <p>Heeft je evenement meer routes, bijvoorbeeld een heen- en een terugweg? Klik dan op <strong>Nog een route tekenen</strong> en herhaal stap 3 tot en met 5.</p>
+                        <p>Een route aanpassen: klik op <strong>Route aanpassen</strong> en sleep een punt naar de goede plek. Een route die je net hebt afgerond, kun je meteen aanpassen.</p>
+                        <p>Een route verwijderen: klik op <strong>Route verwijderen</strong>. Staan er meer routes op de kaart, dan kies je onder de kaart welke route weg moet.</p>
+                        <p>Heeft een route te veel punten, bijvoorbeeld uit een GPX bestand, dan kun je die route niet op de kaart aanpassen, wel verwijderen. Pas de route dan aan in je routeprogramma en upload het GPX bestand opnieuw.</p>
                         <p class="rounded-lg bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-amber-700 dark:text-amber-300 font-medium">
-                            Let op: op deze kaart kunt u alleen routes (lijnen) intekenen. Vlakken en andere vormen zijn hier niet toegestaan.
+                            Let op: op deze kaart kun je alleen routes (lijnen) intekenen. Vlakken en andere vormen zijn hier niet toegestaan.
                         </p>
                     @elseif($isMarkerMap)
                         <p>Op deze kaart geeft u de <strong>exacte positie</strong> aan door een pin op de kaart te plaatsen.</p>
@@ -456,6 +461,10 @@
             };
             const exceedsEditCap = (geojson) => countVertices(geojson) > _maxEditablePoints;
 
+            // A map that only draws lines is driven by the route controls
+            // under the map instead of the Geoman toolbar.
+            const _routeDrawControls = @js($hasRouteDrawControls);
+
             // Geometries above the vertex cap are not part of the Livewire
             // state: the server sends a feature without geometry that carries
             // a reference (properties.wireRef), and the page hands out the
@@ -506,14 +515,17 @@
                 await (new Promise(resolve => setTimeout(resolve, 100)));
             } while (!$refs.map);
 
-            // GeoMan-toolbar in het Nederlands. We registreren een eigen
-            // language die overerft van 'nl' maar de verwarrende
-            // 'Bewaar'-tooltip op de finish-actie van het gummetje
-            // overschrijft naar 'Klaar' (Michel #3: 'Verwijder/Bewaar'
-            // bij dezelfde knop is dubbelzinnig).
+            // Geoman in Dutch. A language of our own inherits from 'nl' but
+            // renames the confusing 'Bewaar' tooltip on the finish action of
+            // the eraser to 'Klaar' ('Verwijder' and 'Bewaar' on the same
+            // button read as ambiguous).
+            // The hint next to the cursor while a line is drawn names the
+            // ways a route map finishes a line (the last point or a double
+            // click); the stock text says any point, which on a map with
+            // several routes is not true.
             if (window.L && window.L.PM) {
                 try {
-                    L.PM.setLang('nlEventloket', { actions: { finish: 'Klaar' } }, 'nl');
+                    L.PM.setLang('nlEventloket', { actions: { finish: 'Klaar' }, tooltips: { finishLine: 'Klik op het laatste punt of dubbelklik om af te ronden' } }, 'nl');
                     window.L.PM.activeLang = 'nlEventloket';
                 } catch (e) {
                     window.L.PM.activeLang = 'nl';
@@ -803,8 +815,14 @@
                     await $wire.$commit();
                 };
 
+                // Set up further down on a map with route controls.
+                let routeDrawing = null;
+
                 map.on('pm:create', (e) => {
                     if (!e.layer) return;
+                    if (routeDrawing) {
+                        routeDrawing.beforeCreate(e.layer);
+                    }
                     // Verwijder uit dotswan's gedeelde drawItems indien aanwezig.
                     if (_self.drawItems && _self.drawItems.hasLayer && _self.drawItems.hasLayer(e.layer)) {
                         _self.drawItems.removeLayer(e.layer);
@@ -821,15 +839,20 @@
                         e.layer.pm.enable({ allowSelfIntersection: false });
                     }
                     syncToState();
+                    if (routeDrawing) {
+                        routeDrawing.afterCreate();
+                    }
                 });
                 // Geoman fires pm:edit on the edited layer and its parent
                 // groups, never on the map. Listening on the FeatureGroup
                 // covers both the shapes loaded from the state and the ones
                 // drawn in this session (pm:create adds those to fg).
                 fg.on('pm:edit', syncToState);
-                map.on('pm:remove', (e) => {
-                    if (e.layer && fg.hasLayer(e.layer)) {
-                        fg.removeLayer(e.layer);
+                // Called for a shape the eraser of the toolbar removed, and for
+                // a route removed with the route controls.
+                const removeShape = (layer) => {
+                    if (layer && fg.hasLayer(layer)) {
+                        fg.removeLayer(layer);
                     }
                     // Removing a shape can bring the map back under the cap:
                     // unlock what is left and hide the message. With the edit
@@ -839,15 +862,19 @@
                         overEditCap = false;
                         applyEditCap();
                         if (map.pm.globalEditModeEnabled()) {
-                            fg.eachLayer((layer) => {
-                                if (layer.pm) {
-                                    layer.pm.enable({ allowSelfIntersection: false });
+                            fg.eachLayer((shape) => {
+                                if (shape.pm) {
+                                    shape.pm.enable({ allowSelfIntersection: false });
                                 }
                             });
                         }
                     }
                     syncToState();
-                });
+                    if (routeDrawing) {
+                        routeDrawing.emit();
+                    }
+                };
+                map.on('pm:remove', (e) => removeShape(e.layer));
 
                 // Geometry can also reach the state from the server, for
                 // example a route read from an uploaded GPX file. The shapes
@@ -878,6 +905,9 @@
                     fg.clearLayers();
                     fg.addData(geojson);
                     applyEditCap();
+                    if (routeDrawing) {
+                        routeDrawing.afterRedraw();
+                    }
 
                     if (hasSize() || !window.ResizeObserver) {
                         fitToShapes();
@@ -885,6 +915,220 @@
                         fitPending = true;
                     }
                 });
+
+                // Route controls. A map that only draws lines (routes) is
+                // driven by buttons under the map instead of the Geoman
+                // toolbar: draw a route, finish it, undo the last point,
+                // stop, adjust and remove. The buttons and the help text live
+                // in their own Alpine component below the map; it sends its
+                // actions as a window event for this state path and gets the
+                // drawing state back the same way, like the address search.
+                if (_routeDrawControls && map.pm && map.pm.Draw && map.pm.Draw.Line) {
+                    const drawLine = map.pm.Draw.Line;
+                    // Finishing on a double click makes Geoman turn the
+                    // double click zoom off while a line is drawn, and back on
+                    // afterwards. A click on the last (or any) point of the
+                    // line being drawn still finishes it as well.
+                    const lineDrawOptions = { finishOn: 'dblclick' };
+                    // The two clicks of a double click can land a few pixels
+                    // apart. When the second one misses the point the first
+                    // one set, Geoman adds a second point next to it before
+                    // the double click finishes the line. Such a point is
+                    // dropped again, see beforeCreate().
+                    const doubleClickSlackPx = 10;
+                    const doubleClickSlackMs = 1000;
+
+                    // The toolbar is replaced by the route controls.
+                    map.pm.removeControls();
+
+                    let workingLayer = null;
+                    let lastVertexAt = 0;
+                    let doubleClickAt = 0;
+                    let justFinished = false;
+                    let suspendedLayers = [];
+
+                    const isDrawing = () => drawLine.enabled();
+                    const pointsInDrawing = () => (isDrawing() && workingLayer) ? workingLayer.getLatLngs().length : 0;
+                    const isEditing = () => map.pm.globalEditModeEnabled() || fg.getLayers().some((layer) => layer.pm && layer.pm.enabled());
+
+                    const emit = () => {
+                        window.dispatchEvent(new CustomEvent('route-draw-state', {
+                            detail: {
+                                statePath: _expectedStatePath,
+                                drawing: isDrawing(),
+                                points: pointsInDrawing(),
+                                routes: fg.getLayers().length,
+                                editing: !isDrawing() && isEditing(),
+                                locked: overEditCap,
+                                justFinished,
+                            },
+                        }));
+                    };
+
+                    // While a route is drawn, the routes already on the map
+                    // leave vertex editing. Their vertex markers would catch
+                    // a click or double click meant for the new route, for
+                    // example when it ends where another route has a point.
+                    // A click on the line of another route still reaches the
+                    // map, so it sets a point of the new route.
+                    const suspendEditing = () => {
+                        const editable = fg.getLayers().filter((layer) => layer.pm && layer.pm.enabled());
+                        if (map.pm.globalEditModeEnabled()) {
+                            map.pm.disableGlobalEditMode();
+                        }
+                        for (const layer of editable) {
+                            if (layer.pm.enabled()) {
+                                layer.pm.disable();
+                            }
+                        }
+                        suspendedLayers = suspendedLayers.concat(editable);
+                    };
+                    const resumeEditing = () => {
+                        const layers = suspendedLayers;
+                        suspendedLayers = [];
+                        if (overEditCap) return;
+                        for (const layer of layers) {
+                            if (fg.hasLayer(layer) && layer.pm && !layer.pm.enabled()) {
+                                layer.pm.enable({ allowSelfIntersection: false });
+                            }
+                        }
+                    };
+
+                    const startDrawing = () => {
+                        if (!isDrawing()) {
+                            map.pm.enableDraw('Line', lineDrawOptions);
+                        }
+                    };
+
+                    // Registered before Geoman's own double click handler,
+                    // which is only added once drawing starts, so this one
+                    // runs first.
+                    map.on('dblclick', () => {
+                        doubleClickAt = Date.now();
+                    });
+
+                    map.on('pm:drawstart', (e) => {
+                        if (e.shape !== 'Line') return;
+                        workingLayer = e.workingLayer || null;
+                        lastVertexAt = 0;
+                        justFinished = false;
+                        if (workingLayer) {
+                            workingLayer.on('pm:vertexadded', () => {
+                                lastVertexAt = Date.now();
+                            });
+                            workingLayer.on('pm:change', emit);
+                        }
+                        suspendEditing();
+                        emit();
+                    });
+                    map.on('pm:drawend', (e) => {
+                        if (e.shape !== 'Line') return;
+                        workingLayer = null;
+                        resumeEditing();
+                        emit();
+                    });
+                    map.on('pm:globaleditmodetoggled', emit);
+
+                    routeDrawing = {
+                        emit,
+                        // Drop the extra point of a double click whose two
+                        // clicks landed a few pixels apart.
+                        beforeCreate(layer) {
+                            if (!(layer instanceof window.L.Polyline) || layer instanceof window.L.Polygon) return;
+                            const now = Date.now();
+                            if (now - doubleClickAt > 50 || now - lastVertexAt > doubleClickSlackMs) return;
+                            const latlngs = layer.getLatLngs();
+                            if (latlngs.length < 3) return;
+                            const last = map.latLngToContainerPoint(latlngs[latlngs.length - 1]);
+                            const previous = map.latLngToContainerPoint(latlngs[latlngs.length - 2]);
+                            if (last.distanceTo(previous) <= doubleClickSlackPx) {
+                                layer.setLatLngs(latlngs.slice(0, -1));
+                            }
+                        },
+                        afterCreate() {
+                            justFinished = true;
+                            emit();
+                        },
+                        // Shapes redrawn from the state (a GPX upload) while
+                        // a route is drawn stay out of vertex editing too.
+                        afterRedraw() {
+                            if (isDrawing()) {
+                                suspendEditing();
+                            }
+                            emit();
+                        },
+                    };
+
+                    const actions = {
+                        sync: () => {},
+                        start: () => startDrawing(),
+                        finish: () => {
+                            if (pointsInDrawing() >= 2) {
+                                drawLine._finishShape();
+                            }
+                        },
+                        undo: () => {
+                            const points = pointsInDrawing();
+                            if (points >= 2) {
+                                drawLine._removeLastVertex();
+                            } else if (points === 1) {
+                                // Geoman stops drawing when its last point
+                                // goes; start again, without points.
+                                map.pm.disableDraw();
+                                startDrawing();
+                            }
+                        },
+                        cancel: () => {
+                            if (isDrawing()) {
+                                map.pm.disableDraw();
+                            }
+                        },
+                        toggleEdit: () => {
+                            if (isDrawing()) return;
+                            if (isEditing()) {
+                                if (map.pm.globalEditModeEnabled()) {
+                                    map.pm.disableGlobalEditMode();
+                                }
+                                fg.eachLayer((layer) => {
+                                    if (layer.pm && layer.pm.enabled()) {
+                                        layer.pm.disable();
+                                    }
+                                });
+                            } else {
+                                map.pm.enableGlobalEditMode();
+                            }
+                        },
+                        remove: (detail) => {
+                            const layer = fg.getLayers()[detail.index];
+                            if (layer) {
+                                removeShape(layer);
+                            }
+                        },
+                        highlight: (detail) => {
+                            const layer = fg.getLayers()[detail.index];
+                            if (!layer || !layer.setStyle) return;
+                            if (detail.on) {
+                                layer.setStyle({ color: '#f59e0b', weight: 6 });
+                                if (layer.bringToFront) layer.bringToFront();
+                            } else {
+                                fg.resetStyle(layer);
+                            }
+                        },
+                    };
+
+                    window.addEventListener('route-draw-action', (e) => {
+                        if (!e.detail || e.detail.statePath !== _expectedStatePath) return;
+                        const action = Object.prototype.hasOwnProperty.call(actions, e.detail.action) ? actions[e.detail.action] : null;
+                        if (!action) return;
+                        if (e.detail.action !== 'sync' && e.detail.action !== 'highlight') {
+                            justFinished = false;
+                        }
+                        action(e.detail);
+                        emit();
+                    });
+
+                    emit();
+                }
 
                 // Geen moveend-handler: lat/lng/zoom persistentie van de
                 // map-viewport hebben we niet nodig (default-center +
@@ -910,7 +1154,9 @@
     >
         <div
             x-ref="map"
-            class="w-full" style="min-height: 30vh; {{ $getExtraStyle() }}">
+            {{-- isolate: the map panes and controls (z-index up to 1000)
+                 then stay below the confirmation modal of the route controls. --}}
+            class="w-full @if($hasRouteDrawControls) isolate @endif" style="min-height: 30vh; {{ $getExtraStyle() }}">
         </div>
         <p
             x-ref="editCapMessage"
@@ -925,6 +1171,256 @@
                 Deze vorm heeft te veel punten om op de kaart aan te passen.
             @endif
         </p>
+        @if($hasRouteDrawControls)
+            {{-- Route controls: a help text that follows the drawing and the
+                 buttons that replace the Geoman toolbar on a route map. The
+                 map code above does the work; this component only shows its
+                 state and sends the actions, both as window events for this
+                 state path. It sits inside wire:ignore, so a Livewire render
+                 leaves it and the map alone. --}}
+            <div
+                data-route-draw-controls
+                x-data="{
+                    statePath: @js($getStatePath()),
+                    modalId: @js($routeConfirmModalId),
+                    ready: false,
+                    drawing: false,
+                    points: 0,
+                    routes: 0,
+                    editing: false,
+                    locked: false,
+                    justFinished: false,
+                    pending: null,
+
+                    apply(state) {
+                        this.ready = true;
+                        this.drawing = state.drawing;
+                        this.points = state.points;
+                        this.routes = state.routes;
+                        this.editing = state.editing;
+                        this.locked = state.locked;
+                        this.justFinished = state.justFinished;
+                    },
+
+                    act(action, extra = {}) {
+                        window.dispatchEvent(new CustomEvent('route-draw-action', {
+                            detail: { ...extra, statePath: this.statePath, action },
+                        }));
+                    },
+
+                    get help() {
+                        if (this.drawing) {
+                            if (this.points === 0) {
+                                return 'Klik op de kaart op het beginpunt van je route.';
+                            }
+                            if (this.points === 1) {
+                                return 'Klik op de kaart op het volgende punt van je route.';
+                            }
+
+                            return 'Klik op de volgende punten langs je route. Ben je bij het eindpunt? Klik op ‘Route afronden’. Dubbelklikken op het eindpunt kan ook.';
+                        }
+                        if (this.routes === 0) {
+                            return 'Klik op ‘Route tekenen’ en zet je route daarna punt voor punt op de kaart.';
+                        }
+                        const onMap = this.routes > 1 ? 'Je routes staan op de kaart.' : 'Je route staat op de kaart.';
+                        if (this.editing) {
+                            return (this.justFinished ? 'Je route is afgerond. ' : '')
+                                + 'Wil je een punt verplaatsen? Sleep het naar de goede plek. Klaar? Klik op ‘Klaar met aanpassen’.';
+                        }
+
+                        return onMap + ' Wil je een punt verplaatsen? Klik op ‘Route aanpassen’.';
+                    },
+
+                    askRemove(index) {
+                        this.pending = { index };
+                        if (index !== null) {
+                            this.act('highlight', { index, on: true });
+                        }
+                        this.$dispatch('open-modal', { id: this.modalId });
+                    },
+
+                    get confirmHeading() {
+                        if (!this.pending || this.pending.index === null || this.routes < 2) {
+                            return 'Route verwijderen?';
+                        }
+
+                        return 'Route ' + (this.pending.index + 1) + ' verwijderen?';
+                    },
+
+                    get confirmText() {
+                        if (this.pending && this.pending.index === null) {
+                            return 'De punten die je voor deze route hebt gezet, verdwijnen van de kaart.';
+                        }
+
+                        return 'De route verdwijnt van de kaart. Dit kun je niet ongedaan maken.';
+                    },
+
+                    confirmRemove() {
+                        const pending = this.pending;
+                        this.pending = null;
+                        if (pending) {
+                            if (pending.index === null) {
+                                this.act('cancel');
+                            } else {
+                                this.act('remove', { index: pending.index });
+                            }
+                        }
+                        this.$dispatch('close-modal', { id: this.modalId });
+                    },
+
+                    closed() {
+                        if (this.pending && this.pending.index !== null) {
+                            this.act('highlight', { index: this.pending.index, on: false });
+                        }
+                        this.pending = null;
+                    },
+                }"
+                x-init="act('sync')"
+                x-on:route-draw-state.window="if ($event.detail.statePath === statePath) apply($event.detail)"
+                x-on:modal-closed.window="if ($event.detail.id === modalId) closed()"
+                x-show="ready"
+                x-cloak
+                class="mt-3 space-y-3"
+            >
+                <p
+                    role="status"
+                    aria-live="polite"
+                    data-route-draw-help
+                    x-text="help"
+                    class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700 ring-1 ring-gray-950/5 dark:bg-white/5 dark:text-gray-300 dark:ring-white/10"
+                ></p>
+
+                <div class="flex flex-wrap gap-2">
+                    <x-filament::button
+                        icon="heroicon-m-pencil"
+                        x-show="!drawing"
+                        x-on:click="act('start')"
+                        data-route-draw-action="start"
+                    >
+                        <span x-text="routes > 0 ? 'Nog een route tekenen' : 'Route tekenen'">Route tekenen</span>
+                    </x-filament::button>
+
+                    <x-filament::button
+                        icon="heroicon-m-check"
+                        x-show="drawing"
+                        x-bind:disabled="points < 2"
+                        x-on:click="act('finish')"
+                        data-route-draw-action="finish"
+                    >
+                        Route afronden
+                    </x-filament::button>
+
+                    <x-filament::button
+                        color="gray"
+                        icon="heroicon-m-arrow-uturn-left"
+                        x-show="drawing"
+                        x-bind:disabled="points < 1"
+                        x-on:click="act('undo')"
+                        data-route-draw-action="undo"
+                    >
+                        Laatste punt ongedaan maken
+                    </x-filament::button>
+
+                    {{-- While drawing: stop, or remove the route being drawn.
+                         Two or more points ask for confirmation first. --}}
+                    <x-filament::button
+                        color="gray"
+                        icon="heroicon-m-x-mark"
+                        x-show="drawing"
+                        x-on:click="points >= 2 ? askRemove(null) : act('cancel')"
+                        data-route-draw-action="cancel"
+                    >
+                        <span x-text="points === 0 ? 'Stoppen met tekenen' : 'Route verwijderen'">Stoppen met tekenen</span>
+                    </x-filament::button>
+
+                    <x-filament::button
+                        color="gray"
+                        icon="heroicon-m-pencil-square"
+                        x-show="!drawing && routes > 0"
+                        x-on:click="act('toggleEdit')"
+                        data-route-draw-action="edit"
+                    >
+                        <span x-text="editing ? 'Klaar met aanpassen' : (routes > 1 ? 'Routes aanpassen' : 'Route aanpassen')">Route aanpassen</span>
+                    </x-filament::button>
+
+                    <x-filament::button
+                        color="danger"
+                        outlined
+                        icon="heroicon-m-trash"
+                        x-show="!drawing && routes === 1"
+                        x-on:click="askRemove(0)"
+                        data-route-draw-action="remove"
+                    >
+                        Route verwijderen
+                    </x-filament::button>
+                </div>
+
+                {{-- With several routes, each one gets its own remove button.
+                     Pointing at a row highlights its route on the map. --}}
+                <ul
+                    x-show="!drawing && routes > 1"
+                    data-route-draw-list
+                    class="divide-y divide-gray-200 rounded-lg ring-1 ring-gray-950/5 dark:divide-white/10 dark:ring-white/10"
+                >
+                    <template x-for="number in routes" x-bind:key="number">
+                        <li
+                            class="flex items-center justify-between gap-3 px-4 py-2 text-sm text-gray-700 dark:text-gray-300"
+                            x-on:mouseenter="act('highlight', { index: number - 1, on: true })"
+                            x-on:mouseleave="pending || act('highlight', { index: number - 1, on: false })"
+                            x-on:focusin="act('highlight', { index: number - 1, on: true })"
+                            x-on:focusout="pending || act('highlight', { index: number - 1, on: false })"
+                        >
+                            <span x-text="'Route ' + number"></span>
+                            <x-filament::button
+                                size="sm"
+                                color="danger"
+                                outlined
+                                icon="heroicon-m-trash"
+                                x-on:click="askRemove(number - 1)"
+                                x-bind:aria-label="'Route ' + number + ' verwijderen'"
+                                data-route-draw-action="remove-one"
+                            >
+                                Verwijderen
+                            </x-filament::button>
+                        </li>
+                    </template>
+                </ul>
+
+                <x-filament::modal
+                    :id="$routeConfirmModalId"
+                    teleport="body"
+                    icon="heroicon-o-trash"
+                    icon-color="danger"
+                    alignment="center"
+                    width="md"
+                >
+                    <x-slot name="heading">
+                        <span x-text="confirmHeading">Route verwijderen?</span>
+                    </x-slot>
+
+                    <x-slot name="description">
+                        <span x-text="confirmText"></span>
+                    </x-slot>
+
+                    <x-slot name="footerActions">
+                        <x-filament::button
+                            color="gray"
+                            x-on:click="$dispatch('close-modal', { id: modalId })"
+                            data-route-draw-confirm="cancel"
+                        >
+                            Annuleren
+                        </x-filament::button>
+                        <x-filament::button
+                            color="danger"
+                            x-on:click="confirmRemove()"
+                            data-route-draw-confirm="remove"
+                        >
+                            Verwijderen
+                        </x-filament::button>
+                    </x-slot>
+                </x-filament::modal>
+            </div>
+        @endif
         <input type="text" id="{{ $getStatePath() }}_fmrest" style="display:none"/>
     </div>
 </x-filament-forms::field-wrapper>

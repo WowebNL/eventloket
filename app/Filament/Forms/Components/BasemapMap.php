@@ -28,6 +28,44 @@ use Dotswan\MapPicker\Fields\Map;
  */
 class BasemapMap extends Map
 {
+    /**
+     * Shapes other than a line that a map can be configured to draw.
+     */
+    private const NON_LINE_DRAW_OPTIONS = [
+        'drawPolygon',
+        'drawMarker',
+        'drawCircle',
+        'drawCircleMarker',
+        'drawRectangle',
+        'drawText',
+    ];
+
+    /**
+     * Whether a map with these Geoman options only draws lines (routes).
+     *
+     * Such a map gets its own controls under the map (draw, finish, undo the
+     * last point, adjust, remove) in place of the Geoman toolbar, see the map
+     * view override. A map that also draws other shapes keeps the toolbar.
+     *
+     * @param  array<string, mixed>  $geoMan  The `geoMan` part of the map config.
+     */
+    public static function drawsOnlyRoutes(array $geoMan): bool
+    {
+        if (! ($geoMan['show'] ?? false) || ! ($geoMan['drawPolyline'] ?? false)) {
+            return false;
+        }
+
+        foreach (self::NON_LINE_DRAW_OPTIONS as $option) {
+            // The upstream field turns every shape on by default, so a
+            // missing option counts as on.
+            if ($geoMan[$option] ?? true) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
