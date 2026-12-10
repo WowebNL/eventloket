@@ -9,7 +9,7 @@ return [
             .'nadat het zaaksysteem bevestigde dat de zaak daar is vernietigd. De zaakgegevens zelf zijn in dat zaaksysteem vernietigd '
             .'en worden daar verantwoord. Dit rapport wordt permanent bewaard.',
         'items_heading' => 'Zaken waarvan de Eventloket-gegevens zijn vernietigd',
-        'counts_value' => ':total zaken',
+        'counts_value' => ':total zaak|:total zaken',
     ],
     'fields' => [
         'batch_number' => 'Batchnummer',
@@ -20,7 +20,8 @@ return [
         'connection' => 'ZGW-koppeling',
         'destroyed_at' => 'Vernietigd op',
         'counts' => 'Aantallen',
-        'counts_value' => ':total zaken totaal, :deleted vernietigd, :skipped overgeslagen, :failed mislukt',
+        'counts_value' => ':total zaak totaal, :deleted vernietigd, :skipped overgeslagen, :failed mislukt|'
+            .':total zaken totaal, :deleted vernietigd, :skipped overgeslagen, :failed mislukt',
     ],
     'items_heading' => 'Vernietigde zaken',
     'columns' => [
