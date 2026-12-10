@@ -78,4 +78,26 @@ return [
         'background_connect_timeout' => env('LOCATIESERVER_BACKGROUND_CONNECT_TIMEOUT', 5),
         'background_timeout' => env('LOCATIESERVER_BACKGROUND_TIMEOUT', 20),
     ],
+
+    // The public Selectielijst API. A resultaattype in the ZGW Catalogi only
+    // carries the URL of its selectielijst class; the readable number and name
+    // of that class are looked up here once, when a zaak is added to a
+    // destruction list, and stored with the item. Only URLs under this base
+    // URL are ever requested, so a URL from ZGW data cannot point the lookup
+    // anywhere else.
+    'selectielijst' => [
+        'base_url' => env('SELECTIELIJST_API_BASE_URL', 'https://selectielijst.openzaak.nl/api/v1/'),
+
+        // The lookup runs while a user adds zaken to a list, so it has to fail
+        // fast. Without an answer the item is stored without the readable
+        // reference and the report shows the URL instead.
+        'connect_timeout' => env('SELECTIELIJST_API_CONNECT_TIMEOUT', 2),
+        'timeout' => env('SELECTIELIJST_API_TIMEOUT', 5),
+
+        // The selectielijst changes once every few years, so a successful
+        // lookup is kept for a day. A failed one is kept briefly, so a list of
+        // zaken with the same class does not retry (and log) it for each zaak.
+        'cache_ttl' => env('SELECTIELIJST_API_CACHE_TTL', 86400),
+        'failure_cache_ttl' => env('SELECTIELIJST_API_FAILURE_CACHE_TTL', 600),
+    ],
 ];

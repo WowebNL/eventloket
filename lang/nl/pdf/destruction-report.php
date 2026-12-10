@@ -24,6 +24,10 @@ return [
             .':total zaken totaal, :deleted vernietigd, :skipped overgeslagen, :failed mislukt',
     ],
     'items_heading' => 'Vernietigde zaken',
+    'selectielijst' => [
+        'resultaat' => 'Resultaat :nummer :naam',
+        'procestype' => 'Procestype :nummer :naam',
+    ],
     'columns' => [
         'zaaknummer' => 'Zaaknummer',
         'zaaktype' => 'Zaaktype',

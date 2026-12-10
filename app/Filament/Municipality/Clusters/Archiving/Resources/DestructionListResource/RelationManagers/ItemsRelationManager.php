@@ -4,6 +4,7 @@ namespace App\Filament\Municipality\Clusters\Archiving\Resources\DestructionList
 
 use App\Models\Archiving\DestructionList;
 use App\Services\Archiving\EligibleZaakFinder;
+use App\Services\Archiving\SelectielijstLookup;
 use App\ValueObjects\Archiving\EligibleZaak;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -112,6 +113,11 @@ class ItemsRelationManager extends RelationManager
                 $eligibleZaken = app(EligibleZaakFinder::class)->find($list->municipality)
                     ->keyBy(fn (EligibleZaak $eligibleZaak): string => $eligibleZaak->zaak->id);
 
+                // One instance for the whole batch: it looks up each
+                // selectielijst class once and, when the API is down, gives up
+                // after the first attempt instead of once per zaak.
+                $selectielijst = app(SelectielijstLookup::class);
+
                 $added = 0;
 
                 foreach ($data['zaak_ids'] as $zaakId) {
@@ -124,7 +130,9 @@ class ItemsRelationManager extends RelationManager
 
                     $list->items()->firstOrCreate(
                         ['zgw_zaak_url' => $eligibleZaak->zaak->zgw_zaak_url],
-                        $eligibleZaak->toItemAttributes(),
+                        fn (): array => $eligibleZaak->toItemAttributes(
+                            $selectielijst->resolve($eligibleZaak->selectielijstklasse),
+                        ),
                     );
 
                     $added++;

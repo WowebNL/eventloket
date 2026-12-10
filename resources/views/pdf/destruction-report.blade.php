@@ -50,6 +50,11 @@
             word-break: break-all;
         }
 
+        .selectielijst-procestype {
+            font-size: 9px;
+            color: #4b5563;
+        }
+
         th {
             background-color: #f3f4f6;
         }
@@ -151,7 +156,14 @@
                         <td>{{ $item['naam_evenement'] }}</td>
                         <td>
                             {{ $item['selectielijst_categorie'] }}
-                            @if(! empty($item['selectielijstklasse']))
+                            {{-- The readable reference is a snapshot taken when the zaak was added to the list.
+                                 Items without one (older reports, or a lookup that failed) show the URL instead. --}}
+                            @if(! empty($item['selectielijst_resultaat_nummer']))
+                                <br><span class="selectielijst">{{ __('pdf/destruction-report.selectielijst.resultaat', ['nummer' => $item['selectielijst_resultaat_nummer'], 'naam' => $item['selectielijst_resultaat_naam'] ?? '']) }}</span>
+                                @if(! empty($item['selectielijst_procestype_nummer']))
+                                    <br><span class="selectielijst-procestype">{{ __('pdf/destruction-report.selectielijst.procestype', ['nummer' => $item['selectielijst_procestype_nummer'], 'naam' => $item['selectielijst_procestype_naam'] ?? '']) }}</span>
+                                @endif
+                            @elseif(! empty($item['selectielijstklasse']))
                                 <br><span class="reference">{{ $item['selectielijstklasse'] }}</span>
                             @endif
                         </td>

@@ -38,6 +38,10 @@ class DestructionListItem extends Model
         'archiefstatus',
         'selectielijstklasse',
         'selectielijst_categorie',
+        'selectielijst_resultaat_nummer',
+        'selectielijst_resultaat_naam',
+        'selectielijst_procestype_nummer',
+        'selectielijst_procestype_naam',
         'bewaartermijn',
         'brondatum_archiefprocedure',
         'status',
@@ -49,6 +53,7 @@ class DestructionListItem extends Model
     {
         return [
             'archiefactiedatum' => 'date',
+            'selectielijst_procestype_nummer' => 'integer',
             'status' => DestructionItemStatus::class,
             'destroyed_at' => 'datetime',
         ];
@@ -81,6 +86,10 @@ class DestructionListItem extends Model
             'archiefactiedatum' => $this->archiefactiedatum?->toDateString(),
             'selectielijstklasse' => $this->selectielijstklasse,
             'selectielijst_categorie' => $this->selectielijst_categorie,
+            'selectielijst_resultaat_nummer' => $this->selectielijst_resultaat_nummer,
+            'selectielijst_resultaat_naam' => $this->selectielijst_resultaat_naam,
+            'selectielijst_procestype_nummer' => $this->selectielijst_procestype_nummer,
+            'selectielijst_procestype_naam' => $this->selectielijst_procestype_naam,
             'bewaartermijn' => $this->bewaartermijn,
             'brondatum_archiefprocedure' => $this->brondatum_archiefprocedure,
             'status' => $this->status->value,
