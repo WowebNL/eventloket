@@ -94,13 +94,13 @@ class DestructionListResource extends Resource
                     ->label(__('municipality/resources/destruction_list.columns.created_by.label')),
                 TextEntry::make('created_at')
                     ->label(__('municipality/resources/destruction_list.columns.created_at.label'))
-                    ->dateTime(),
+                    ->dateTime(config('app.datetime_format')),
                 TextEntry::make('reviewedBy.name')
                     ->label(__('municipality/resources/destruction_list.columns.reviewed_by.label'))
                     ->visible(fn (DestructionList $record): bool => $record->reviewed_by_user_id !== null),
                 TextEntry::make('reviewed_at')
                     ->label(__('municipality/resources/destruction_list.columns.reviewed_at.label'))
-                    ->dateTime()
+                    ->dateTime(config('app.datetime_format'))
                     ->visible(fn (DestructionList $record): bool => $record->reviewed_at !== null),
                 TextEntry::make('review_feedback')
                     ->label(__('municipality/resources/destruction_list.columns.review_feedback.label'))
@@ -108,7 +108,7 @@ class DestructionListResource extends Resource
                     ->visible(fn (DestructionList $record): bool => filled($record->review_feedback)),
                 TextEntry::make('confirmed_at')
                     ->label(__('municipality/resources/destruction_list.columns.confirmed_at.label'))
-                    ->dateTime()
+                    ->dateTime(config('app.datetime_format'))
                     ->visible(fn (DestructionList $record): bool => $record->confirmed_at !== null),
                 TextEntry::make('coordinator_name')
                     ->label(__('municipality/resources/destruction_list.columns.coordinator_name.label'))
@@ -142,7 +142,7 @@ class DestructionListResource extends Resource
                     ->label(__('municipality/resources/destruction_list.columns.created_by.label')),
                 TextColumn::make('created_at')
                     ->label(__('municipality/resources/destruction_list.columns.created_at.label'))
-                    ->dateTime()
+                    ->dateTime(config('app.datetime_format'))
                     ->sortable(),
             ])
             ->emptyStateHeading(fn (): string => static::canCreate()
