@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { verseStart, stap1Contactgegevens, stap2HetEvenement } from './helpers/wizard-flow.mjs';
 import { endsWithSelector, huidigeStap } from './helpers/form-invullen.mjs';
 import { schrijfRealistischeGpx } from './helpers/gpx-fixture.mjs';
+import { volgLivewire, livewireRustig } from './helpers/livewire.mjs';
 
 /**
  * Regression: a long recorded route (one position per second) made the form
@@ -104,9 +105,14 @@ async function snapshotBytes(page) {
     });
 }
 
+/**
+ * Wait until every Livewire request so far is answered. Saving the map runs
+ * the municipality check against the whole route first, which takes over a
+ * second on a slow machine; a reload before the answer reads the draft
+ * without the change.
+ */
 async function rustig(page) {
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(1_000);
+    await livewireRustig(page);
 }
 
 for (const punten of [20000, 50000]) {
@@ -115,6 +121,7 @@ for (const punten of [20000, 50000]) {
         // the time of the whole job, retries included.
         test.setTimeout(75_000);
         const meting = instrumenteer(page);
+        volgLivewire(page);
         const resultaat = { punten };
 
         let kaart = await naarRouteKaart(page, `Lange route ${punten}`);
