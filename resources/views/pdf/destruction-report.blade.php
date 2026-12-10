@@ -27,11 +27,27 @@
             margin-top: 8px;
         }
 
+        /* Fixed layout with set column widths, so a long value wraps inside
+           its own column instead of pushing the table off the page. */
+        table.items {
+            table-layout: fixed;
+        }
+
         th, td {
             border: 1px solid #d1d5db;
             padding: 4px 6px;
             text-align: left;
             vertical-align: top;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+
+        /* A selectielijst reference is a URL without spaces; let it break
+           anywhere so it stays within its column. */
+        .reference {
+            font-size: 8px;
+            color: #4b5563;
+            word-break: break-all;
         }
 
         th {
@@ -80,9 +96,9 @@
             <td>{{ __('pdf/destruction-report.fields.counts') }}</td>
             <td>
                 @if($isEventloketData)
-                    {{ __('pdf/destruction-report.eventloket_data.counts_value', ['total' => $report->total_count]) }}
+                    {{ trans_choice('pdf/destruction-report.eventloket_data.counts_value', $report->total_count, ['total' => $report->total_count]) }}
                 @else
-                    {{ __('pdf/destruction-report.fields.counts_value', ['total' => $report->total_count, 'deleted' => $report->deleted_count, 'skipped' => $report->skipped_count, 'failed' => $report->failed_count]) }}
+                    {{ trans_choice('pdf/destruction-report.fields.counts_value', $report->total_count, ['total' => $report->total_count, 'deleted' => $report->deleted_count, 'skipped' => $report->skipped_count, 'failed' => $report->failed_count]) }}
                 @endif
             </td>
         </tr>
@@ -91,7 +107,14 @@
     <h2>{{ $isEventloketData ? __('pdf/destruction-report.eventloket_data.items_heading') : __('pdf/destruction-report.items_heading') }}</h2>
 
     @if($isEventloketData)
-        <table>
+        <table class="items">
+            <colgroup>
+                <col style="width: 18%;">
+                <col style="width: 22%;">
+                <col style="width: 18%;">
+                <col style="width: 14%;">
+                <col style="width: 28%;">
+            </colgroup>
             <thead>
                 <tr>
                     <th>{{ __('pdf/destruction-report.columns.zaaknummer') }}</th>
@@ -115,7 +138,16 @@
             </tbody>
         </table>
     @else
-        <table>
+        <table class="items">
+            <colgroup>
+                <col style="width: 13%;">
+                <col style="width: 15%;">
+                <col style="width: 18%;">
+                <col style="width: 21%;">
+                <col style="width: 9%;">
+                <col style="width: 11%;">
+                <col style="width: 13%;">
+            </colgroup>
             <thead>
                 <tr>
                     <th>{{ __('pdf/destruction-report.columns.zaaknummer') }}</th>
@@ -136,7 +168,7 @@
                         <td>
                             {{ $item['selectielijst_categorie'] }}
                             @if(! empty($item['selectielijstklasse']))
-                                <br><span style="font-size: 9px;">{{ $item['selectielijstklasse'] }}</span>
+                                <br><span class="reference">{{ $item['selectielijstklasse'] }}</span>
                             @endif
                         </td>
                         <td>{{ $item['bewaartermijn'] }}</td>
