@@ -196,8 +196,9 @@ test('map: a route is drawn and finished with the buttons under the map', { tag:
     expect(na.routesOpKaart[0]).toHaveLength(3);
     await verwachtStateGelijkAanKaart(kaart, 1);
 
-    // A route that was just finished can be adjusted right away.
-    await expect(uitleg(page)).toContainText('Je route is afgerond');
+    // A route that was just finished can be adjusted right away. Every
+    // change is saved already, so the help text asks for no further step.
+    await expect(uitleg(page)).toHaveText('Je route is afgerond. Wil je nog een punt verplaatsen? Sleep het naar de goede plek.');
     await expect(hoekpunten(kaart)).toHaveCount(3);
     await expect(knop(page, 'Nog een route tekenen')).toBeVisible();
     await expect(knop(page, 'Klaar met aanpassen')).toBeVisible();
@@ -432,6 +433,7 @@ test('map: routes survive a render of the form and a reload, and can be adjusted
     await knop(page, 'Route aanpassen').click();
     await expect(hoekpunten(kaart)).toHaveCount(3);
     await expect(uitleg(page)).toContainText('Sleep het naar de goede plek');
+    await expect(uitleg(page)).toContainText('Klaar? Klik op ‘Klaar met aanpassen’.');
     const voor = (await toestand(kaart)).routesOpKaart[0];
     await kaartBox(kaart);
     const hoekpunt = await hoekpunten(kaart).nth(1).boundingBox();
@@ -529,4 +531,76 @@ test.describe('touch', () => {
 
         expect(fouten, fouten.join('\n')).toEqual([]);
     });
+});
+
+test('map: keyboard focus moves on when the start and finish buttons hide', async ({ page }) => {
+    test.setTimeout(120_000);
+    const fouten = verzamelFouten(page);
+    const kaart = await naarRouteKaart(page, 'Route tekenen met toetsenbord');
+
+    // Route tekenen hides itself; focus goes to the button that stops drawing.
+    await knop(page, 'Route tekenen').focus();
+    await page.keyboard.press('Enter');
+    await expect(knop(page, 'Route afronden')).toBeVisible();
+    await expect(knop(page, 'Stoppen met tekenen')).toBeFocused();
+
+    await klikPunten(page, kaart, [[0.25, 0.5], [0.4, 0.35], [0.55, 0.55]]);
+
+    // Route afronden hides itself; focus goes to the button for the next route.
+    await knop(page, 'Route afronden').focus();
+    await page.keyboard.press('Enter');
+    await verwachtStateGelijkAanKaart(kaart, 1);
+    await expect(knop(page, 'Nog een route tekenen')).toBeFocused();
+    // Saving the route disables the buttons for a moment; the focus stays.
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(500);
+    await expect(knop(page, 'Nog een route tekenen')).toBeFocused();
+
+    expect(fouten, fouten.join('\n')).toEqual([]);
+});
+
+test('map: a map shown again after unchecking the route handles each action once', async ({ page }) => {
+    test.setTimeout(120_000);
+    const fouten = verzamelFouten(page);
+    await naarRouteKaart(page, 'Route na opnieuw aanvinken');
+
+    // Uncheck and check the route again: the form builds a new map.
+    await page.getByRole('checkbox', { name: /Op een route/i }).uncheck();
+    await expect(page.locator('[data-route-draw-controls]')).toHaveCount(0);
+    await page.getByRole('checkbox', { name: /Op een route/i }).check();
+    const kaart = await wachtOpKaart(page);
+
+    // One action must bring one state update for this map, not one from the
+    // old map as well.
+    const updates = await page.evaluate(async () => {
+        const statePath = window.Alpine.$data(document.querySelector('[data-route-draw-controls]')).statePath;
+        let count = 0;
+        const counter = (e) => {
+            if (e.detail && e.detail.statePath === statePath) count++;
+        };
+        window.addEventListener('route-draw-state', counter);
+        window.dispatchEvent(new CustomEvent('route-draw-action', { detail: { statePath, action: 'sync' } }));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        window.removeEventListener('route-draw-state', counter);
+
+        return count;
+    });
+    expect(updates).toBe(1);
+
+    await knop(page, 'Route tekenen').click();
+    await klikPunten(page, kaart, [[0.25, 0.5], [0.4, 0.35], [0.55, 0.55]]);
+    await knop(page, 'Route afronden').click();
+    await verwachtStateGelijkAanKaart(kaart, 1);
+
+    // A remove action only takes a whole number within the routes.
+    await page.evaluate(() => {
+        const statePath = window.Alpine.$data(document.querySelector('[data-route-draw-controls]')).statePath;
+        for (const index of ['0', 1, -1, 0.5, null]) {
+            window.dispatchEvent(new CustomEvent('route-draw-action', { detail: { statePath, action: 'remove', index } }));
+        }
+    });
+    await page.waitForTimeout(500);
+    await verwachtStateGelijkAanKaart(kaart, 1);
+
+    expect(fouten, fouten.join('\n')).toEqual([]);
 });

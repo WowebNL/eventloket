@@ -100,6 +100,10 @@ function melding(page) {
     return page.locator('[data-map-edit-cap-message]').first();
 }
 
+function uitleg(page) {
+    return page.locator('[data-route-draw-help]').first();
+}
+
 function hoekpunten(kaart) {
     return kaart.locator('.marker-icon:not(.marker-icon-middle)');
 }
@@ -152,11 +156,16 @@ test('map: a route above the point cap is drawn but not editable', { tag: '@smok
     // The upload itself went fine, so no message yet.
     await page.waitForTimeout(500);
     await expect(melding(page)).toBeHidden();
+    // The help text under the map does not offer to drag points.
+    await expect(uitleg(page)).toContainText('te veel punten');
+    await expect(uitleg(page)).not.toContainText('verplaatsen');
 
     // The edit mode must leave the route alone as well, and that attempt is
     // when the message shows.
     await klikBewerkModus(kaart);
     await expect(melding(page)).toBeVisible();
+    await expect(uitleg(page)).toContainText('te veel punten');
+    await expect(uitleg(page)).not.toContainText('Sleep');
     await expect(melding(page)).toContainText(MELDING);
     await expect(melding(page)).toHaveAttribute('role', 'status');
     await page.waitForTimeout(1_000);

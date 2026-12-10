@@ -1067,6 +1067,14 @@
                         },
                     };
 
+                    // The route at a position in the list below the map, or
+                    // null when the index is not a valid position.
+                    const routeAt = (index) => {
+                        const layers = fg.getLayers();
+
+                        return Number.isInteger(index) && index >= 0 && index < layers.length ? layers[index] : null;
+                    };
+
                     const actions = {
                         sync: () => {},
                         start: () => startDrawing(),
@@ -1107,13 +1115,13 @@
                             }
                         },
                         remove: (detail) => {
-                            const layer = fg.getLayers()[detail.index];
+                            const layer = routeAt(detail.index);
                             if (layer) {
                                 removeShape(layer);
                             }
                         },
                         highlight: (detail) => {
-                            const layer = fg.getLayers()[detail.index];
+                            const layer = routeAt(detail.index);
                             if (!layer || !layer.setStyle) return;
                             if (detail.on) {
                                 layer.setStyle({ color: '#f59e0b', weight: 6 });
@@ -1124,7 +1132,15 @@
                         },
                     };
 
-                    window.addEventListener('route-draw-action', (e) => {
+                    // Unchecking the field that shows this map and checking it
+                    // again builds a new map for the same state path. The
+                    // listener of the old map then removes itself, so an
+                    // action is handled by the map on the page only.
+                    const onAction = (e) => {
+                        if (!mapEl.isConnected) {
+                            window.removeEventListener('route-draw-action', onAction);
+                            return;
+                        }
                         if (!e.detail || e.detail.statePath !== _expectedStatePath) return;
                         const action = Object.prototype.hasOwnProperty.call(actions, e.detail.action) ? actions[e.detail.action] : null;
                         if (!action) return;
@@ -1133,7 +1149,8 @@
                         }
                         action(e.detail);
                         emit();
-                    });
+                    };
+                    window.addEventListener('route-draw-action', onAction);
 
                     emit();
                 }
@@ -1216,6 +1233,33 @@
                         }));
                     },
 
+                    // The buttons for starting and finishing a route hide
+                    // themselves, which would drop keyboard focus to the page.
+                    // Focus moves on to the given button instead, once the
+                    // new state is shown. Saving the route disables every
+                    // button while the request runs, which drops the focus
+                    // again, so for a few seconds the focus is put back once
+                    // the button is enabled. Focus the user moved elsewhere
+                    // is left alone.
+                    actAndFocus(action, next) {
+                        const pressed = document.activeElement;
+                        this.act(action);
+                        const button = this.$root.querySelector('[data-route-draw-action=' + JSON.stringify(next) + ']');
+                        if (!button) return;
+                        let tries = 100;
+                        const focusNext = () => {
+                            const active = document.activeElement;
+                            if (active && active !== document.body && active !== pressed && active !== button) return;
+                            if (active !== button && button.offsetParent !== null && !button.disabled) {
+                                button.focus();
+                            }
+                            if (--tries > 0) {
+                                setTimeout(focusNext, 50);
+                            }
+                        };
+                        this.$nextTick(focusNext);
+                    },
+
                     get help() {
                         if (this.drawing) {
                             if (this.points === 0) {
@@ -1230,10 +1274,20 @@
                         if (this.routes === 0) {
                             return 'Klik op ‘Route tekenen’ en zet je route daarna punt voor punt op de kaart.';
                         }
+                        if (this.locked) {
+                            return this.routes > 1
+                                ? 'Je routes hebben samen te veel punten om op de kaart aan te passen. Je kunt ze wel verwijderen.'
+                                : 'Deze route heeft te veel punten om op de kaart aan te passen. Je kunt hem wel verwijderen.';
+                        }
                         const onMap = this.routes > 1 ? 'Je routes staan op de kaart.' : 'Je route staat op de kaart.';
                         if (this.editing) {
-                            return (this.justFinished ? 'Je route is afgerond. ' : '')
-                                + 'Wil je een punt verplaatsen? Sleep het naar de goede plek. Klaar? Klik op ‘Klaar met aanpassen’.';
+                            // Every change is saved right away, so a route that
+                            // was just finished needs no further step.
+                            if (this.justFinished) {
+                                return 'Je route is afgerond. Wil je nog een punt verplaatsen? Sleep het naar de goede plek.';
+                            }
+
+                            return 'Wil je een punt verplaatsen? Sleep het naar de goede plek. Klaar? Klik op ‘Klaar met aanpassen’.';
                         }
 
                         return onMap + ' Wil je een punt verplaatsen? Klik op ‘Route aanpassen’.';
@@ -1302,7 +1356,7 @@
                     <x-filament::button
                         icon="heroicon-m-pencil"
                         x-show="!drawing"
-                        x-on:click="act('start')"
+                        x-on:click="actAndFocus('start', 'cancel')"
                         data-route-draw-action="start"
                     >
                         <span x-text="routes > 0 ? 'Nog een route tekenen' : 'Route tekenen'">Route tekenen</span>
@@ -1312,7 +1366,7 @@
                         icon="heroicon-m-check"
                         x-show="drawing"
                         x-bind:disabled="points < 2"
-                        x-on:click="act('finish')"
+                        x-on:click="actAndFocus('finish', 'start')"
                         data-route-draw-action="finish"
                     >
                         Route afronden
