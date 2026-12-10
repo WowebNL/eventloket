@@ -53,7 +53,7 @@ class PendingArchiveUserInvitesWidget extends TableWidget
                     ->label(__('municipality/resources/archive_user.widgets.pending_invites.columns.archive_role.label')),
                 TextColumn::make('created_at')
                     ->label(__('municipality/resources/archive_user.widgets.pending_invites.columns.created_at.label'))
-                    ->dateTime()
+                    ->dateTime(config('app.datetime_format'))
                     ->sortable(),
             ])
             ->recordActions([

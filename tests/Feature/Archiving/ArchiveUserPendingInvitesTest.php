@@ -91,6 +91,19 @@ test('the widget lists only the archive invites of the current municipality', fu
         ->assertCanNotSeeTableRecords([$ownInvite, $reviewerInvite]);
 });
 
+test('the date sent is shown in the date format of the app', function () {
+    $this->travelTo(now()->setDate(2026, 3, 4)->setTime(5, 6, 7));
+
+    pendingArchiveInvite([$this->municipality], 'invitee@example.com');
+
+    $this->actingAs($this->municipalityAdmin);
+    Filament::setTenant($this->municipality);
+
+    livewire(PendingArchiveUserInvitesWidget::class)
+        ->assertSee('04-03-2026 05:06')
+        ->assertDontSee('05:06:07');
+});
+
 // --- Sending again ---
 
 test('an invite can be sent again with a fresh expiry period', function () {
