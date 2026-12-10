@@ -52,8 +52,9 @@ class ZaakPolicy
             /** @phpstan-ignore-next-line */
             Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin, Role::Coordinator, Role::Reviewer, Role::KoppelingBeheerder => $user->canAccessMunicipality($zaak->zaaktype->municipality_id),
             Role::Admin => true,
-            /** @phpstan-ignore-next-line */
-            Role::Archivist => $user->canAccessMunicipality($zaak->zaaktype->municipality_id),
+            // An archivist works in a municipality through its archive right
+            // only, see MunicipalityUser::canWorkInMunicipality().
+            Role::Archivist => $user->hasArchiveRole(null, $zaak->zaaktype->municipality_id),
             default => false,
         };
     }
@@ -62,7 +63,8 @@ class ZaakPolicy
     {
         return match ($user->role) {
             /** @phpstan-ignore-next-line */
-            Role::Reviewer, Role::Coordinator, Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin, Role::Archivist => $user->canAccessMunicipality($zaak->zaaktype->municipality_id),
+            Role::Reviewer, Role::Coordinator, Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin => $user->canAccessMunicipality($zaak->zaaktype->municipality_id),
+            Role::Archivist => $user->hasArchiveRole(null, $zaak->zaaktype->municipality_id),
             Role::Admin => true,
             default => false,
         };

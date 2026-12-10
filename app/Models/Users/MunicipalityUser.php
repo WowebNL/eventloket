@@ -52,9 +52,30 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
         return $this->role === Role::Archivist || $this->canAccessMunicipality($municipalityId);
     }
 
+    /**
+     * Whether this user is linked to the municipality. This is membership
+     * only; whether the user may work with the municipality's zaken is
+     * {@see self::canWorkInMunicipality()}.
+     */
     public function canAccessMunicipality(int $municipalityId): bool
     {
         return $this->municipalities->contains($municipalityId);
+    }
+
+    /**
+     * Whether this user may work in the municipality: open it in the panel
+     * and read its zaken, their documents, threads and activity. Every role
+     * does so through its membership. An archivist has no function in a
+     * municipality other than archiving, so for an archivist this follows
+     * the archive right held there.
+     */
+    public function canWorkInMunicipality(int $municipalityId): bool
+    {
+        if ($this->role === Role::Archivist) {
+            return $this->hasArchiveRole(null, $municipalityId);
+        }
+
+        return $this->canAccessMunicipality($municipalityId);
     }
 
     public function canAccessPanel(Panel $panel): bool
@@ -64,7 +85,9 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
 
     public function getTenants(Panel $panel): Collection
     {
-        return $this->municipalities;
+        return $this->municipalities
+            ->filter(fn (Municipality $municipality): bool => $this->canWorkInMunicipality($municipality->id))
+            ->values();
     }
 
     /**
@@ -72,7 +95,7 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
      */
     public function canAccessTenant(Model $tenant): bool
     {
-        return $this->canAccessMunicipality($tenant->id);
+        return $this->canWorkInMunicipality($tenant->id);
     }
 
     #[Scope]

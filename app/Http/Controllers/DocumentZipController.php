@@ -14,6 +14,9 @@ class DocumentZipController extends Controller
     {
         abort_unless(auth()->check(), 403);
 
+        // Authorize on the zaak, like the document route.
+        abort_unless($request->user()?->can('view', $zaak) === true, 403);
+
         $meta = Cache::get("document_zip.{$token}");
 
         abort_if($meta === null, 404);
