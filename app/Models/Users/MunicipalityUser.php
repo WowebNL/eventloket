@@ -88,19 +88,6 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
     }
 
     /**
-     * Users holding an archive right in the given municipality, whatever their
-     * role.
-     */
-    #[Scope]
-    protected function archivists(Builder $query, int $municipalityId): void
-    {
-        $query->whereHas('municipalities', function (Builder $query) use ($municipalityId): void {
-            $query->where('municipalities.id', $municipalityId)
-                ->whereNotNull('municipality_user.archive_role');
-        });
-    }
-
-    /**
      * The archive team of the given municipality: users holding an archive
      * right there, plus archivists linked to it without one. An archivist
      * has no other function, so without a right they would otherwise be in
