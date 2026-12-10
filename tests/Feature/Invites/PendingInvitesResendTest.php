@@ -302,3 +302,123 @@ test('an organisation member cannot send an invite again', function () {
     livewire(OrganiserPanelPendingOrganisationInvitesWidget::class)
         ->assertTableActionHidden('resend', $invite);
 });
+
+// --- Advisory invites in the advisor panel ---
+
+/**
+ * An advisor of the advisory in the given role, read back from the database
+ * so it is the advisor model the policy sees in the panel.
+ */
+function advisoryMember(Advisory $advisory, AdvisoryRole $role): User
+{
+    $user = User::factory()->create(['role' => Role::Advisor]);
+    $advisory->users()->attach($user, ['role' => $role]);
+
+    return User::find($user->id);
+}
+
+function pendingAdvisoryInvite(Advisory $advisory, string $email): AdvisoryInvite
+{
+    return AdvisoryInvite::create([
+        'advisory_id' => $advisory->id,
+        'email' => $email,
+        'role' => AdvisoryRole::Member,
+        'token' => Str::uuid(),
+    ]);
+}
+
+test('an advisory admin can send again and delete an invite of their own advisory', function () {
+    Filament::setCurrentPanel(Filament::getPanel('advisor'));
+
+    $advisory = Advisory::factory()->create();
+    $admin = advisoryMember($advisory, AdvisoryRole::Admin);
+
+    $resent = pendingAdvisoryInvite($advisory, 'resent@example.com');
+    $deleted = pendingAdvisoryInvite($advisory, 'deleted@example.com');
+    $token = (string) $resent->token;
+
+    $this->travel(config('invites.expiration_days') + 1)->days();
+
+    $this->actingAs($admin);
+    Filament::setTenant($advisory);
+
+    expect($admin->can('resend', $resent))->toBeTrue()
+        ->and($admin->can('delete', $deleted))->toBeTrue();
+
+    livewire(PendingAdvisoryInvitesWidget::class, ['record' => $advisory])
+        ->callTableAction('resend', $resent)
+        ->assertHasNoTableActionErrors()
+        ->assertNotified(__('shared/actions.pending_invites.resend.notification'))
+        ->callTableAction('delete', $deleted)
+        ->assertHasNoTableActionErrors()
+        ->assertCanNotSeeTableRecords([$deleted]);
+
+    Mail::assertSent(AdvisoryInviteMail::class, fn (AdvisoryInviteMail $mail) => $mail->hasTo('resent@example.com'));
+
+    expect(AdvisoryInvite::find($deleted->id))->toBeNull();
+
+    assertSentAgain($resent, $token, 'advisory-invites.accept');
+});
+
+test('an advisory admin may not send again or delete an invite of another advisory', function () {
+    $advisory = Advisory::factory()->create();
+    $otherAdvisory = Advisory::factory()->create();
+    $admin = advisoryMember($advisory, AdvisoryRole::Admin);
+
+    // An admin of the other advisory as well as a member here does not count
+    // for this advisory.
+    $otherAdmin = advisoryMember($otherAdvisory, AdvisoryRole::Admin);
+    $advisory->users()->attach($otherAdmin, ['role' => AdvisoryRole::Member]);
+
+    $invite = pendingAdvisoryInvite($otherAdvisory, 'invitee@example.com');
+    $ownInvite = pendingAdvisoryInvite($advisory, 'own@example.com');
+
+    expect($admin->can('resend', $invite))->toBeFalse()
+        ->and($admin->can('delete', $invite))->toBeFalse()
+        ->and(User::find($otherAdmin->id)->can('resend', $ownInvite))->toBeFalse()
+        ->and(User::find($otherAdmin->id)->can('delete', $ownInvite))->toBeFalse();
+});
+
+test('an advisory member cannot send again or delete an invite', function () {
+    Filament::setCurrentPanel(Filament::getPanel('advisor'));
+
+    $advisory = Advisory::factory()->create();
+    $member = advisoryMember($advisory, AdvisoryRole::Member);
+    $invite = pendingAdvisoryInvite($advisory, 'invitee@example.com');
+
+    expect($member->can('resend', $invite))->toBeFalse()
+        ->and($member->can('delete', $invite))->toBeFalse();
+
+    $this->actingAs($member);
+    Filament::setTenant($advisory);
+
+    livewire(PendingAdvisoryInvitesWidget::class, ['record' => $advisory])
+        ->assertTableActionHidden('resend', $invite)
+        ->assertTableActionHidden('delete', $invite);
+});
+
+test('an advisory admin cannot reach an invite of another advisory through a forged record key', function (string $action) {
+    Filament::setCurrentPanel(Filament::getPanel('advisor'));
+
+    $advisory = Advisory::factory()->create();
+    $otherAdvisory = Advisory::factory()->create();
+    $admin = advisoryMember($advisory, AdvisoryRole::Admin);
+
+    $invite = pendingAdvisoryInvite($otherAdvisory, 'invitee@example.com');
+    $createdAt = $invite->created_at;
+
+    $this->actingAs($admin);
+    Filament::setTenant($advisory);
+
+    // The list follows the tenant, also when it was given another record.
+    $component = livewire(PendingAdvisoryInvitesWidget::class, ['record' => $otherAdvisory])
+        ->assertCanNotSeeTableRecords([$invite]);
+
+    expect(fn () => $component->callTableAction($action, $invite->getKey()))
+        ->toThrow(ActionNotResolvableException::class);
+
+    Mail::assertNothingSent();
+
+    expect(AdvisoryInvite::find($invite->id))->not->toBeNull()
+        ->and($invite->fresh()->created_at->equalTo($createdAt))->toBeTrue();
+})->with(['resend', 'delete']);

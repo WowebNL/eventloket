@@ -2,10 +2,12 @@
 
 namespace App\Policies;
 
+use App\Enums\AdvisoryRole;
 use App\Enums\Role;
 use App\Models\AdvisoryInvite;
 use App\Models\User;
 use App\Models\Users\AdminUser;
+use App\Models\Users\AdvisorUser;
 use App\Models\Users\MunicipalityUser;
 
 class AdvisoryInvitePolicy
@@ -49,6 +51,12 @@ class AdvisoryInvitePolicy
     {
         if ($user instanceof AdminUser) {
             return true;
+        }
+
+        // An advisory admin invites colleagues, so they also manage the
+        // pending invites of their own advisory.
+        if ($user instanceof AdvisorUser) {
+            return $user->canAccessAdvisory($advisoryInvite->advisory_id, AdvisoryRole::Admin);
         }
 
         if (in_array($user->role, [Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin])) {
