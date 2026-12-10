@@ -128,7 +128,7 @@
                         <td>{{ $item['zaaknummer'] }}</td>
                         <td>{{ $item['zaaktype'] }}</td>
                         <td>{{ $item['zgw_connection'] }}</td>
-                        <td>{{ \Illuminate\Support\Carbon::parse($item['destroyed_at'])->format('d-m-Y H:i') }}</td>
+                        <td>{{ \App\Support\Archiving\DestructionReportFormatter::dateTime($item['destroyed_at'] ?? null) }}</td>
                         {{-- Reports written before the status was recorded have no value here. --}}
                         <td>{{ \App\Enums\DataObjectDestructionStatus::tryFrom((string) ($item['data_object_status'] ?? ''))?->getLabel() }}</td>
                     </tr>
@@ -169,8 +169,8 @@
                                 <br><span class="reference">{{ $item['selectielijstklasse'] }}</span>
                             @endif
                         </td>
-                        <td>{{ $item['bewaartermijn'] }}</td>
-                        <td>{{ $item['archiefactiedatum'] }}</td>
+                        <td>{{ \App\Support\Archiving\DestructionReportFormatter::duration($item['bewaartermijn'] ?? null) }}</td>
+                        <td>{{ \App\Support\Archiving\DestructionReportFormatter::date($item['archiefactiedatum'] ?? null) }}</td>
                         <td>{{ __("enums/destruction_item_status.{$item['status']}.label") }}</td>
                     </tr>
                 @endforeach

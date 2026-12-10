@@ -267,6 +267,43 @@ test('long values stay within the page and within their own cell', function (Des
     'eventloket data' => DestructionReportType::EventloketData,
 ]);
 
+test('the archiefactiedatum and bewaartermijn are shown in a readable form', function () {
+    $report = zakenReport($this->municipality, [
+        zakenReportItem(['archiefactiedatum' => '2024-01-31', 'bewaartermijn' => 'P1Y6M']),
+        zakenReportItem(['zaaknummer' => 'ZAAK-2024-000124', 'archiefactiedatum' => '2024-02-30', 'bewaartermijn' => 'P1DT12H']),
+        zakenReportItem(['zaaknummer' => 'ZAAK-2024-000125', 'archiefactiedatum' => null, 'bewaartermijn' => null]),
+    ]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    expect($html)->toContain('<td>31-01-2024</td>')
+        ->toContain('<td>1 jaar en 6 maanden</td>')
+        ->not->toContain('<td>2024-01-31</td>')
+        ->not->toContain('<td>P1Y6M</td>')
+        // Values that cannot be read are shown as they were stored.
+        ->toContain('<td>2024-02-30</td>')
+        ->toContain('<td>P1DT12H</td>');
+});
+
+test('the destroyed at moment of eventloket data is shown with its time, or as stored', function () {
+    $report = DestructionReport::factory()->create([
+        'municipality_id' => $this->municipality->id,
+        'type' => DestructionReportType::EventloketData,
+        'items' => [
+            zakenReportItem(['destroyed_at' => '2026-03-05T14:07:00+01:00']),
+            zakenReportItem(['zaaknummer' => 'ZAAK-2024-000124', 'destroyed_at' => null]),
+        ],
+        'total_count' => 2,
+        'destruction_date' => '2025-01-01 09:00:00',
+    ]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    // A missing moment stays empty instead of becoming the current time.
+    expect($html)->toContain('<td>05-03-2026 14:07</td>')
+        ->not->toContain('<td>'.now()->format('d-m-Y H:i').'</td>');
+});
+
 test('the counts line uses singular and plural forms', function (int $total, string $expected) {
     $report = zakenReport($this->municipality, array_fill(0, $total, zakenReportItem()));
 
