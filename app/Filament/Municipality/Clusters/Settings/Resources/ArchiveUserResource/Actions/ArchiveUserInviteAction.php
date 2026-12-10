@@ -16,6 +16,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -39,8 +40,8 @@ class ArchiveUserInviteAction
                                 return;
                             }
 
-                            if (MunicipalityInvite::where('email', strtolower($value))->exists()) {
-                                $fail(__('municipality/resources/archive_user.actions.invite.form.email.validation.already_invited'));
+                            if ($reason = self::refusalForOpenInvite($value)) {
+                                $fail(__("municipality/resources/archive_user.actions.invite.form.email.validation.{$reason}"));
 
                                 return;
                             }
@@ -80,6 +81,32 @@ class ArchiveUserInviteAction
                     ->success()
                     ->send();
             });
+    }
+
+    /**
+     * An address has at most one open municipality invite, across all
+     * municipalities and roles. When that invite is an archive invite of this
+     * municipality, the admin can send it again or revoke it from the pending
+     * invites; any other invite is out of their reach. Returns the reason to
+     * refuse, or null when the address has no open invite.
+     */
+    private static function refusalForOpenInvite(string $email): ?string
+    {
+        $invites = MunicipalityInvite::where('email', strtolower($email));
+
+        if (! $invites->exists()) {
+            return null;
+        }
+
+        /** @var Municipality $tenant */
+        $tenant = Filament::getTenant();
+
+        $isPendingHere = (clone $invites)
+            ->whereNotNull('archive_role')
+            ->whereHas('municipalities', fn (Builder $query): Builder => $query->where('municipalities.id', $tenant->id))
+            ->exists();
+
+        return $isPendingHere ? 'already_invited' : 'already_invited_elsewhere';
     }
 
     /**

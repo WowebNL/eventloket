@@ -4,12 +4,14 @@ namespace App\Models;
 
 use App\Enums\ArchiveRole;
 use App\Enums\Role;
+use App\Mail\MunicipalityInviteMail;
 use App\Models\Traits\Expirable;
 use App\Models\Traits\NormalisesEmail;
 use Database\Factories\MunicipalityInviteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\Mail;
 
 class MunicipalityInvite extends Model
 {
@@ -59,6 +61,33 @@ class MunicipalityInvite extends Model
         $role = $this->role;
 
         return $role->getLabel();
+    }
+
+    /**
+     * Withdraw the invite for one municipality. An invite can be linked to
+     * several municipalities; the others keep it, and it is only deleted
+     * once no municipality is left.
+     */
+    public function revokeFor(int $municipalityId): void
+    {
+        $this->municipalities()->detach($municipalityId);
+
+        if (! $this->municipalities()->exists()) {
+            $this->delete();
+        }
+    }
+
+    /**
+     * Send the invite again, with a fresh expiry period. The accept page and
+     * the cleanup of expired invites both count from created_at, so a link
+     * sent near the end of the period would otherwise expire right away.
+     */
+    public function resend(): void
+    {
+        $this->created_at = now();
+        $this->save();
+
+        Mail::to($this->email)->send(new MunicipalityInviteMail($this));
     }
 
     /**
