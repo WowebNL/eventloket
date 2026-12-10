@@ -50,6 +50,11 @@
             word-break: break-all;
         }
 
+        .selectielijst-procestype {
+            font-size: 9px;
+            color: #4b5563;
+        }
+
         th {
             background-color: #f3f4f6;
         }
@@ -123,7 +128,7 @@
                         <td>{{ $item['zaaknummer'] }}</td>
                         <td>{{ $item['zaaktype'] }}</td>
                         <td>{{ $item['zgw_connection'] }}</td>
-                        <td>{{ \Illuminate\Support\Carbon::parse($item['destroyed_at'])->format('d-m-Y H:i') }}</td>
+                        <td>{{ \App\Support\Archiving\DestructionReportFormatter::dateTime($item['destroyed_at'] ?? null) }}</td>
                         {{-- Reports written before the status was recorded have no value here. --}}
                         <td>{{ \App\Enums\DataObjectDestructionStatus::tryFrom((string) ($item['data_object_status'] ?? ''))?->getLabel() }}</td>
                     </tr>
@@ -151,12 +156,21 @@
                         <td>{{ $item['naam_evenement'] }}</td>
                         <td>
                             {{ $item['selectielijst_categorie'] }}
-                            @if(! empty($item['selectielijstklasse']))
+                            {{-- The readable reference is a snapshot taken when the zaak was added to the list.
+                                 Items without one (older reports, or a lookup that failed) show the URL instead. --}}
+                            @if(! empty($item['selectielijst_resultaat_nummer']))
+                                <br><span class="selectielijst">{{ __('pdf/destruction-report.selectielijst.resultaat', ['nummer' => $item['selectielijst_resultaat_nummer'], 'naam' => $item['selectielijst_resultaat_naam'] ?? '']) }}</span>
+                                @if(! empty($item['selectielijst_procestype_nummer']))
+                                    <br><span class="selectielijst-procestype">{{ empty($item['selectielijst_procestype_jaar'])
+                                        ? __('pdf/destruction-report.selectielijst.procestype', ['nummer' => $item['selectielijst_procestype_nummer'], 'naam' => $item['selectielijst_procestype_naam'] ?? ''])
+                                        : __('pdf/destruction-report.selectielijst.procestype_met_jaar', ['nummer' => $item['selectielijst_procestype_nummer'], 'naam' => $item['selectielijst_procestype_naam'] ?? '', 'jaar' => $item['selectielijst_procestype_jaar']]) }}</span>
+                                @endif
+                            @elseif(! empty($item['selectielijstklasse']))
                                 <br><span class="reference">{{ $item['selectielijstklasse'] }}</span>
                             @endif
                         </td>
-                        <td>{{ $item['bewaartermijn'] }}</td>
-                        <td>{{ $item['archiefactiedatum'] }}</td>
+                        <td>{{ \App\Support\Archiving\DestructionReportFormatter::duration($item['bewaartermijn'] ?? null) }}</td>
+                        <td>{{ \App\Support\Archiving\DestructionReportFormatter::date($item['archiefactiedatum'] ?? null) }}</td>
                         <td>{{ __("enums/destruction_item_status.{$item['status']}.label") }}</td>
                     </tr>
                 @endforeach

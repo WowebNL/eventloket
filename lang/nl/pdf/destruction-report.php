@@ -24,6 +24,18 @@ return [
             .':total zaken totaal, :deleted vernietigd, :skipped overgeslagen, :failed mislukt',
     ],
     'items_heading' => 'Vernietigde zaken',
+    'duration' => [
+        'years' => ':count jaar|:count jaar',
+        'months' => ':count maand|:count maanden',
+        'weeks' => ':count week|:count weken',
+        'days' => ':count dag|:count dagen',
+        'and' => 'en',
+    ],
+    'selectielijst' => [
+        'resultaat' => 'Resultaat :nummer :naam',
+        'procestype' => 'Procestype :nummer :naam',
+        'procestype_met_jaar' => 'Procestype :nummer :naam (selectielijst :jaar)',
+    ],
     'columns' => [
         'zaaknummer' => 'Zaaknummer',
         'zaaktype' => 'Zaaktype',

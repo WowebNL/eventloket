@@ -100,6 +100,66 @@ test('a selectielijst url is shown as a small reference that may break anywhere'
         ->toContain('word-break: break-all');
 });
 
+test('a stored selectielijst reference is shown instead of the url', function () {
+    $report = zakenReport($this->municipality, [zakenReportItem([
+        'selectielijst_resultaat_nummer' => '11.1',
+        'selectielijst_resultaat_naam' => 'Verleend',
+        'selectielijst_procestype_nummer' => 11,
+        'selectielijst_procestype_naam' => 'Verlenen vergunning',
+        'selectielijst_procestype_jaar' => 2020,
+    ])]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    expect($html)->toContain('Vergunning verleend')
+        ->toContain('Resultaat 11.1 Verleend')
+        ->toContain('Procestype 11 Verlenen vergunning (selectielijst 2020)')
+        ->not->toContain('<span class="reference">')
+        ->not->toContain('selectielijst.example.com');
+});
+
+test('a stored procestype without a year is shown without one', function () {
+    $report = zakenReport($this->municipality, [zakenReportItem([
+        'selectielijst_resultaat_nummer' => '11.1',
+        'selectielijst_resultaat_naam' => 'Verleend',
+        'selectielijst_procestype_nummer' => 11,
+        'selectielijst_procestype_naam' => 'Verlenen vergunning',
+    ])]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    expect($html)->toContain('Procestype 11 Verlenen vergunning')
+        ->not->toContain('Verlenen vergunning (selectielijst');
+});
+
+test('a stored reference without a procestype shows only the resultaat', function () {
+    $report = zakenReport($this->municipality, [zakenReportItem([
+        'selectielijst_resultaat_nummer' => '11.1',
+        'selectielijst_resultaat_naam' => 'Verleend',
+        'selectielijst_procestype_nummer' => null,
+        'selectielijst_procestype_naam' => null,
+    ])]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    expect($html)->toContain('Resultaat 11.1 Verleend')
+        ->not->toContain('Procestype')
+        ->not->toContain('<span class="reference">');
+});
+
+test('items with and without a stored reference can share a report', function () {
+    $report = zakenReport($this->municipality, [
+        zakenReportItem(['selectielijst_resultaat_nummer' => '11.1', 'selectielijst_resultaat_naam' => 'Verleend']),
+        // A report written before references were stored has no such keys.
+        zakenReportItem(['zaaknummer' => 'ZAAK-2024-000124']),
+    ]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    expect($html)->toContain('Resultaat 11.1 Verleend')
+        ->toContain('<span class="reference">https://selectielijst.example.com/api/v1/resultaten/8af64c99-a168-40dd-8afd-9fbe0597b6dc</span>');
+});
+
 test('a zaak without a selectielijst reference shows only the category', function () {
     $item = zakenReportItem(['selectielijstklasse' => null]);
     $legacyItem = zakenReportItem(['zaaknummer' => 'ZAAK-2024-000124']);
@@ -184,9 +244,17 @@ test('long values stay within the page and within their own cell', function (Des
                 'selectielijstklasse' => 'https://selectielijst.example.com/api/v1/resultaten/8af64c99-a168-40dd-8afd-9fbe0597b6dc',
             ]),
             zakenReportItem(),
+            zakenReportItem([
+                'zaaknummer' => 'ZAAK-2024-000125',
+                'selectielijst_resultaat_nummer' => '11.1.10',
+                'selectielijst_resultaat_naam' => 'Resultaat'.$longWord,
+                'selectielijst_procestype_nummer' => 11,
+                'selectielijst_procestype_naam' => 'Procestype'.$longWord,
+                'selectielijst_procestype_jaar' => 2020,
+            ]),
         ],
-        'total_count' => 2,
-        'deleted_count' => 2,
+        'total_count' => 3,
+        'deleted_count' => 3,
     ]);
 
     $overflow = measureReportOverflow($report);
@@ -198,6 +266,43 @@ test('long values stay within the page and within their own cell', function (Des
     'zaken' => DestructionReportType::Zaakdata,
     'eventloket data' => DestructionReportType::EventloketData,
 ]);
+
+test('the archiefactiedatum and bewaartermijn are shown in a readable form', function () {
+    $report = zakenReport($this->municipality, [
+        zakenReportItem(['archiefactiedatum' => '2024-01-31', 'bewaartermijn' => 'P1Y6M']),
+        zakenReportItem(['zaaknummer' => 'ZAAK-2024-000124', 'archiefactiedatum' => '2024-02-30', 'bewaartermijn' => 'P1DT12H']),
+        zakenReportItem(['zaaknummer' => 'ZAAK-2024-000125', 'archiefactiedatum' => null, 'bewaartermijn' => null]),
+    ]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    expect($html)->toContain('<td>31-01-2024</td>')
+        ->toContain('<td>1 jaar en 6 maanden</td>')
+        ->not->toContain('<td>2024-01-31</td>')
+        ->not->toContain('<td>P1Y6M</td>')
+        // Values that cannot be read are shown as they were stored.
+        ->toContain('<td>2024-02-30</td>')
+        ->toContain('<td>P1DT12H</td>');
+});
+
+test('the destroyed at moment of eventloket data is shown with its time, or as stored', function () {
+    $report = DestructionReport::factory()->create([
+        'municipality_id' => $this->municipality->id,
+        'type' => DestructionReportType::EventloketData,
+        'items' => [
+            zakenReportItem(['destroyed_at' => '2026-03-05T14:07:00+01:00']),
+            zakenReportItem(['zaaknummer' => 'ZAAK-2024-000124', 'destroyed_at' => null]),
+        ],
+        'total_count' => 2,
+        'destruction_date' => '2025-01-01 09:00:00',
+    ]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    // A missing moment stays empty instead of becoming the current time.
+    expect($html)->toContain('<td>05-03-2026 14:07</td>')
+        ->not->toContain('<td>'.now()->format('d-m-Y H:i').'</td>');
+});
 
 test('the counts line uses singular and plural forms', function (int $total, string $expected) {
     $report = zakenReport($this->municipality, array_fill(0, $total, zakenReportItem()));
