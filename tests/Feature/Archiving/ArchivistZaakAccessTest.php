@@ -7,6 +7,7 @@ use App\Enums\ArchiveRole;
 use App\Enums\DocumentVertrouwelijkheden;
 use App\Enums\Role;
 use App\Enums\ThreadType;
+use App\Filament\Municipality\Widgets\MunicipalityCalendarWidget;
 use App\Models\Municipality;
 use App\Models\Organisation;
 use App\Models\Threads\AdviceThread;
@@ -198,6 +199,15 @@ test('an archive right covers no zaak whose zaaktype has no municipality', funct
 
     expect($policy->view($this->archivist, $zaak))->toBeFalse()
         ->and($policy->viewActivity($this->archivist, $zaak))->toBeFalse();
+});
+
+test('the calendar links an archivist to a zaak only where they hold an archive right', function () {
+    $this->actingAs($this->archivist);
+
+    $action = (new MunicipalityCalendarWidget)->viewActionFooterAction();
+
+    expect($action->record($this->zaakWithRight)->isVisible())->toBeTrue()
+        ->and($action->record($this->zaakWithoutRight)->isVisible())->toBeFalse();
 });
 
 test('members with another role keep their access to the zaken of their municipality', function (Role $role, ?ArchiveRole $archiveRole) {
