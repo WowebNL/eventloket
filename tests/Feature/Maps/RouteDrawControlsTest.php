@@ -174,7 +174,7 @@ test('the route map renders the controls and an explanation that matches them', 
         ->toContain('data-route-draw-controls')
         ->toContain('data-route-draw-help')
         ->toContain('Route afronden')
-        ->toContain('Laatste punt ongedaan maken')
+        ->toContain('Laatste punt verwijderen')
         ->toContain('Route verwijderen')
         ->toContain('Hoe teken ik een route in?')
         // The explanation used to name a double click as the only way to

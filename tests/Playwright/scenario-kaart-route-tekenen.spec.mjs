@@ -184,12 +184,12 @@ test('map: a route is drawn and finished with the buttons under the map', { tag:
     await knop(page, 'Route tekenen').click();
     await expect(uitleg(page)).toContainText('beginpunt');
     await expect(knop(page, 'Route afronden')).toBeDisabled();
-    await expect(knop(page, 'Laatste punt ongedaan maken')).toBeDisabled();
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeDisabled();
 
     await klikPunten(page, kaart, [[0.25, 0.5]]);
     await expect(uitleg(page)).toContainText('volgende punt');
     await expect(knop(page, 'Route afronden')).toBeDisabled();
-    await expect(knop(page, 'Laatste punt ongedaan maken')).toBeEnabled();
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeEnabled();
 
     await klikPunten(page, kaart, [[0.4, 0.35], [0.55, 0.55]]);
     await expect(uitleg(page)).toContainText('Route afronden');
@@ -208,7 +208,7 @@ test('map: a route is drawn and finished with the buttons under the map', { tag:
 
     // A route that was just finished can be adjusted right away. Every
     // change is saved already, so the help text asks for no further step.
-    await expect(uitleg(page)).toHaveText('Je route is afgerond. Wil je nog een punt verplaatsen? Sleep het naar de goede plek. Het laatste punt weghalen kan met ‘Laatste punt verwijderen’.');
+    await expect(uitleg(page)).toHaveText('Je route is afgerond. Sleep een punt naar de goede plek, of haal het laatste punt weg met ‘Laatste punt verwijderen’.');
     await expect(hoekpunten(kaart)).toHaveCount(3);
     await expect(knop(page, 'Nog een route tekenen')).toBeVisible();
     await expect(knop(page, 'Klaar met aanpassen')).toBeVisible();
@@ -319,16 +319,16 @@ test('map: the last point is undone and routes are removed after a confirmation'
     await klikPunten(page, kaart, [[0.25, 0.5], [0.4, 0.35], [0.55, 0.55]]);
     expect((await toestand(kaart)).puntenInTekening).toBe(3);
 
-    await knop(page, 'Laatste punt ongedaan maken').click();
+    await knop(page, 'Laatste punt verwijderen').click();
     expect((await toestand(kaart)).puntenInTekening).toBe(2);
-    await knop(page, 'Laatste punt ongedaan maken').click();
-    await knop(page, 'Laatste punt ongedaan maken').click();
+    await knop(page, 'Laatste punt verwijderen').click();
+    await knop(page, 'Laatste punt verwijderen').click();
     // Undoing the first point keeps the drawing going, without points.
     let t = await toestand(kaart);
     expect(t.tekenen).toBe(true);
     expect(t.puntenInTekening).toBe(0);
     await expect(uitleg(page)).toContainText('beginpunt');
-    await expect(knop(page, 'Laatste punt ongedaan maken')).toBeDisabled();
+    await expect(knop(page, 'Laatste punt verwijderen')).toBeDisabled();
 
     // Removing the route being drawn asks first; cancelling keeps drawing.
     await klikPunten(page, kaart, [[0.25, 0.5], [0.4, 0.35]]);
@@ -442,7 +442,7 @@ test('map: routes survive a render of the form and a reload, and can be adjusted
     // Adjust: drag the middle point of the route.
     await knop(page, 'Route aanpassen').click();
     await expect(hoekpunten(kaart)).toHaveCount(3);
-    await expect(uitleg(page)).toContainText('Sleep het naar de goede plek');
+    await expect(uitleg(page)).toContainText('Sleep een punt naar de goede plek');
     await expect(uitleg(page)).toContainText('Klaar? Klik op ‘Klaar met aanpassen’.');
     const voor = (await toestand(kaart)).routesOpKaart[0];
     await kaartBox(kaart);

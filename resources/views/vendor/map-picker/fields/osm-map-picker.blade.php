@@ -304,11 +304,11 @@
                             <li>Gebruik de <strong>zoekbalk</strong> hierboven om de kaart naar je startpunt te verplaatsen.</li>
                             <li>Klik op <strong>Route tekenen</strong>.</li>
                             <li>Klik op de kaart op het <strong>beginpunt</strong> van de route.</li>
-                            <li>Klik daarna op de volgende punten langs de route. Elke klik zet een nieuw punt. Een punt verkeerd gezet? Klik op <strong>Laatste punt ongedaan maken</strong>.</li>
+                            <li>Klik daarna op de volgende punten langs de route. Elke klik zet een nieuw punt. Een punt verkeerd gezet? Klik op <strong>Laatste punt verwijderen</strong>.</li>
                             <li>Ben je bij het eindpunt? Klik op <strong>Route afronden</strong>. Dubbelklikken op het eindpunt, of nog een keer klikken op het laatste punt, kan ook.</li>
                         </ol>
                         <p>Heeft je evenement meer routes, bijvoorbeeld een heen- en een terugweg? Klik dan op <strong>Nog een route tekenen</strong> en herhaal stap 3 tot en met 5.</p>
-                        <p>Een route aanpassen: klik op <strong>Route aanpassen</strong> en sleep een punt naar de goede plek. Een route die je net hebt afgerond, kun je meteen aanpassen.</p>
+                        <p>Een route aanpassen: klik op <strong>Route aanpassen</strong> en sleep een punt naar de goede plek, of haal het laatste punt weg met <strong>Laatste punt verwijderen</strong>. Een route die je net hebt afgerond, kun je meteen aanpassen.</p>
                         <p>Een route verwijderen: klik op <strong>Route verwijderen</strong>. Staan er meer routes op de kaart, dan kies je onder de kaart welke route weg moet.</p>
                         <p>Heeft een route te veel punten, bijvoorbeeld uit een GPX bestand, dan kun je die route niet op de kaart aanpassen, wel verwijderen. Pas de route dan aan in je routeprogramma en upload het GPX bestand opnieuw.</p>
                         <p class="rounded-lg bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-amber-700 dark:text-amber-300 font-medium">
@@ -1335,12 +1335,12 @@
                         if (this.editing) {
                             // Every change is saved right away, so a route that
                             // was just finished needs no further step.
-                            const lastPoint = 'Het laatste punt weghalen kan met ‘Laatste punt verwijderen’.';
+                            const adjust = 'Sleep een punt naar de goede plek, of haal het laatste punt weg met ‘Laatste punt verwijderen’.';
                             if (this.justFinished) {
-                                return 'Je route is afgerond. Wil je nog een punt verplaatsen? Sleep het naar de goede plek. ' + lastPoint;
+                                return 'Je route is afgerond. ' + adjust;
                             }
 
-                            return 'Wil je een punt verplaatsen? Sleep het naar de goede plek. ' + lastPoint + ' Klaar? Klik op ‘Klaar met aanpassen’.';
+                            return adjust + ' Klaar? Klik op ‘Klaar met aanpassen’.';
                         }
 
                         return onMap + ' Wil je een punt verplaatsen? Klik op ‘Route aanpassen’.';
@@ -1433,7 +1433,7 @@
                         x-on:click="act('undo')"
                         data-route-draw-action="undo"
                     >
-                        Laatste punt ongedaan maken
+                        Laatste punt verwijderen
                     </x-filament::button>
 
                     {{-- While drawing: stop, or remove the route being drawn.
