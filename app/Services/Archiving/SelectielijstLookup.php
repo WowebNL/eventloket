@@ -114,20 +114,37 @@ class SelectielijstLookup
      * is cached briefly and logged once, not again for every zaak that shares
      * the same selectielijst class.
      *
+     * Both keys include the resource type, so an answer for one type is never
+     * served for the other. A URL outside the API is refused before the cache
+     * is touched: it is neither read from nor written to the shared cache.
+     *
      * @param  Closure(array<mixed>): ?array<string, mixed>  $parse
      * @return ?array<string, mixed>
      */
     private function lookup(string $url, string $resource, Closure $parse): ?array
     {
-        if (array_key_exists($url, $this->resolved)) {
-            return $this->resolved[$url] ?: null;
+        $key = $resource.'|'.$url;
+
+        if (array_key_exists($key, $this->resolved)) {
+            return $this->resolved[$key] ?: null;
         }
 
-        $cacheKey = self::CACHE_PREFIX.sha1($url);
+        if (! $this->isAllowedUrl($url, $resource)) {
+            Log::warning('Selectielijst lookup failed; continuing without a reference.', [
+                'resource' => $resource,
+                'reason' => 'unexpected_url',
+            ]);
+
+            $this->resolved[$key] = false;
+
+            return null;
+        }
+
+        $cacheKey = self::CACHE_PREFIX.$resource.':'.sha1($url);
         $cached = Cache::get($cacheKey);
 
         if (is_array($cached) || $cached === false) {
-            $this->resolved[$url] = $cached;
+            $this->resolved[$key] = $cached;
 
             return $cached ?: null;
         }
@@ -138,7 +155,7 @@ class SelectielijstLookup
             return null;
         }
 
-        [$result, $reason] = $this->fetch($url, $resource, $parse);
+        [$result, $reason] = $this->fetch($url, $parse);
 
         if ($result === null) {
             Log::warning('Selectielijst lookup failed; continuing without a reference.', [
@@ -147,27 +164,25 @@ class SelectielijstLookup
             ]);
 
             Cache::put($cacheKey, false, $this->seconds('failure_cache_ttl', self::DEFAULT_FAILURE_CACHE_TTL));
-            $this->resolved[$url] = false;
+            $this->resolved[$key] = false;
 
             return null;
         }
 
         Cache::put($cacheKey, $result, $this->seconds('cache_ttl', self::DEFAULT_CACHE_TTL));
-        $this->resolved[$url] = $result;
+        $this->resolved[$key] = $result;
 
         return $result;
     }
 
     /**
+     * Requests a URL that lookup() has already checked against the allowlist.
+     *
      * @param  Closure(array<mixed>): ?array<string, mixed>  $parse
      * @return array{0: ?array<string, mixed>, 1: string}
      */
-    private function fetch(string $url, string $resource, Closure $parse): array
+    private function fetch(string $url, Closure $parse): array
     {
-        if (! $this->isAllowedUrl($url, $resource)) {
-            return [null, 'unexpected_url'];
-        }
-
         try {
             $response = Http::connectTimeout($this->timeout('connect_timeout', self::DEFAULT_CONNECT_TIMEOUT))
                 ->timeout($this->timeout('timeout', self::DEFAULT_TIMEOUT))

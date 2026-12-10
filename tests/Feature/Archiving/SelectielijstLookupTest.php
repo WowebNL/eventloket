@@ -252,3 +252,31 @@ test('a failing cache store does not stop the lookup from returning', function (
     Http::assertNothingSent();
     Log::shouldHaveReceived('warning')->once();
 });
+
+test('a refused url does not keep the same url from being looked up as the other type', function () {
+    Http::fake([
+        SELECTIELIJST_RESULTAAT => Http::response(selectielijstResultaat()),
+        SELECTIELIJST_PROCESTYPE => Http::response(selectielijstProcestype()),
+    ]);
+
+    // A procestype URL where a resultaat is expected is refused...
+    expect(app(SelectielijstLookup::class)->resolve(SELECTIELIJST_PROCESTYPE))->toBeNull();
+
+    // ...and that refusal does not stick to the URL when it is later looked
+    // up as what it is.
+    $reference = app(SelectielijstLookup::class)->resolve(SELECTIELIJST_RESULTAAT);
+
+    expect($reference->procestypeNummer)->toBe(11)
+        ->and($reference->procestypeNaam)->toBe('Verlenen vergunning');
+});
+
+test('a refused url is neither read from nor written to the cache', function () {
+    Http::fake();
+    Cache::spy();
+
+    expect(app(SelectielijstLookup::class)->resolve('https://internal.example.com/api/v1/resultaten/cc5ae4e3-a9e6-4386-bcee-46be4986a829'))->toBeNull();
+
+    Cache::shouldNotHaveReceived('get');
+    Cache::shouldNotHaveReceived('put');
+    Http::assertNothingSent();
+});
