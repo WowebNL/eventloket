@@ -355,7 +355,10 @@ test('the archive team scope only holds the team of the given municipality', fun
     $reviewerWithRightElsewhere = User::factory()->create(['role' => Role::Reviewer]);
     $this->otherMunicipality->users()->attach($reviewerWithRightElsewhere, ['archive_role' => ArchiveRole::Coordinator->value]);
 
+    // The panel scopes resource models to the tenant globally; the scope has
+    // to hold the team on its own, so that layer is left out here.
     $ids = MunicipalityUser::query()
+        ->withoutGlobalScope(Filament::getCurrentPanel()->getTenancyScopeName())
         ->archiveTeam($this->municipality->id)
         ->get()
         ->pluck('id')
