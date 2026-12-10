@@ -161,7 +161,9 @@
                             @if(! empty($item['selectielijst_resultaat_nummer']))
                                 <br><span class="selectielijst">{{ __('pdf/destruction-report.selectielijst.resultaat', ['nummer' => $item['selectielijst_resultaat_nummer'], 'naam' => $item['selectielijst_resultaat_naam'] ?? '']) }}</span>
                                 @if(! empty($item['selectielijst_procestype_nummer']))
-                                    <br><span class="selectielijst-procestype">{{ __('pdf/destruction-report.selectielijst.procestype', ['nummer' => $item['selectielijst_procestype_nummer'], 'naam' => $item['selectielijst_procestype_naam'] ?? '']) }}</span>
+                                    <br><span class="selectielijst-procestype">{{ empty($item['selectielijst_procestype_jaar'])
+                                        ? __('pdf/destruction-report.selectielijst.procestype', ['nummer' => $item['selectielijst_procestype_nummer'], 'naam' => $item['selectielijst_procestype_naam'] ?? ''])
+                                        : __('pdf/destruction-report.selectielijst.procestype_met_jaar', ['nummer' => $item['selectielijst_procestype_nummer'], 'naam' => $item['selectielijst_procestype_naam'] ?? '', 'jaar' => $item['selectielijst_procestype_jaar']]) }}</span>
                                 @endif
                             @elseif(! empty($item['selectielijstklasse']))
                                 <br><span class="reference">{{ $item['selectielijstklasse'] }}</span>

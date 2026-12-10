@@ -27,6 +27,7 @@ return [
     'selectielijst' => [
         'resultaat' => 'Resultaat :nummer :naam',
         'procestype' => 'Procestype :nummer :naam',
+        'procestype_met_jaar' => 'Procestype :nummer :naam (selectielijst :jaar)',
     ],
     'columns' => [
         'zaaknummer' => 'Zaaknummer',

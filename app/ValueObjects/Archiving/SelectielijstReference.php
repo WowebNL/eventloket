@@ -4,7 +4,8 @@ namespace App\ValueObjects\Archiving;
 
 /**
  * The readable form of a selectielijst class: the number and name of the
- * resultaat ("1.1 Ingericht") and, when known, of the procestype it belongs to.
+ * resultaat ("1.1 Ingericht") and, when known, of the procestype it belongs to,
+ * with the year of the selectielijst that procestype comes from.
  * Stored with a destruction list item so the report never depends on the
  * Selectielijst API being reachable when it is rendered.
  */
@@ -15,6 +16,7 @@ class SelectielijstReference
         public readonly string $resultaatNaam,
         public readonly ?int $procestypeNummer = null,
         public readonly ?string $procestypeNaam = null,
+        public readonly ?int $procestypeJaar = null,
     ) {}
 
     /**
@@ -30,6 +32,7 @@ class SelectielijstReference
             'selectielijst_resultaat_naam' => $reference?->resultaatNaam,
             'selectielijst_procestype_nummer' => $reference?->procestypeNummer,
             'selectielijst_procestype_naam' => $reference?->procestypeNaam,
+            'selectielijst_procestype_jaar' => $reference?->procestypeJaar,
         ];
     }
 }

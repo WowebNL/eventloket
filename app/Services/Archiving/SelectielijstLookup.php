@@ -97,6 +97,7 @@ class SelectielijstLookup
                 resultaatNaam: $resultaat['naam'],
                 procestypeNummer: $procestype['nummer'] ?? null,
                 procestypeNaam: $procestype['naam'] ?? null,
+                procestypeJaar: $procestype['jaar'] ?? null,
             );
         } catch (Throwable $exception) {
             // Anything else, such as a cache store that is down, must not
@@ -269,18 +270,26 @@ class SelectielijstLookup
 
     /**
      * @param  array<mixed>  $data
-     * @return ?array{nummer: int, naam: string}
+     * @return ?array{nummer: int, naam: string, jaar: int}
      */
     private function parseProcestype(array $data): ?array
     {
         $nummer = $data['nummer'] ?? null;
         $naam = $this->text($data['naam'] ?? null);
 
+        $jaar = $data['jaar'] ?? null;
+
         if (! is_int($nummer) || $nummer < 1 || $nummer > 9999 || $naam === null) {
             return null;
         }
 
-        return ['nummer' => $nummer, 'naam' => $naam];
+        // The year identifies the version of the selectielijst; a procestype
+        // without a plausible one is not used.
+        if (! is_int($jaar) || $jaar < 1900 || $jaar > 2999) {
+            return null;
+        }
+
+        return ['nummer' => $nummer, 'naam' => $naam, 'jaar' => $jaar];
     }
 
     private function text(mixed $value): ?string

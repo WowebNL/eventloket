@@ -106,15 +106,30 @@ test('a stored selectielijst reference is shown instead of the url', function ()
         'selectielijst_resultaat_naam' => 'Verleend',
         'selectielijst_procestype_nummer' => 11,
         'selectielijst_procestype_naam' => 'Verlenen vergunning',
+        'selectielijst_procestype_jaar' => 2020,
     ])]);
 
     $html = view('pdf.destruction-report', ['report' => $report])->render();
 
     expect($html)->toContain('Vergunning verleend')
         ->toContain('Resultaat 11.1 Verleend')
-        ->toContain('Procestype 11 Verlenen vergunning')
+        ->toContain('Procestype 11 Verlenen vergunning (selectielijst 2020)')
         ->not->toContain('<span class="reference">')
         ->not->toContain('selectielijst.example.com');
+});
+
+test('a stored procestype without a year is shown without one', function () {
+    $report = zakenReport($this->municipality, [zakenReportItem([
+        'selectielijst_resultaat_nummer' => '11.1',
+        'selectielijst_resultaat_naam' => 'Verleend',
+        'selectielijst_procestype_nummer' => 11,
+        'selectielijst_procestype_naam' => 'Verlenen vergunning',
+    ])]);
+
+    $html = view('pdf.destruction-report', ['report' => $report])->render();
+
+    expect($html)->toContain('Procestype 11 Verlenen vergunning')
+        ->not->toContain('Verlenen vergunning (selectielijst');
 });
 
 test('a stored reference without a procestype shows only the resultaat', function () {
@@ -235,6 +250,7 @@ test('long values stay within the page and within their own cell', function (Des
                 'selectielijst_resultaat_naam' => 'Resultaat'.$longWord,
                 'selectielijst_procestype_nummer' => 11,
                 'selectielijst_procestype_naam' => 'Procestype'.$longWord,
+                'selectielijst_procestype_jaar' => 2020,
             ]),
         ],
         'total_count' => 3,

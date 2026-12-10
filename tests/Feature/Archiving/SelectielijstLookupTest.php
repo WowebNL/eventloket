@@ -53,7 +53,8 @@ test('a selectielijst class resolves to its number, name and procestype', functi
         ->and($reference->resultaatNummer)->toBe('11.1')
         ->and($reference->resultaatNaam)->toBe('Verleend')
         ->and($reference->procestypeNummer)->toBe(11)
-        ->and($reference->procestypeNaam)->toBe('Verlenen vergunning');
+        ->and($reference->procestypeNaam)->toBe('Verlenen vergunning')
+        ->and($reference->procestypeJaar)->toBe(2020);
 
     Http::assertSent(fn (Request $request) => $request->url() === SELECTIELIJST_RESULTAAT
         && $request->hasHeader('Accept', 'application/json'));
@@ -232,11 +233,15 @@ test('a procestype that cannot be read still gives the resultaat', function (mix
     expect($reference->resultaatNummer)->toBe('11.1')
         ->and($reference->resultaatNaam)->toBe('Verleend')
         ->and($reference->procestypeNummer)->toBeNull()
-        ->and($reference->procestypeNaam)->toBeNull();
+        ->and($reference->procestypeNaam)->toBeNull()
+        ->and($reference->procestypeJaar)->toBeNull();
 })->with([
     'not found' => fn () => Http::response(['detail' => 'Not found'], 404),
     'number as a string' => fn () => Http::response(selectielijstProcestype(['nummer' => '11'])),
     'missing name' => fn () => Http::response(selectielijstProcestype(['naam' => null])),
+    'missing year' => fn () => Http::response(selectielijstProcestype(['jaar' => null])),
+    'year as a string' => fn () => Http::response(selectielijstProcestype(['jaar' => '2020'])),
+    'implausible year' => fn () => Http::response(selectielijstProcestype(['jaar' => 20])),
 ]);
 
 test('a failing cache store does not stop the lookup from returning', function () {

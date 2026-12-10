@@ -38,7 +38,8 @@ test('items on lists without a report get the readable reference', function () {
     expect($item->refresh()->selectielijst_resultaat_nummer)->toBe('11.1')
         ->and($item->selectielijst_resultaat_naam)->toBe('Verleend')
         ->and($item->selectielijst_procestype_nummer)->toBe(11)
-        ->and($item->selectielijst_procestype_naam)->toBe('Verlenen vergunning');
+        ->and($item->selectielijst_procestype_naam)->toBe('Verlenen vergunning')
+        ->and($item->selectielijst_procestype_jaar)->toBe(2020);
 });
 
 test('items that are reported, already enriched or without a selectielijst class are left alone', function () {
@@ -56,6 +57,7 @@ test('items that are reported, already enriched or without a selectielijst class
         'selectielijst_resultaat_naam' => 'Ingericht',
         'selectielijst_procestype_nummer' => 1,
         'selectielijst_procestype_naam' => 'Instellen en inrichten organisatie',
+        'selectielijst_procestype_jaar' => 2017,
     ]);
     DestructionListItem::factory()->create(['selectielijstklasse' => null]);
 
@@ -94,7 +96,8 @@ test('an item with a resultaat but no procestype gets its procestype', function 
         ->assertSuccessful();
 
     expect($item->refresh()->selectielijst_procestype_nummer)->toBe(11)
-        ->and($item->selectielijst_procestype_naam)->toBe('Verlenen vergunning');
+        ->and($item->selectielijst_procestype_naam)->toBe('Verlenen vergunning')
+        ->and($item->selectielijst_procestype_jaar)->toBe(2020);
 
     // A second run finds nothing left to look up.
     $sent = count(Http::recorded());
@@ -104,6 +107,22 @@ test('an item with a resultaat but no procestype gets its procestype', function 
         ->assertSuccessful();
 
     expect(count(Http::recorded()))->toBe($sent);
+});
+
+test('an item with a procestype but no selectielijst year gets the year', function () {
+    $item = DestructionListItem::factory()->create([
+        'selectielijstklasse' => ENRICH_RESULTAAT,
+        'selectielijst_resultaat_nummer' => '11.1',
+        'selectielijst_resultaat_naam' => 'Verleend',
+        'selectielijst_procestype_nummer' => 11,
+        'selectielijst_procestype_naam' => 'Verlenen vergunning',
+    ]);
+
+    $this->artisan('archiving:enrich-selectielijst-references')
+        ->expectsOutputToContain('Enriched 1 item(s)')
+        ->assertSuccessful();
+
+    expect($item->refresh()->selectielijst_procestype_jaar)->toBe(2020);
 });
 
 test('a dry run only counts', function () {

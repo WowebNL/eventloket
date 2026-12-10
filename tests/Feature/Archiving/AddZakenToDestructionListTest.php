@@ -104,6 +104,7 @@ test('added zaken get the readable selectielijst reference, looked up once', fun
         ADD_ZAKEN_PROCESTYPE => Http::response([
             'url' => ADD_ZAKEN_PROCESTYPE,
             'nummer' => 11,
+            'jaar' => 2020,
             'naam' => 'Verlenen vergunning',
         ]),
     ]);
@@ -121,9 +122,11 @@ test('added zaken get the readable selectielijst reference, looked up once', fun
             ->and($item->selectielijst_resultaat_naam)->toBe('Verleend')
             ->and($item->selectielijst_procestype_nummer)->toBe(11)
             ->and($item->selectielijst_procestype_naam)->toBe('Verlenen vergunning')
+            ->and($item->selectielijst_procestype_jaar)->toBe(2020)
             ->and($item->toReportEntry())->toMatchArray([
                 'selectielijst_resultaat_nummer' => '11.1',
                 'selectielijst_procestype_naam' => 'Verlenen vergunning',
+                'selectielijst_procestype_jaar' => 2020,
             ]);
     }
 

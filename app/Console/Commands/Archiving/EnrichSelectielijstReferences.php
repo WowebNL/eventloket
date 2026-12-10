@@ -31,7 +31,8 @@ class EnrichSelectielijstReferences extends Command
             ->whereNotNull('selectielijstklasse')
             ->where(fn ($query) => $query
                 ->whereNull('selectielijst_resultaat_nummer')
-                ->orWhereNull('selectielijst_procestype_nummer'))
+                ->orWhereNull('selectielijst_procestype_nummer')
+                ->orWhereNull('selectielijst_procestype_jaar'))
             ->whereHas('destructionList', fn ($query) => $query->whereNull('destruction_report_id'));
 
         if ($this->option('dry-run')) {

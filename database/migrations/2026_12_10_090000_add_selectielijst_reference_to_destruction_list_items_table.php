@@ -19,6 +19,9 @@ return new class extends Migration
             $table->string('selectielijst_resultaat_naam')->nullable()->after('selectielijst_resultaat_nummer');
             $table->unsignedInteger('selectielijst_procestype_nummer')->nullable()->after('selectielijst_resultaat_naam');
             $table->string('selectielijst_procestype_naam')->nullable()->after('selectielijst_procestype_nummer');
+            // The year of the selectielijst the procestype comes from (2017, 2020, ...),
+            // which says which version of the selectielijst was the grounds.
+            $table->unsignedSmallInteger('selectielijst_procestype_jaar')->nullable()->after('selectielijst_procestype_naam');
         });
     }
 
@@ -33,6 +36,7 @@ return new class extends Migration
                 'selectielijst_resultaat_naam',
                 'selectielijst_procestype_nummer',
                 'selectielijst_procestype_naam',
+                'selectielijst_procestype_jaar',
             ]);
         });
     }
