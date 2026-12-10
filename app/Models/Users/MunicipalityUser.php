@@ -100,6 +100,41 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
         });
     }
 
+    /**
+     * The archive team of the given municipality: users holding an archive
+     * right there, plus archivists linked to it without one. An archivist
+     * has no other function, so without a right they would otherwise be in
+     * no user list at all and could not be given a right or role again.
+     */
+    #[Scope]
+    protected function archiveTeam(Builder $query, int $municipalityId): void
+    {
+        $query->where(function (Builder $query) use ($municipalityId): void {
+            $query->whereHas('municipalities', function (Builder $query) use ($municipalityId): void {
+                $query->where('municipalities.id', $municipalityId)
+                    ->whereNotNull('municipality_user.archive_role');
+            })->orWhere(function (Builder $query) use ($municipalityId): void {
+                $query->where('role', Role::Archivist)
+                    ->whereHas('municipalities', function (Builder $query) use ($municipalityId): void {
+                        $query->where('municipalities.id', $municipalityId);
+                    });
+            });
+        });
+    }
+
+    /**
+     * Whether this account belongs to no municipality other than the given
+     * one. A role holds in every municipality of the account, so only then
+     * can an admin of that municipality change it without changing what the
+     * account may do elsewhere.
+     */
+    public function belongsOnlyToMunicipality(int $municipalityId): bool
+    {
+        return $this->municipalities()
+            ->where('municipalities.id', '!=', $municipalityId)
+            ->doesntExist();
+    }
+
     #[Scope]
     protected function coordinators(Builder $query): void
     {
