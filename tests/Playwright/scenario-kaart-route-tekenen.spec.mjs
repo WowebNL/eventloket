@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { verseStart, stap1Contactgegevens, stap2HetEvenement } from './helpers/wizard-flow.mjs';
 import { endsWithSelector, huidigeStap } from './helpers/form-invullen.mjs';
+import { volgLivewire, livewireRustig } from './helpers/livewire.mjs';
 
 /**
  * Drawing a route with the controls under the route map.
@@ -41,6 +42,7 @@ function verzamelFouten(page) {
 }
 
 async function naarRouteKaart(page, naam) {
+    volgLivewire(page);
     await page.route(/^https:\/\/[^/]*pdok\.nl\//, (route) => route.fulfill({ status: 204, body: '' }));
 
     await verseStart(page);
@@ -146,16 +148,6 @@ async function verwachtStateGelijkAanKaart(kaart, aantal) {
 
         return t.routesOpKaart.length === aantal && JSON.stringify(t.routesInState) === JSON.stringify(t.routesOpKaart);
     }, { timeout: 15_000, message: 'state and map must hold the same routes' }).toBe(true);
-}
-
-/**
- * Resolves once the server answered a request that saved the route map. A
- * reload before that answer would drop the change, as for any form field.
- */
-function opgeslagen(page) {
-    return page.waitForResponse((response) => response.request().method() === 'POST'
-        && response.url().includes('/livewire')
-        && (response.request().postData() || '').includes('"data.routesOpKaart"'), { timeout: 15_000 });
 }
 
 /** A double click whose second click lands dx pixels to the right of the first. */
@@ -428,11 +420,12 @@ test('map: routes survive a render of the form and a reload, and can be adjusted
     // render the form; the map and its controls are left alone.
     const naamVeld = page.locator(endsWithSelector('input', 'data.naamVanDeRoute')).first();
     await naamVeld.fill('Rondje door het park');
-    await page.waitForLoadState('networkidle');
+    await livewireRustig(page);
     await expect(uitleg(page)).toContainText('Je route is afgerond');
     await expect(hoekpunten(kaart)).toHaveCount(3);
     await verwachtStateGelijkAanKaart(kaart, 1);
 
+    await livewireRustig(page);
     await page.reload({ waitUntil: 'networkidle' });
     kaart = await wachtOpKaart(page);
     await expect.poll(async () => (await toestand(kaart)).routesOpKaart.length).toBe(1);
@@ -670,9 +663,8 @@ test.describe('tester flow', () => {
         const fouten = verzamelFouten(page);
         let kaart = await naarRouteKaart(page, 'Testerverloop na herladen');
 
-        const getekend = opgeslagen(page);
         await tekenRouteMetDubbelklik(page, kaart, 0.5);
-        await getekend;
+        await livewireRustig(page);
         await page.reload({ waitUntil: 'networkidle' });
         kaart = await wachtOpKaart(page);
         await expect.poll(async () => (await toestand(kaart)).routesOpKaart.length).toBe(1);
@@ -714,9 +706,8 @@ test.describe('tester flow with its own login', () => {
         let kaart = await naarRouteKaart(page, 'Testerverloop opnieuw inloggen');
 
         await tekenEnVerwijderHerhaald(page, kaart, 1);
-        const getekend = opgeslagen(page);
         await tekenRouteMetDubbelklik(page, kaart, 0.5);
-        await getekend;
+        await livewireRustig(page);
 
         // Log out the way the user menu does, then log in again.
         await page.locator('form[action$="/logout"]').first().evaluate((form) => form.submit());
@@ -750,15 +741,14 @@ test('map: the last point of a finished route is removed while adjusting it', as
     expect((await toestand(kaart)).routesOpKaart[0]).toEqual(getekend.slice(0, 3));
     await expect(hoekpunten(kaart)).toHaveCount(3);
 
-    const korter = opgeslagen(page);
     await knop(page, 'Laatste punt verwijderen').click();
-    await korter;
     await verwachtStateGelijkAanKaart(kaart, 1);
     expect((await toestand(kaart)).routesOpKaart[0]).toEqual(getekend.slice(0, 2));
     // A line keeps at least two points.
     await expect(knop(page, 'Laatste punt verwijderen')).toBeDisabled();
 
     // The shorter route is what the form stored.
+    await livewireRustig(page);
     await page.reload({ waitUntil: 'networkidle' });
     kaart = await wachtOpKaart(page);
     await expect.poll(async () => (await toestand(kaart)).routesOpKaart.length).toBe(1);
@@ -800,9 +790,7 @@ test('map: with two routes the last point is removed from the chosen route only'
     await page.mouse.move(5, 5);
     await expect.poll(() => kleur(0)).toBe(gewoon);
 
-    const korter = opgeslagen(page);
     await lijst.getByRole('button', { name: 'Laatste punt verwijderen, route 2' }).click();
-    await korter;
     await verwachtStateGelijkAanKaart(kaart, 2);
     let routes = (await toestand(kaart)).routesOpKaart;
     expect(routes[0]).toEqual(eerste);
@@ -810,6 +798,7 @@ test('map: with two routes the last point is removed from the chosen route only'
     await expect(lijst.getByRole('button', { name: 'Laatste punt verwijderen, route 2' })).toBeDisabled();
     await expect(lijst.getByRole('button', { name: 'Laatste punt verwijderen, route 1' })).toBeEnabled();
 
+    await livewireRustig(page);
     await page.reload({ waitUntil: 'networkidle' });
     kaart = await wachtOpKaart(page);
     await expect.poll(async () => (await toestand(kaart)).routesOpKaart.length).toBe(2);
