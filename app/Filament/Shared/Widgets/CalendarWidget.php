@@ -185,7 +185,7 @@ class CalendarWidget extends \Guava\Calendar\Filament\CalendarWidget implements 
                 $user = auth()->user();
 
                 if ($user instanceof MunicipalityUser) {
-                    return $user->canAccessMunicipality($record->zaaktype->municipality_id);
+                    return $user->canWorkInMunicipality($record->zaaktype->municipality_id);
                 }
 
                 if ($user instanceof AdvisorUser) {
