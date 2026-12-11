@@ -63,9 +63,13 @@
             'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400' => $success,
             'bg-danger-50 text-danger-700 dark:bg-danger-500/10 dark:text-danger-400' => ! $success,
         ])>
-            {{ $success
-                ? __('municipality/resources/zgw_connection.actions.verify.result.success')
-                : __('municipality/resources/zgw_connection.actions.verify.result.fail') }}
+            @if ($rateLimited)
+                {{ __('municipality/resources/zgw_connection.actions.verify.result.rate_limited') }}
+            @else
+                {{ $success
+                    ? __('municipality/resources/zgw_connection.actions.verify.result.success')
+                    : __('municipality/resources/zgw_connection.actions.verify.result.fail') }}
+            @endif
         </div>
     @endif
 </div>
