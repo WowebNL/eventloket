@@ -31,7 +31,7 @@ class ThreadPolicy
         }
 
         if ($user instanceof MunicipalityUser) {
-            return $user->canAccessMunicipality($thread->zaak->zaaktype->municipality_id);
+            return $user->canWorkInMunicipality($thread->zaak->zaaktype->municipality_id);
         }
 
         if ($user instanceof AdvisorUser && $thread instanceof AdviceThread) {

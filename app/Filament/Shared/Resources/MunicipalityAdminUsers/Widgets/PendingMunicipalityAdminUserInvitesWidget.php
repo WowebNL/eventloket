@@ -3,18 +3,22 @@
 namespace App\Filament\Shared\Resources\MunicipalityAdminUsers\Widgets;
 
 use App\Enums\Role;
+use App\Filament\Shared\Actions\ResendInviteAction;
+use App\Filament\Shared\Actions\RevokeMunicipalityInviteAction;
+use App\Filament\Shared\Actions\RevokeMunicipalityInvitesBulkAction;
+use App\Filament\Shared\Widgets\Concerns\ListsMunicipalityInvites;
 use App\Models\Municipality;
-use App\Models\MunicipalityInvite;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Facades\Filament;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Locked;
 
 class PendingMunicipalityAdminUserInvitesWidget extends TableWidget
 {
+    use ListsMunicipalityInvites;
+
+    #[Locked]
     public ?Municipality $record = null;
 
     protected static bool $isDiscovered = false;
@@ -22,14 +26,8 @@ class PendingMunicipalityAdminUserInvitesWidget extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(function (): Builder {
-                /** @var Municipality $tenant */
-                $tenant = Filament::getTenant();
-
-                return MunicipalityInvite::query()
-                    ->whereIn('role', [Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin, Role::KoppelingBeheerder])
-                    ->whereHas('municipalities', fn (Builder $query): Builder => $query->where('id', $tenant->id ?? $this->record->id));
-            })
+            ->query(fn (): Builder => $this->municipalityInvitesQuery()
+                ->whereIn('role', [Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin, Role::KoppelingBeheerder]))
             ->modelLabel(__('municipality/resources/municipality_admin.widgets.pending_invites.label'))
             ->pluralModelLabel(__('municipality/resources/municipality_admin.widgets.pending_invites.plural_label'))
             ->columns([
@@ -44,7 +42,7 @@ class PendingMunicipalityAdminUserInvitesWidget extends TableWidget
                     ->searchable(),
                 TextColumn::make('created_at')
                     ->label(__('municipality/resources/municipality_admin.widgets.pending_invites.columns.created_at.label'))
-                    ->dateTime()
+                    ->dateTime(config('app.datetime_format'))
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -55,12 +53,13 @@ class PendingMunicipalityAdminUserInvitesWidget extends TableWidget
                 //
             ])
             ->recordActions([
-                DeleteAction::make()
-                    ->authorize('delete'),
+                ResendInviteAction::make(),
+                RevokeMunicipalityInviteAction::make()
+                    ->municipality(fn (): ?Municipality => $this->invitesMunicipality()),
             ])
             ->toolbarActions([
-                DeleteBulkAction::make()
-                    ->authorizeIndividualRecords('delete'),
+                RevokeMunicipalityInvitesBulkAction::make()
+                    ->municipality(fn (): ?Municipality => $this->invitesMunicipality()),
             ]);
     }
 }

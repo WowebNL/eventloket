@@ -5,6 +5,7 @@ namespace App\Filament\Municipality\Clusters\Archiving\Resources\DestructionList
 use App\Models\Archiving\DestructionList;
 use App\Services\Archiving\EligibleZaakFinder;
 use App\Services\Archiving\SelectielijstLookup;
+use App\Support\Archiving\DestructionReportFormatter;
 use App\ValueObjects\Archiving\EligibleZaak;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -47,13 +48,14 @@ class ItemsRelationManager extends RelationManager
                     ->label(__('municipality/resources/destruction_list.items.columns.zaaktype_naam.label')),
                 TextColumn::make('archiefactiedatum')
                     ->label(__('municipality/resources/destruction_list.items.columns.archiefactiedatum.label'))
-                    ->date(),
+                    ->formatStateUsing(fn (mixed $state): string => DestructionReportFormatter::date($state)),
                 TextColumn::make('selectielijst_categorie')
                     ->label(__('municipality/resources/destruction_list.items.columns.selectielijst_categorie.label'))
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('bewaartermijn')
                     ->label(__('municipality/resources/destruction_list.items.columns.bewaartermijn.label'))
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->formatStateUsing(fn (mixed $state): string => DestructionReportFormatter::duration($state))
+                    ->toggleable(),
                 TextColumn::make('status')
                     ->label(__('municipality/resources/destruction_list.items.columns.status.label'))
                     ->badge(),
@@ -97,7 +99,7 @@ class ItemsRelationManager extends RelationManager
                                 $eligibleZaak->zaak->id => implode(' — ', array_filter([
                                     $eligibleZaak->zaak->public_id,
                                     $eligibleZaak->zaak->reference_data->naam_evenement ?? null,
-                                    $eligibleZaak->archiefactiedatum?->format('d-m-Y'),
+                                    $eligibleZaak->archiefactiedatum ? DestructionReportFormatter::date($eligibleZaak->archiefactiedatum) : null,
                                 ])),
                             ])
                             ->all();

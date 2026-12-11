@@ -59,6 +59,15 @@ class OrganisationInvitePolicy
     }
 
     /**
+     * Determine whether the user can send the invite again: whoever may
+     * withdraw it.
+     */
+    public function resend(User $user, OrganisationInvite $organisationInvite): bool
+    {
+        return $this->delete($user, $organisationInvite);
+    }
+
+    /**
      * Determine whether the user can restore the model.
      */
     public function restore(User $user, OrganisationInvite $organisationInvite): bool
