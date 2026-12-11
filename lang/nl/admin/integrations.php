@@ -24,7 +24,7 @@ return [
 
     'scope_summary' => [
         'global' => 'Globaal',
-        'per_municipality' => 'Hoofdverbinding + :count gemeente|Hoofdverbinding + :count gemeenten',
+        'per_municipality' => 'Hoofdverbinding en :count gemeente|Hoofdverbinding en :count gemeenten',
     ],
 
     'columns' => [
@@ -67,7 +67,7 @@ return [
         ],
         'notes' => [
             'informational' => 'Deze koppeling staat hier ter informatie. Er is geen logboek en geen verbindingstest voor.',
-            'map_tiles' => 'Levert kaarttegels. Die aanvragen worden niet gelogd, omdat het er veel zijn en een deel rechtstreeks vanuit de browser gaat.',
+            'map_tiles' => 'Levert kaarttegels. Die aanvragen worden niet gelogd, omdat het er veel zijn.',
             'used_from_browser' => 'Wordt ook rechtstreeks vanuit de browser van de gebruiker aangeroepen.',
             'secret_addresses' => 'Bevat een geheim in het adres. Daarom wordt alleen getoond of het is ingesteld.',
         ],

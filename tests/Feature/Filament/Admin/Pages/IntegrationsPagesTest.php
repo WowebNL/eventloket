@@ -54,7 +54,7 @@ it('counts the active municipality connections in the scope column', function ()
     MunicipalityZgwConnection::factory()->create();
 
     livewire(ListIntegrations::class)
-        ->assertSee('Hoofdverbinding + 2 gemeenten');
+        ->assertSee('Hoofdverbinding en 2 gemeenten');
 });
 
 it('shows the configured base url in the overview', function () {
