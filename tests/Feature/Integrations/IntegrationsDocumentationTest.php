@@ -2,8 +2,8 @@
 
 use App\Console\Commands\Integrations\GenerateIntegrationsDocs;
 use App\Integrations\Integration;
-use App\Integrations\IntegrationCategory;
 use App\Integrations\IntegrationCatalog;
+use App\Integrations\IntegrationCategory;
 use App\Integrations\IntegrationsDocumentation;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
