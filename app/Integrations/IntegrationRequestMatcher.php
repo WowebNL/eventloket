@@ -16,9 +16,10 @@ use App\Support\Zgw\ZgwEndpoints;
  * carry its credential in the path).
  *
  * A base URL matches when scheme, host and port are equal and the request path
- * sits under the base path on a segment boundary. When several bases match, the
- * one with the longest path wins; on a tie ZGW wins, so ZGW traffic is never
- * logged twice.
+ * sits under the base path on a segment boundary. A secret URL (a webhook with
+ * its credential in the path) wins whenever it matches, so its path is never
+ * kept anywhere. Otherwise the base with the longest path wins; on a tie ZGW
+ * wins, so ZGW traffic is never logged twice.
  */
 final class IntegrationRequestMatcher
 {
@@ -46,6 +47,14 @@ final class IntegrationRequestMatcher
         foreach ($this->candidates() as $candidate) {
             if (! self::matches($candidate['base'], $request)) {
                 continue;
+            }
+
+            if ($candidate['secret']) {
+                return new RequestTarget(
+                    integration: $this->catalog->get((string) $candidate['integration']),
+                    zgw: false,
+                    hidePath: true,
+                );
             }
 
             $length = strlen($candidate['base']['path']);
@@ -102,7 +111,6 @@ final class IntegrationRequestMatcher
     private function candidates(): array
     {
         $candidates = [];
-        $integrationBases = [];
 
         foreach ($this->catalog->all() as $integration) {
             if ($integration->mapTiles) {
@@ -126,7 +134,6 @@ final class IntegrationRequestMatcher
                 $base = $value === null ? null : self::parts($value);
 
                 if ($base !== null) {
-                    $integrationBases[] = rtrim(trim($value), '/').'/';
                     $candidates[] = ['kind' => self::KIND_INTEGRATION, 'base' => $base, 'integration' => $integration->key, 'secret' => false];
                 }
             }
@@ -143,10 +150,20 @@ final class IntegrationRequestMatcher
             }
         }
 
+        $objectsApiBase = self::normalisedBase(self::configString('openzaak.objectsapi.url'));
+        $connectionBases = [];
+
+        foreach ((array) config('zgw.connections', []) as $connection) {
+            foreach ((array) ($connection['urls'] ?? []) as $url) {
+                $connectionBases[] = self::normalisedBase(is_string($url) ? $url : null);
+            }
+        }
+
         foreach (ZgwEndpoints::baseUrls() as $zgwBase) {
             // ZgwEndpoints also lists the Objects API for its own purpose; that
-            // one is an integration of its own here.
-            if (in_array($zgwBase, $integrationBases, true)) {
+            // one is an integration of its own here. Only that base is left
+            // out, and only when no ZGW connection uses the same URL.
+            if ($zgwBase === $objectsApiBase && ! in_array($zgwBase, $connectionBases, true)) {
                 continue;
             }
 
@@ -220,6 +237,14 @@ final class IntegrationRequestMatcher
         $fixed = substr($template, 0, $position);
 
         return substr($fixed, 0, (int) strrpos($fixed, '/') + 1);
+    }
+
+    /**
+     * A base URL in the form ZgwEndpoints uses: trimmed, one trailing slash.
+     */
+    private static function normalisedBase(?string $url): ?string
+    {
+        return $url === null || trim($url) === '' ? null : rtrim(trim($url), '/').'/';
     }
 
     private static function configString(string $key): ?string

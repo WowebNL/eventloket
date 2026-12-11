@@ -283,3 +283,47 @@ it('schedules the pruning daily', function () {
     expect($events)->toHaveCount(1)
         ->and($events->first()->expression)->toBe('0 0 * * *');
 });
+
+it('treats a secret webhook on the origin of a ZGW base as the webhook and never keeps its path', function () {
+    config([
+        'openzaak.url' => 'https://zgw.example.test/',
+        'services.slack.horizon_webhook_url' => 'https://zgw.example.test/hooks/sentinel-webhook-secret',
+    ]);
+
+    $target = app(IntegrationRequestMatcher::class)->match('https://zgw.example.test/hooks/sentinel-webhook-secret');
+
+    expect($target?->integration?->key)->toBe('slack')
+        ->and($target->zgw)->toBeFalse()
+        ->and($target->hidePath)->toBeTrue();
+
+    Http::fake(['*' => Http::failedConnection()]);
+
+    expect(fn () => Http::post('https://zgw.example.test/hooks/sentinel-webhook-secret', ['text' => 'x']))
+        ->toThrow(ConnectionException::class);
+
+    expect(ZgwRequestLog::count())->toBe(0)
+        ->and(IntegrationRequestLog::sole()->path)->toBeNull()
+        ->and(json_encode(IntegrationRequestLog::query()->toBase()->get()))->not->toContain('sentinel-webhook-secret');
+});
+
+it('keeps ZGW when an Objects API base equals a ZGW connection url', function () {
+    config(['openzaak.objectsapi.url' => 'https://zgw.example.test/zaken/api/v1/']);
+
+    expect(app(IntegrationRequestMatcher::class)->match('https://zgw.example.test/zaken/api/v1/zaken/1')?->zgw)->toBeTrue();
+});
+
+it('keeps ZGW when another logged base equals a ZGW base', function () {
+    config([
+        'services.kadaster.base_url' => 'https://api.pdok.example.test/kadaster/',
+        'zgw.connections.main.urls.notificaties' => 'https://api.pdok.example.test/kadaster/',
+    ]);
+
+    expect(app(IntegrationRequestMatcher::class)->match('https://api.pdok.example.test/kadaster/bestuurlijkegebieden/x')?->zgw)->toBeTrue();
+});
+
+it('still logs the Objects API when only the legacy ZGW list contains its base', function () {
+    $target = app(IntegrationRequestMatcher::class)->match('https://objects.example.test/api/v2/objects/1');
+
+    expect($target?->integration?->key)->toBe('objects-api')
+        ->and($target->zgw)->toBeFalse();
+});
