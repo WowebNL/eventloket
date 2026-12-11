@@ -44,7 +44,7 @@ return [
     'values' => [
         'not_configured' => 'Niet ingesteld',
         'configured' => 'Ingesteld',
-        'unknown' => 'Onbekend',
+        'not_recorded' => 'Niet vastgelegd',
         'none' => 'Geen',
     ],
 

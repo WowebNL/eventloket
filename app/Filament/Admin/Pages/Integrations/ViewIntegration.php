@@ -103,7 +103,8 @@ class ViewIntegration extends Page implements HasTable
         return $schema->components([
             Grid::make(['default' => 1, 'lg' => 2])->schema([
                 Section::make(__('admin/integrations.detail.sections.general'))
-                    ->schema($this->generalEntries($integration)),
+                    ->schema($this->generalEntries($integration))
+                    ->columns(2),
                 Section::make(__('admin/integrations.detail.sections.exchange'))
                     ->schema([
                         TextEntry::make('exchange')
@@ -141,7 +142,7 @@ class ViewIntegration extends Page implements HasTable
             TextEntry::make('expected_version')
                 ->label(__('admin/integrations.detail.fields.expected_version'))
                 ->state($integration->expectedVersion())
-                ->placeholder(__('admin/integrations.values.unknown')),
+                ->placeholder(__('admin/integrations.values.not_recorded')),
         ];
 
         if ($integration->versionsByZgwRelease !== []) {
@@ -168,7 +169,8 @@ class ViewIntegration extends Page implements HasTable
             $entries[] = TextEntry::make('notes')
                 ->label(__('admin/integrations.detail.fields.notes'))
                 ->state($notes)
-                ->bulleted();
+                ->bulleted()
+                ->columnSpanFull();
         }
 
         return $entries;

@@ -167,8 +167,8 @@ final class IntegrationCatalog
                 scope: IntegrationScope::Global,
                 standard: 'SMTP',
                 addressKeys: [
-                    'mailer' => 'mail.default',
                     'smtp_host' => 'mail.mailers.smtp.host',
+                    'mailer' => 'mail.default',
                 ],
                 informational: true,
             ),

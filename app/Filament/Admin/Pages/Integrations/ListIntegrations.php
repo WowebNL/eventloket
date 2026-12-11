@@ -79,15 +79,14 @@ class ListIntegrations extends Page implements HasTable
                     ->label(__('admin/integrations.columns.standard'))
                     ->placeholder('—')
                     ->description(fn (array $record): ?string => $record['version']),
+                TextColumn::make('scope')
+                    ->label(__('admin/integrations.columns.scope')),
                 TextColumn::make('address')
                     ->label(__('admin/integrations.columns.address'))
                     ->placeholder(__('admin/integrations.values.not_configured'))
-                    ->limit(60)
+                    ->limit(40)
                     ->tooltip(fn (array $record): ?string => $record['address'])
-                    ->fontFamily('mono')
                     ->size('sm'),
-                TextColumn::make('scope')
-                    ->label(__('admin/integrations.columns.scope')),
             ]);
     }
 

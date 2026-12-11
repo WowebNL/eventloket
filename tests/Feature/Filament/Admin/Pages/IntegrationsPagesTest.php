@@ -60,10 +60,10 @@ it('counts the active municipality connections in the scope column', function ()
 it('shows the configured base url in the overview', function () {
     actingAsPlatformAdmin();
 
-    config(['services.selectielijst.base_url' => 'https://selectielijst.example.test/api/v1/']);
+    config(['services.selectielijst.base_url' => 'https://sl.example.test/api/v1/']);
 
     livewire(ListIntegrations::class)
-        ->assertSee('https://selectielijst.example.test/api/v1/');
+        ->assertSee('https://sl.example.test/api/v1/');
 });
 
 it('renders the detail page of every integration', function (string $key) {
