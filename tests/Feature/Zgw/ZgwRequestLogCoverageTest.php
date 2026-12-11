@@ -3,10 +3,13 @@
 use App\Listeners\LogZgwConnectionFailure;
 use App\Models\IntegrationRequestLog;
 use App\Models\Municipality;
+use App\Models\User;
 use App\Models\ZgwRequestLog;
 use App\Services\Notificaties\NotificatiesApi;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\Fakes\ZgwHttpFake;
 
 covers(LogZgwConnectionFailure::class, NotificatiesApi::class);
@@ -137,4 +140,32 @@ it('writes a connection failure to main when several municipality connections sh
 
     expect($log->connection)->toBe('main')
         ->and($log->municipality_id)->toBeNull();
+});
+
+it('leaves the surrounding transaction intact when the connection failure row cannot be written', function () {
+    // A user that was never stored makes the insert fail on its foreign key, a
+    // real database error. Without a savepoint that error would abort the
+    // surrounding transaction, and the work after the call would fail with it.
+    $this->actingAs(tap(User::factory()->make(), fn (User $user) => $user->id = 999999));
+    Log::spy();
+    Http::fake(['*' => Http::failedConnection()]);
+
+    DB::transaction(function (): void {
+        Municipality::factory()->create(['name' => 'Before the call']);
+
+        try {
+            (new NotificatiesApi('main'))->abonnementen();
+        } catch (ConnectionException) {
+            // The failure itself is what this test produces.
+        }
+
+        Municipality::factory()->create(['name' => 'After the call']);
+    });
+
+    expect(Municipality::query()->whereIn('name', ['Before the call', 'After the call'])->count())->toBe(2)
+        ->and(ZgwRequestLog::count())->toBe(0);
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message): bool => $message === 'Failed to record a ZGW connection failure.')
+        ->once();
 });

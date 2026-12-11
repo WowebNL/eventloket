@@ -25,7 +25,10 @@ use Throwable;
  * request best. When none does, or when several connections share that best
  * base URL (so it cannot be told which one sent the request), the row goes to
  * the shared "main" connection, which only platform administrators see. A
- * logging failure must never break the originating request.
+ * logging failure must never break the originating request. The insert runs in
+ * its own (nested) transaction, so inside an open transaction it is a
+ * savepoint and a failed insert leaves the surrounding work intact. A rollback
+ * of the surrounding work still drops the row.
  */
 class LogZgwConnectionFailure
 {
@@ -43,7 +46,7 @@ class LogZgwConnectionFailure
 
             $connection = $this->connectionFor($url);
 
-            ZgwRequestLog::create([
+            $attributes = [
                 'connection' => $connection,
                 'municipality_id' => ZgwRequestLog::municipalityIdFromConnection($connection),
                 'user_id' => auth()->id(),
@@ -52,7 +55,10 @@ class LogZgwConnectionFailure
                 'status_code' => null,
                 'failed' => true,
                 'created_at' => now(),
-            ]);
+            ];
+
+            ZgwRequestLog::query()->getConnection()
+                ->transaction(fn (): ZgwRequestLog => ZgwRequestLog::create($attributes));
         } catch (Throwable $e) {
             Log::warning('Failed to record a ZGW connection failure.', ['exception' => $e->getMessage()]);
         }

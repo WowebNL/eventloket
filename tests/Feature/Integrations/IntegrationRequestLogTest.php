@@ -16,6 +16,7 @@ use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -326,4 +327,28 @@ it('still logs the Objects API when only the legacy ZGW list contains its base',
 
     expect($target?->integration?->key)->toBe('objects-api')
         ->and($target->zgw)->toBeFalse();
+});
+
+it('leaves the surrounding transaction intact when the log insert fails', function () {
+    // A user that was never stored makes the insert fail on its foreign key, a
+    // real database error. Without a savepoint that error would abort the
+    // surrounding transaction, and the work after the call would fail with it.
+    $this->actingAs(tap(User::factory()->make(), fn (User $user) => $user->id = 999999));
+    Log::spy();
+    Http::fake(['*' => Http::response(['ok' => true], 200)]);
+
+    DB::transaction(function (): void {
+        Municipality::factory()->create(['name' => 'Before the call']);
+
+        expect(Http::get('https://api.pdok.example.test/bzk/locatieserver/search/v3_1/free?q=x')->ok())->toBeTrue();
+
+        Municipality::factory()->create(['name' => 'After the call']);
+    });
+
+    expect(Municipality::query()->whereIn('name', ['Before the call', 'After the call'])->count())->toBe(2)
+        ->and(IntegrationRequestLog::count())->toBe(0);
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message): bool => $message === 'Failed to record an integration request log.')
+        ->once();
 });

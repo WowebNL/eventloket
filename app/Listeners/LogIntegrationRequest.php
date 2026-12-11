@@ -26,7 +26,11 @@ use Throwable;
  * duration, and the user and municipality when known. Bodies, headers and query
  * strings are never stored.
  *
- * A logging failure must never break the originating request.
+ * A logging failure must never break the originating request. The insert runs
+ * in its own (nested) transaction, so inside an open transaction it is a
+ * savepoint: a failed insert is rolled back to that savepoint and leaves the
+ * surrounding work intact instead of aborting it. The row still shares that
+ * transaction, so a rollback of the surrounding work also drops the row.
  *
  * Registered through Laravel's event discovery (both handle methods).
  */
@@ -76,7 +80,7 @@ class LogIntegrationRequest
             return;
         }
 
-        IntegrationRequestLog::create([
+        $attributes = [
             'integration' => $target->integration->key,
             'method' => strtoupper($request->method()),
             'host' => (string) IntegrationRequestMatcher::host($url),
@@ -85,7 +89,10 @@ class LogIntegrationRequest
             'user_id' => auth()->id(),
             'municipality_id' => $this->municipalityId(),
             'created_at' => now(),
-        ] + $outcome);
+        ] + $outcome;
+
+        IntegrationRequestLog::query()->getConnection()
+            ->transaction(fn (): IntegrationRequestLog => IntegrationRequestLog::create($attributes));
     }
 
     /**
