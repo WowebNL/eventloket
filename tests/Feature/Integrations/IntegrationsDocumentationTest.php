@@ -2,9 +2,11 @@
 
 use App\Console\Commands\Integrations\GenerateIntegrationsDocs;
 use App\Integrations\Integration;
+use App\Integrations\IntegrationCategory;
 use App\Integrations\IntegrationCatalog;
 use App\Integrations\IntegrationsDocumentation;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 
 covers(
     IntegrationsDocumentation::class,
@@ -119,6 +121,27 @@ it('has a section for every integration in the catalog', function () {
 
     foreach (integrationsDocsCatalog() as $integration) {
         expect($rendered)->toContain("\n### {$integration->name()}\n");
+    }
+});
+
+it('states per integration the log the catalog keeps its traffic in', function () {
+    $rendered = app(IntegrationsDocumentation::class)->render();
+    $lines = explode("\n", $rendered);
+
+    foreach (integrationsDocsCatalog() as $integration) {
+        [$overview, $detail] = match (true) {
+            $integration->category === IntegrationCategory::Zgw => ['ZGW-logboek', 'Ja, in het [ZGW-logboek]'],
+            $integration->hasRequestLog() => ['Koppelingenlogboek', 'Ja, in het koppelingenlogboek.'],
+            default => ['Geen', 'Nee.'],
+        };
+
+        $row = collect($lines)->first(
+            fn (string $line): bool => str_starts_with($line, "| {$integration->name()} | "),
+        );
+        $section = Str::betweenFirst($rendered, "\n### {$integration->name()}\n", "\n### ");
+
+        expect($row)->toEndWith("| {$overview} |", $integration->key)
+            ->and(str_contains($section, "- **Logboek:** {$detail}"))->toBeTrue("{$integration->key}: {$detail}");
     }
 });
 

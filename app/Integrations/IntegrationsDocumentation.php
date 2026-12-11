@@ -82,7 +82,7 @@ final class IntegrationsDocumentation
                 $integration->standard ?? __('admin/integrations.values.none'),
                 $this->shortDirection($integration),
                 $integration->scope->getLabel(),
-                $this->isLoggedInZgwLog($integration) ? 'ZGW-logboek' : 'Geen',
+                $this->logName($integration),
             ]).' |';
         }
 
@@ -275,6 +275,19 @@ final class IntegrationsDocumentation
         return $integration->category === IntegrationCategory::Zgw;
     }
 
+    /**
+     * The log in the overview table. Whether an integration outside ZGW is
+     * logged is the catalog's decision ({@see Integration::hasRequestLog()}).
+     */
+    private function logName(Integration $integration): string
+    {
+        return match (true) {
+            $this->isLoggedInZgwLog($integration) => 'ZGW-logboek',
+            $integration->hasRequestLog() => 'Koppelingenlogboek',
+            default => 'Geen',
+        };
+    }
+
     private function logbook(Integration $integration): string
     {
         if ($this->isLoggedInZgwLog($integration)) {
@@ -283,6 +296,10 @@ final class IntegrationsDocumentation
             return $integration->direction === IntegrationDirection::Incoming
                 ? "Ja, in {$where}, met de methode NOTIFY."
                 : "Ja, in {$where}.";
+        }
+
+        if ($integration->hasRequestLog()) {
+            return 'Ja, in het koppelingenlogboek.';
         }
 
         // Map tiles and informational entries explain why under their notes.

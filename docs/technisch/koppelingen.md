@@ -16,12 +16,12 @@ Staan er bij een adres meer variabelen, dan geldt de eerste die gezet is.
 | Besluiten API | ZGW | ZGW Besluiten API | Uitgaand | Hoofdverbinding en per gemeente | ZGW-logboek |
 | Notificaties API (abonnementen) | ZGW | ZGW Notificaties API | Uitgaand | Hoofdverbinding en per gemeente | ZGW-logboek |
 | Notificaties (inkomend) | ZGW | ZGW Notificaties API | Inkomend | Hoofdverbinding en per gemeente | ZGW-logboek |
-| PDOK Locatieserver | PDOK en Kadaster | PDOK Locatieserver | Uitgaand | Globaal | Geen |
-| Kadaster bestuurlijke gebieden | PDOK en Kadaster | OGC API Features | Uitgaand | Globaal | Geen |
+| PDOK Locatieserver | PDOK en Kadaster | PDOK Locatieserver | Uitgaand | Globaal | Koppelingenlogboek |
+| Kadaster bestuurlijke gebieden | PDOK en Kadaster | OGC API Features | Uitgaand | Globaal | Koppelingenlogboek |
 | BRT-achtergrondkaart | PDOK en Kadaster | WMTS | Uitgaand | Globaal | Geen |
-| Objects API | Overig | Objects API | Uitgaand | Globaal | Geen |
-| Selectielijst API | Overig | Selectielijst API | Uitgaand | Globaal | Geen |
-| Slack | Overig | Slack incoming webhook | Uitgaand | Globaal | Geen |
+| Objects API | Overig | Objects API | Uitgaand | Globaal | Koppelingenlogboek |
+| Selectielijst API | Overig | Selectielijst API | Uitgaand | Globaal | Koppelingenlogboek |
+| Slack | Overig | Slack incoming webhook | Uitgaand | Globaal | Koppelingenlogboek |
 | E-mail | Overig | SMTP | Uitgaand | Globaal | Geen |
 | Sentry | Overig | Geen | Uitgaand | Globaal | Geen |
 
@@ -187,7 +187,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Verwachte versie:** v3.1
 - **Richting:** Uitgaand: het Eventloket roept dit systeem aan
 - **Bereik:** Globaal
-- **Logboek:** Nee.
+- **Logboek:** Ja, in het koppelingenlogboek.
 
 **Wat wordt er uitgewisseld**
 
@@ -215,7 +215,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Verwachte versie:** v1
 - **Richting:** Uitgaand: het Eventloket roept dit systeem aan
 - **Bereik:** Globaal
-- **Logboek:** Nee.
+- **Logboek:** Ja, in het koppelingenlogboek.
 
 **Wat wordt er uitgewisseld**
 
@@ -263,7 +263,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Verwachte versie:** Niet vastgelegd
 - **Richting:** Uitgaand: het Eventloket roept dit systeem aan
 - **Bereik:** Globaal
-- **Logboek:** Nee.
+- **Logboek:** Ja, in het koppelingenlogboek.
 
 **Wat wordt er uitgewisseld**
 
@@ -284,7 +284,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Verwachte versie:** v1
 - **Richting:** Uitgaand: het Eventloket roept dit systeem aan
 - **Bereik:** Globaal
-- **Logboek:** Nee.
+- **Logboek:** Ja, in het koppelingenlogboek.
 
 **Wat wordt er uitgewisseld**
 
@@ -305,7 +305,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Verwachte versie:** Niet vastgelegd
 - **Richting:** Uitgaand: het Eventloket roept dit systeem aan
 - **Bereik:** Globaal
-- **Logboek:** Nee.
+- **Logboek:** Ja, in het koppelingenlogboek.
 
 **Wat wordt er uitgewisseld**
 
