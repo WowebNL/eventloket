@@ -2,6 +2,7 @@
 
 namespace App\Filament\Organiser\Clusters\Settings\Resources\OrganiserUserResource\Widgets;
 
+use App\Filament\Shared\Actions\ResendInviteAction;
 use App\Models\Organisation;
 use App\Models\OrganisationInvite;
 use Filament\Actions\DeleteAction;
@@ -34,7 +35,7 @@ class PendingOrganisationInvitesWidget extends TableWidget
                     ->searchable(),
                 TextColumn::make('created_at')
                     ->label(__('organiser/resources/user.widgets.pending_invites.columns.created_at.label'))
-                    ->dateTime()
+                    ->dateTime(config('app.datetime_format'))
                     ->sortable(),
             ])
             ->filters([
@@ -44,6 +45,7 @@ class PendingOrganisationInvitesWidget extends TableWidget
                 //
             ])
             ->recordActions([
+                ResendInviteAction::make(),
                 DeleteAction::make()
                     ->authorize('delete'),
             ])

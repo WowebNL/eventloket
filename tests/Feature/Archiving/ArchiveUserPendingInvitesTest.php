@@ -124,7 +124,7 @@ test('an invite can be sent again with a fresh expiry period', function () {
     livewire(PendingArchiveUserInvitesWidget::class)
         ->callTableAction('resend', $invite)
         ->assertHasNoTableActionErrors()
-        ->assertNotified(__('municipality/resources/archive_user.widgets.pending_invites.actions.resend.notification'));
+        ->assertNotified(__('shared/actions.pending_invites.resend.notification'));
 
     Mail::assertSent(MunicipalityInviteMail::class, fn (MunicipalityInviteMail $mail) => $mail->hasTo('invitee@example.com'));
 
