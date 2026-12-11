@@ -138,12 +138,6 @@ return [
                 'Besluiten bij een zaak aanmaken en opvragen.',
             ],
         ],
-        'zgw-autorisaties' => [
-            'name' => 'Autorisaties API',
-            'exchange' => [
-                'Ingesteld als onderdeel van de ZGW-verbinding. Het Eventloket roept deze API zelf niet aan.',
-            ],
-        ],
         'zgw-notificaties' => [
             'name' => 'Notificaties API (abonnementen)',
             'exchange' => [

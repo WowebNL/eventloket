@@ -61,7 +61,7 @@ it('maps every ZGW integration to a URL column of a municipality connection', fu
 
     $zgw = array_filter(catalogIntegrations(), fn (Integration $integration): bool => $integration->isZgw());
 
-    expect($zgw)->toHaveCount(6);
+    expect($zgw)->toHaveCount(5);
 
     foreach ($zgw as $integration) {
         expect($fillable)->toContain("{$integration->zgwApi}_url")
