@@ -49,7 +49,7 @@ return [
         'error_rate' => ':rate% mislukt (:failures van :requests)',
         'error_rate_short' => ':rate% mislukt (:failures/:requests)',
         'last_success' => 'laatst geslaagd :time',
-        'no_success' => 'nog geen geslaagde aanvraag',
+        'no_success' => 'geen geslaagde aanvraag in de afgelopen :days dagen',
     ],
 
     'version' => [
@@ -119,6 +119,7 @@ return [
             'health' => 'Status over de laatste 24 uur',
             'last_success' => 'Laatste geslaagde aanvraag',
             'error_rate' => 'Foutpercentage over de laatste 24 uur',
+            'other_client_errors' => 'Overige 4xx-antwoorden (24 uur)',
             'direction' => 'Richting',
             'scope' => 'Bereik',
             'notes' => 'Bijzonderheden',

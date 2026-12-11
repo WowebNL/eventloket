@@ -249,11 +249,14 @@ class ViewIntegration extends Page implements HasTable
             $entries[] = TextEntry::make('last_success')
                 ->label(__('admin/integrations.detail.fields.last_success'))
                 ->state($status->lastSuccessAt?->format('d-m-Y H:i:s'))
-                ->placeholder(__('admin/integrations.status.no_success'))
+                ->placeholder(ucfirst(__('admin/integrations.status.no_success', ['days' => IntegrationStatusReader::LAST_SUCCESS_DAYS])))
                 ->helperText($status->lastSuccessAt?->diffForHumans());
             $entries[] = TextEntry::make('error_rate')
                 ->label(__('admin/integrations.detail.fields.error_rate'))
                 ->state(self::errorRate($status));
+            $entries[] = TextEntry::make('other_client_errors')
+                ->label(__('admin/integrations.detail.fields.other_client_errors'))
+                ->state((string) $status->otherClientErrors);
         } else {
             $entries[] = Text::make(__('admin/integrations.detail.status.not_logged'));
         }

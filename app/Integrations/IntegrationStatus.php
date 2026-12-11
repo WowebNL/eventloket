@@ -9,6 +9,20 @@ use Carbon\CarbonInterface;
 /**
  * Request figures of one integration (or one ZGW connection of it) over the
  * status window, read by {@see IntegrationStatusReader}.
+ *
+ * The rules, the same for the ZGW request log and the integration request log:
+ *  - A failure is a request without a response (a connection failure), a 5xx,
+ *    or a 401, 403 or 429. These point at a problem with the integration or its
+ *    configuration.
+ *  - Any other 4xx (404, 409, 422 and so on) is an answer of the domain, not a
+ *    failure. Those are counted apart as "other 4xx responses".
+ *  - No requests in the window: no traffic.
+ *  - Every request in the window a failure: failing.
+ *  - A failure share of at least the configured percentage
+ *    (integrations.status_degraded_percentage, default 5), or at least one
+ *    connection failure: degraded.
+ *  - Otherwise healthy, also with a failure below that percentage; the failure
+ *    count is still shown.
  */
 final readonly class IntegrationStatus
 {
@@ -17,6 +31,8 @@ final readonly class IntegrationStatus
         public int $requests = 0,
         public int $failures = 0,
         public ?CarbonInterface $lastSuccessAt = null,
+        public int $connectionFailures = 0,
+        public int $otherClientErrors = 0,
     ) {}
 
     public static function notLogged(): self
@@ -42,10 +58,21 @@ final readonly class IntegrationStatus
         return match (true) {
             ! $this->logged => IntegrationHealth::NotLogged,
             $this->requests === 0 => IntegrationHealth::NoTraffic,
-            $this->failures === 0 => IntegrationHealth::Healthy,
             $this->failures >= $this->requests => IntegrationHealth::Failing,
-            default => IntegrationHealth::Degraded,
+            $this->connectionFailures > 0,
+            $this->failures * 100 >= self::degradedPercentage() * $this->requests => IntegrationHealth::Degraded,
+            default => IntegrationHealth::Healthy,
         };
+    }
+
+    /**
+     * The failure share, in percent, from which an integration is degraded.
+     */
+    public static function degradedPercentage(): float
+    {
+        $value = config('integrations.status_degraded_percentage', 5);
+
+        return is_numeric($value) && (float) $value > 0 ? (float) $value : 5.0;
     }
 
     /**
@@ -75,7 +102,7 @@ final readonly class IntegrationStatus
 
         $lastSuccess = $this->lastSuccessAt !== null
             ? __('admin/integrations.status.last_success', ['time' => $this->lastSuccessAt->diffForHumans()])
-            : __('admin/integrations.status.no_success');
+            : __('admin/integrations.status.no_success', ['days' => IntegrationStatusReader::LAST_SUCCESS_DAYS]);
 
         if ($this->requests === 0) {
             return $lastSuccess;

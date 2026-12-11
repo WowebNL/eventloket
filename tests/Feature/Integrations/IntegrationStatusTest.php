@@ -188,6 +188,8 @@ describe('comparing versions', function () {
     })->with([
         'same' => ['1.5.1', '1.5.1', false],
         'other patch' => ['1.5.1', '1.5.3', false],
+        'notificaties patch above the catalog' => ['1.0.0', '1.0.1', false],
+        'notificaties minor above the catalog' => ['1.0.0', '1.1.0', true],
         'two-part observed' => ['1.5.1', '1.5', false],
         'other minor' => ['1.5.1', '1.6.0', true],
         'other major' => ['1.5.1', '2.5.1', true],
@@ -257,8 +259,99 @@ describe('reading the status', function () {
 
         expect($status->health())->toBe(IntegrationHealth::NoTraffic)
             ->and($status->lastSuccessAt)->toBeNull()
-            ->and($status->summary())->toBe(__('admin/integrations.status.no_success'));
+            ->and($status->summary())->toBe('geen geslaagde aanvraag in de afgelopen 30 dagen');
     });
+
+    it('only looks back 30 days for the last successful request', function () {
+        $this->travelTo(now()->setTime(12, 0));
+        statusIntegrationRow(['created_at' => now()->subDays(31)]);
+        statusIntegrationRow(['created_at' => now()->subHour(), 'status_code' => 503, 'failed' => true]);
+
+        $reader = app(IntegrationStatusReader::class);
+        $integration = app(IntegrationCatalog::class)->get('selectielijst-api');
+
+        expect($reader->status($integration)->lastSuccessAt)->toBeNull()
+            ->and($reader->status($integration)->summary())->toContain('geen geslaagde aanvraag in de afgelopen 30 dagen');
+
+        statusIntegrationRow(['created_at' => now()->subDays(29)]);
+
+        expect($reader->status($integration)->lastSuccessAt?->equalTo(now()->subDays(29)))->toBeTrue();
+    });
+
+    it('does not count a 404 or another domain 4xx as a failure', function (string $log) {
+        $row = $log === 'zgw' ? 'statusZgwRow' : 'statusIntegrationRow';
+        $integration = app(IntegrationCatalog::class)->get($log === 'zgw' ? 'zgw-zaken' : 'selectielijst-api');
+
+        $row(['status_code' => 200, 'failed' => false]);
+        $row(['status_code' => 404, 'failed' => true]);
+        $row(['status_code' => 409, 'failed' => true]);
+        $row(['status_code' => 422, 'failed' => true]);
+
+        $status = app(IntegrationStatusReader::class)->status($integration);
+
+        expect($status->requests)->toBe(4)
+            ->and($status->failures)->toBe(0)
+            ->and($status->otherClientErrors)->toBe(3)
+            ->and($status->health())->toBe(IntegrationHealth::Healthy);
+    })->with(['zgw', 'integration']);
+
+    it('counts 401, 403, 429 and 5xx as failures', function (string $log) {
+        $row = $log === 'zgw' ? 'statusZgwRow' : 'statusIntegrationRow';
+        $integration = app(IntegrationCatalog::class)->get($log === 'zgw' ? 'zgw-zaken' : 'selectielijst-api');
+
+        foreach ([401, 403, 429, 500, 502] as $code) {
+            $row(['status_code' => $code, 'failed' => true]);
+        }
+
+        $status = app(IntegrationStatusReader::class)->status($integration);
+
+        expect($status->failures)->toBe(5)
+            ->and($status->otherClientErrors)->toBe(0)
+            ->and($status->health())->toBe(IntegrationHealth::Failing);
+    })->with(['zgw', 'integration']);
+
+    it('marks degraded from a 5% failure share, and healthy just below it', function (string $log, int $successes, IntegrationHealth $health) {
+        $row = $log === 'zgw' ? 'statusZgwRow' : 'statusIntegrationRow';
+        $integration = app(IntegrationCatalog::class)->get($log === 'zgw' ? 'zgw-zaken' : 'selectielijst-api');
+
+        $row(['status_code' => 503, 'failed' => true]);
+        foreach (range(1, $successes) as $i) {
+            $row(['status_code' => 200, 'failed' => false]);
+        }
+
+        $status = app(IntegrationStatusReader::class)->status($integration);
+
+        expect($status->failures)->toBe(1)
+            ->and($status->health())->toBe($health);
+    })->with([
+        'zgw 1 of 20 is 5%' => ['zgw', 19, IntegrationHealth::Degraded],
+        'zgw 1 of 21 is 4.8%' => ['zgw', 20, IntegrationHealth::Healthy],
+        'integration 1 of 20 is 5%' => ['integration', 19, IntegrationHealth::Degraded],
+        'integration 1 of 21 is 4.8%' => ['integration', 20, IntegrationHealth::Healthy],
+    ]);
+
+    it('takes the threshold from config', function () {
+        config(['integrations.status_degraded_percentage' => 50]);
+
+        expect((new IntegrationStatus(logged: true, requests: 3, failures: 1))->health())->toBe(IntegrationHealth::Healthy)
+            ->and((new IntegrationStatus(logged: true, requests: 2, failures: 1))->health())->toBe(IntegrationHealth::Degraded);
+    });
+
+    it('marks degraded on a single connection failure, also below the threshold', function (string $log) {
+        $row = $log === 'zgw' ? 'statusZgwRow' : 'statusIntegrationRow';
+        $integration = app(IntegrationCatalog::class)->get($log === 'zgw' ? 'zgw-zaken' : 'selectielijst-api');
+
+        $row(['status_code' => null, 'failed' => true] + ($log === 'zgw' ? [] : ['connection_failed' => true]));
+        foreach (range(1, 40) as $i) {
+            $row(['status_code' => 200, 'failed' => false]);
+        }
+
+        $status = app(IntegrationStatusReader::class)->status($integration);
+
+        expect($status->connectionFailures)->toBe(1)
+            ->and($status->failures)->toBe(1)
+            ->and($status->health())->toBe(IntegrationHealth::Degraded);
+    })->with(['zgw', 'integration']);
 
     it('reports healthy and failing', function () {
         statusIntegrationRow([]);

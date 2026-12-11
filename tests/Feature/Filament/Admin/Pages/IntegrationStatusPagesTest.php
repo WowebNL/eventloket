@@ -133,7 +133,23 @@ describe('versions and status on the detail page', function () {
 
         livewire(ViewIntegration::class, ['integration' => 'kadaster-bestuurlijke-gebieden'])
             ->assertSee(__('admin/integrations.health.no_traffic'))
-            ->assertSee(__('admin/integrations.status.no_success'));
+            ->assertSee('Geen geslaagde aanvraag in de afgelopen 30 dagen');
+    });
+
+    it('shows other 4xx answers apart and keeps a low failure share healthy', function () {
+        statusPagesAdmin();
+
+        foreach ([200, 200, 404, 404, 422, ...array_fill(0, 20, 200), 500] as $code) {
+            IntegrationRequestLog::create([
+                'integration' => 'objects-api', 'method' => 'GET', 'host' => 'objects.example.test', 'path' => '/',
+                'status_code' => $code, 'failed' => $code >= 400, 'connection_failed' => false, 'created_at' => now(),
+            ]);
+        }
+
+        livewire(ViewIntegration::class, ['integration' => 'objects-api'])
+            ->assertSee(__('admin/integrations.health.healthy'))
+            ->assertSee('3,8% mislukt (1 van 26)')
+            ->assertSee(__('admin/integrations.detail.fields.other_client_errors'));
     });
 
     it('says there is no status for an integration without a log', function () {

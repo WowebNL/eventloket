@@ -31,6 +31,19 @@ final class IntegrationStatusReader
      */
     public const WINDOW_HOURS = 24;
 
+    /**
+     * How far back the last successful request is looked up, in days.
+     */
+    public const LAST_SUCCESS_DAYS = 30;
+
+    /**
+     * Client errors that count as a failure: they point at the credential or
+     * at throttling, not at an answer of the domain. See IntegrationStatus.
+     *
+     * @var list<int>
+     */
+    public const FAILURE_CLIENT_STATUSES = [401, 403, 429];
+
     public function status(Integration $integration): IntegrationStatus
     {
         if ($integration->hasRequestLog()) {
@@ -151,21 +164,33 @@ final class IntegrationStatusReader
     {
         $since = now()->subHours(self::WINDOW_HOURS);
 
-        $requests = (clone $query)->where('created_at', '>=', $since)->count();
-        $failures = $requests === 0
-            ? 0
-            : (clone $query)->where('created_at', '>=', $since)->where('failed', true)->count();
+        $problems = implode(', ', self::FAILURE_CLIENT_STATUSES);
 
+        $counts = (clone $query)
+            ->toBase()
+            ->where('created_at', '>=', $since)
+            ->selectRaw('count(*) as requests')
+            ->selectRaw("sum(case when status_code is null or status_code >= 500 or status_code in ({$problems}) then 1 else 0 end) as failures")
+            ->selectRaw('sum(case when status_code is null then 1 else 0 end) as connection_failures')
+            ->selectRaw("sum(case when status_code >= 400 and status_code < 500 and status_code not in ({$problems}) then 1 else 0 end) as other_client_errors")
+            ->first();
+
+        // A response below 400, within a bounded window so the lookup stays
+        // on the created_at index even when nothing succeeded.
         $lastSuccess = (clone $query)
-            ->where('failed', false)->latest()
+            ->where('created_at', '>=', now()->subDays(self::LAST_SUCCESS_DAYS))
+            ->where('status_code', '<', 400)
+            ->latest()
             ->limit(1)
             ->value('created_at');
 
         return new IntegrationStatus(
             logged: true,
-            requests: $requests,
-            failures: $failures,
+            requests: (int) ($counts->requests ?? 0),
+            failures: (int) ($counts->failures ?? 0),
             lastSuccessAt: $lastSuccess !== null ? Carbon::parse($lastSuccess) : null,
+            connectionFailures: (int) ($counts->connection_failures ?? 0),
+            otherClientErrors: (int) ($counts->other_client_errors ?? 0),
         );
     }
 }
