@@ -31,7 +31,6 @@ return [
         'name' => 'Naam',
         'category' => 'Categorie',
         'standard' => 'Standaard',
-        'version' => 'Versie',
         'address' => 'Adres',
         'scope' => 'Bereik',
     ],
@@ -49,7 +48,6 @@ return [
     ],
 
     'detail' => [
-        'back' => 'Terug naar koppelingen',
         'view_zgw_log' => 'Bekijk het ZGW-logboek',
         'sections' => [
             'general' => 'Algemeen',
