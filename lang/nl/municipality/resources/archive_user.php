@@ -10,6 +10,7 @@ return [
         ],
         'role' => [
             'label' => 'Rol',
+            'without_right' => 'Geen archiefrecht in deze gemeente',
         ],
         'archive_role' => [
             'label' => 'Archiefrecht',
@@ -44,10 +45,28 @@ return [
                 'title' => 'Uitnodiging verstuurd',
             ],
         ],
+        'group' => [
+            'tooltip' => 'Meer acties',
+        ],
+        'grant' => [
+            'label' => 'Archiefrecht geven',
+            'submit' => 'Archiefrecht geven',
+            'notification' => 'Archiefrecht gegeven',
+        ],
+        'change_role' => [
+            'label' => 'Andere rol geven',
+            'description' => 'Het account krijgt een andere rol in deze gemeente, bijvoorbeeld behandelaar, en staat daarna bij de behandelaars of beheerders. Een archiefrecht blijft behouden.',
+            'submit' => 'Rol wijzigen',
+            'other_municipality' => 'Dit account hoort ook bij een andere gemeente. Een rol geldt in alle gemeenten van het account, dus die kan hier niet worden gewijzigd.',
+            'notification' => 'Rol gewijzigd',
+        ],
         'revoke' => [
             'label' => 'Archiefrecht intrekken',
-            'description' => 'De gebruiker verliest het archiefrecht in deze gemeente. Een eigen rol, zoals behandelaar, blijft behouden. Een archiefmedewerker zonder andere rol wordt ook van de gemeente losgekoppeld.',
+            'label_without_right' => 'Uit gemeente verwijderen',
+            'description' => 'De gebruiker verliest het archiefrecht in deze gemeente. De eigen rol, zoals behandelaar, blijft behouden.',
+            'description_archivist' => 'Een archiefmedewerker heeft geen andere rol in deze gemeente en wordt daarom van de gemeente losgekoppeld. Het account staat daarna niet meer in de lijsten van deze gemeente en kan alleen met een nieuwe uitnodiging terugkomen. Moet deze persoon in de gemeente blijven met een andere functie, gebruik dan eerst Andere rol geven.',
             'notification' => 'Archiefrecht ingetrokken',
+            'notification_without_right' => 'Uit gemeente verwijderd',
         ],
     ],
 
