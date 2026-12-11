@@ -95,7 +95,7 @@
                     rows: 8,
                     fl: 'id weergavenaam centroide_ll',
                 });
-                fetch('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?' + params)
+                fetch(@js(\App\Services\LocatieserverService::freeSearchUrl()) + '?' + params)
                     .then(r => {
                         if (!r.ok) throw new Error('PDOK HTTP ' + r.status);
                         return r.json();

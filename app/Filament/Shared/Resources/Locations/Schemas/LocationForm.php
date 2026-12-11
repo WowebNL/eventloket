@@ -3,6 +3,7 @@
 namespace App\Filament\Shared\Resources\Locations\Schemas;
 
 use App\Filament\Forms\Components\BasemapMap;
+use App\Services\LocatieserverService;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -111,7 +112,7 @@ class LocationForm
         try {
             // Call PDOK Locatieserver API
             $response = Http::timeout(10)
-                ->get('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free', [
+                ->get(LocatieserverService::freeSearchUrl(), [
                     'q' => "postcode:$postalCode+AND+huisnummer:$houseNumber",
                     'rows' => 1,
                 ]);
