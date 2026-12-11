@@ -22,8 +22,10 @@ use Throwable;
  * status code and is marked as failed.
  *
  * The connection is the configured ZGW connection whose base URL matches the
- * request best; when none does, the shared "main" connection. A logging
- * failure must never break the originating request.
+ * request best. When none does, or when several connections share that best
+ * base URL (so it cannot be told which one sent the request), the row goes to
+ * the shared "main" connection, which only platform administrators see. A
+ * logging failure must never break the originating request.
  */
 class LogZgwConnectionFailure
 {
@@ -58,8 +60,8 @@ class LogZgwConnectionFailure
 
     private function connectionFor(string $url): string
     {
-        $best = ZgwConnectionResolver::DEFAULT_CONNECTION;
         $bestLength = -1;
+        $bestNames = [];
         $candidate = rtrim($url, '/').'/';
 
         foreach ((array) config('zgw.connections', []) as $name => $connection) {
@@ -70,15 +72,24 @@ class LogZgwConnectionFailure
 
                 $baseUrl = rtrim(trim($baseUrl), '/').'/';
 
-                // Strictly longer only: on a tie the earlier connection (main
-                // comes first) keeps it.
-                if (str_starts_with($candidate, $baseUrl) && strlen($baseUrl) > $bestLength) {
-                    $best = (string) $name;
-                    $bestLength = strlen($baseUrl);
+                if (! str_starts_with($candidate, $baseUrl)) {
+                    continue;
+                }
+
+                $length = strlen($baseUrl);
+
+                if ($length > $bestLength) {
+                    $bestLength = $length;
+                    $bestNames = [(string) $name];
+                } elseif ($length === $bestLength) {
+                    $bestNames[] = (string) $name;
                 }
             }
         }
 
-        return $best;
+        $bestNames = array_values(array_unique($bestNames));
+
+        // Ambiguous or unknown: never attribute the row to one municipality.
+        return count($bestNames) === 1 ? $bestNames[0] : ZgwConnectionResolver::DEFAULT_CONNECTION;
     }
 }

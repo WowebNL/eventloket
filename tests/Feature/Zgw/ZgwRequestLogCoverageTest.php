@@ -117,3 +117,24 @@ it('does not write a ZGW log row for a connection failure outside ZGW', function
     expect(ZgwRequestLog::count())->toBe(0)
         ->and(IntegrationRequestLog::sole()->integration)->toBe('selectielijst-api');
 });
+
+it('writes a connection failure to main when several municipality connections share the best base url', function () {
+    $first = Municipality::factory()->create();
+    $second = Municipality::factory()->create();
+
+    foreach ([$first, $second] as $municipality) {
+        config()->set("zgw.connections.gemeente_{$municipality->id}", array_replace_recursive(config('zgw.connections.main'), [
+            'urls' => ['zaken' => 'https://shared.example.test/zaken/api/v1/'],
+        ]));
+    }
+
+    Http::fake(['*' => Http::failedConnection()]);
+
+    expect(fn () => Http::get('https://shared.example.test/zaken/api/v1/zaken/0b7e0a4c'))
+        ->toThrow(ConnectionException::class);
+
+    $log = ZgwRequestLog::sole();
+
+    expect($log->connection)->toBe('main')
+        ->and($log->municipality_id)->toBeNull();
+});
