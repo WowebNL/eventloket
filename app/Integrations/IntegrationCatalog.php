@@ -13,8 +13,9 @@ use InvalidArgumentException;
  * here. Config that nothing reads any more is not an integration and is left
  * out rather than shown as "not in use".
  *
- * ZGW component versions per release follow the release matrix of the ZGW
- * client package; the main connection's release is config('zgw.connections.main.version').
+ * ZGW component versions per release follow the release overview of the ZGW
+ * standard (https://vng-realisatie.github.io/gemma-zaken/standaard/); the
+ * main connection's release is config('zgw.connections.main.version').
  */
 final class IntegrationCatalog
 {
@@ -59,7 +60,7 @@ final class IntegrationCatalog
             self::zgwApi('catalogi', 'ZGW Catalogi API', ['1.5' => '1.3.1', '1.6' => '1.3.2', '1.7' => '1.3.3']),
             self::zgwApi('documenten', 'ZGW Documenten API', ['1.5' => '1.5.0', '1.6' => '1.6.0', '1.7' => '1.7.0']),
             self::zgwApi('besluiten', 'ZGW Besluiten API', ['1.5' => '1.0.2', '1.6' => '1.1.0', '1.7' => '1.1.0']),
-            self::zgwApi('notificaties', 'ZGW Notificaties API', ['1.5' => '1.0.1', '1.6' => '1.0.1', '1.7' => '1.0.1'], withOpenZaakFallback: false),
+            self::zgwApi('notificaties', 'ZGW Notificaties API', ['1.5' => '1.0.0', '1.6' => '1.0.1', '1.7' => '1.0.1'], withOpenZaakFallback: false),
 
             new Integration(
                 key: 'zgw-notificaties-webhook',
@@ -67,7 +68,7 @@ final class IntegrationCatalog
                 direction: IntegrationDirection::Incoming,
                 scope: IntegrationScope::PerMunicipality,
                 standard: 'ZGW Notificaties API',
-                versionsByZgwRelease: ['1.5' => '1.0.1', '1.6' => '1.0.1', '1.7' => '1.0.1'],
+                versionsByZgwRelease: ['1.5' => '1.0.0', '1.6' => '1.0.1', '1.7' => '1.0.1'],
                 documentation: [
                     'standard' => 'https://vng-realisatie.github.io/gemma-zaken/standaard/notificaties/',
                     'implementation' => 'https://open-notificaties.readthedocs.io/en/latest/',

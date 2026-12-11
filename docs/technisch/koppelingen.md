@@ -35,8 +35,8 @@ De ZGW-koppelingen volgen de ZGW-release van de verbinding: voor de hoofdverbind
 | Catalogi API | 1.3.1 | 1.3.2 | 1.3.3 |
 | Documenten API | 1.5.0 | 1.6.0 | 1.7.0 |
 | Besluiten API | 1.0.2 | 1.1.0 | 1.1.0 |
-| Notificaties API (abonnementen) | 1.0.1 | 1.0.1 | 1.0.1 |
-| Notificaties (inkomend) | 1.0.1 | 1.0.1 | 1.0.1 |
+| Notificaties API (abonnementen) | 1.0.0 | 1.0.1 | 1.0.1 |
+| Notificaties (inkomend) | 1.0.0 | 1.0.1 | 1.0.1 |
 
 Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adres `OPENZAAK_URL` met het standaardpad van die API erachter (bijvoorbeeld `/zaken/api/v1/`). De Notificaties API heeft die terugval niet.
 
@@ -139,7 +139,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 
 - **Categorie:** ZGW
 - **Standaard:** ZGW Notificaties API
-- **Verwachte versie:** 1.0.1 bij ZGW 1.5, 1.0.1 bij ZGW 1.6, 1.0.1 bij ZGW 1.7
+- **Verwachte versie:** 1.0.0 bij ZGW 1.5, 1.0.1 bij ZGW 1.6, 1.0.1 bij ZGW 1.7
 - **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Hoofdverbinding en per gemeente. De hoofdverbinding wordt ingesteld met de variabelen hieronder; een gemeente met een eigen verbinding legt die vast in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md).
 - **Logboek:** Ja, in het [ZGW-logboek](../functionaliteiten/zgw-koppelingbeheer.md#12-het-zgw-logboek).
@@ -161,7 +161,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 
 - **Categorie:** ZGW
 - **Standaard:** ZGW Notificaties API
-- **Verwachte versie:** 1.0.1 bij ZGW 1.5, 1.0.1 bij ZGW 1.6, 1.0.1 bij ZGW 1.7
+- **Verwachte versie:** 1.0.0 bij ZGW 1.5, 1.0.1 bij ZGW 1.6, 1.0.1 bij ZGW 1.7
 - **Richting:** Inkomend: dit systeem roept Eventloket aan
 - **Bereik:** Hoofdverbinding en per gemeente. Een gemeente met een eigen verbinding legt die vast in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md).
 - **Logboek:** Ja, in het [ZGW-logboek](../functionaliteiten/zgw-koppelingbeheer.md#12-het-zgw-logboek), met de methode NOTIFY.
