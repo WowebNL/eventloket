@@ -15,8 +15,9 @@ use Illuminate\Support\Facades\Route;
 // `open-notifications/listen` is a ZGW webhook and independent of OF.
 Route::post('/open-notifications/listen', [OpenNotificationsController::class, 'listen'])
     ->middleware([
-        // Runs first, ahead of anything that touches the database. The limit
-        // and the reasoning behind it live with the named limiter in
+        // Runs first, ahead of the authentication and the processing; a
+        // refused call writes at most one log row per source per minute. The
+        // limit and the reasoning behind it live with the named limiter in
         // AppServiceProvider.
         'throttle:open-notifications',
         // Runs ahead of the scope check so it can observe (and log) auth, scope

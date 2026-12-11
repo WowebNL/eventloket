@@ -129,7 +129,8 @@ class AppServiceProvider extends ServiceProvider
         Carbon::mixin(new CarbonBusinessDaysMixin);
 
         // Bounds how often a single client address can reach the public Open
-        // Notificaties webhook, ahead of anything that touches the database. The
+        // Notificaties webhook, ahead of the authentication and the processing;
+        // a refused call writes at most one log row per source per minute. The
         // limit of 120 calls per minute is an assumption, not a measurement:
         // legitimate traffic comes in bursts when many objects change at once,
         // and this is meant to sit well above such a burst. Revisit it once real
