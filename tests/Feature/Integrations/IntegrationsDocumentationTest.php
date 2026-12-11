@@ -16,6 +16,12 @@ covers(
 const INTEGRATIONS_DOCS_SENTINEL = 'https://sentinel.invalid';
 
 /**
+ * Hosts of public services whose default address may appear on the page. A
+ * default that points at an installation of the application never belongs here.
+ */
+const INTEGRATIONS_DOCS_PUBLIC_HOSTS = ['api.pdok.nl', 'service.pdok.nl', 'selectielijst.openzaak.nl'];
+
+/**
  * Evaluates a config file the way the framework does at boot, so the result
  * follows the environment as it is set at this moment.
  */
@@ -181,12 +187,13 @@ it('names environment variables that really set the config value, in order', fun
 
                 $context = "{$integration->key}: {$variable} for {$configKeys[$slug]}";
 
+                // Compared as a boolean, so a failure never prints the value:
+                // a local config can hold a real secret here.
                 if ($position === 0) {
-                    expect($value)->toBe(INTEGRATIONS_DOCS_SENTINEL, $context);
+                    expect($value === INTEGRATIONS_DOCS_SENTINEL)->toBeTrue($context);
                 } else {
                     // A fallback may add a path to the variable (OPENZAAK_URL).
-                    expect($value)->toBeString($context)
-                        ->and(str_starts_with((string) $value, INTEGRATIONS_DOCS_SENTINEL))->toBeTrue($context);
+                    expect(is_string($value) && str_starts_with($value, INTEGRATIONS_DOCS_SENTINEL))->toBeTrue($context);
                 }
             }
         }
@@ -197,7 +204,9 @@ it('documents a public default only for an address, and only the one in config',
     foreach (integrationsDocsCatalog() as $integration) {
         foreach ($integration->publicDefaults as $slug => $default) {
             expect(array_key_exists($slug, $integration->addressKeys))->toBeTrue("{$integration->key}: {$slug} is no showable address")
-                ->and(parse_url($default, PHP_URL_SCHEME))->toBe('https', "{$integration->key}: {$default}");
+                ->and(parse_url($default, PHP_URL_SCHEME))->toBe('https', "{$integration->key}: {$default}")
+                ->and(in_array(parse_url($default, PHP_URL_HOST), INTEGRATIONS_DOCS_PUBLIC_HOSTS, true))
+                ->toBeTrue("{$integration->key}: {$default} is not on the list of public services");
 
             $value = integrationsDocsWithEnvironment(
                 array_fill_keys($integration->environment[$slug] ?? [], null),
