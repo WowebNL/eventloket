@@ -9,7 +9,7 @@ return [
         'created_at' => ['label' => 'Tijdstip'],
         'method' => ['label' => 'Methode'],
         'resource' => ['label' => 'Resource'],
-        'status_code' => ['label' => 'Status'],
+        'status_code' => ['label' => 'Status', 'no_response' => 'Geen verbinding'],
         'user' => ['label' => 'Gebruiker'],
         'municipality' => ['label' => 'Gemeente', 'placeholder' => 'Algemeen'],
         'connection' => ['label' => 'Connectie'],

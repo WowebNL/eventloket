@@ -9,6 +9,7 @@ use App\Filament\Admin\Resources\ApplicationResource\Pages\ListApplications;
 use App\Livewire\PersistTableStateHook;
 use App\Models\Export;
 use App\Models\Import;
+use App\Services\Notificaties\WebhookRejectionLog;
 use App\Services\Zgw\ZgwConnectionResolver;
 use App\Support\CarbonBusinessDaysMixin;
 use App\Support\Uploads\DocumentUploadType;
@@ -143,11 +144,14 @@ class AppServiceProvider extends ServiceProvider
                     'path' => $request->path(),
                 ]);
 
+                WebhookRejectionLog::throttled($request);
+
                 return response()->json(['message' => 'Too Many Attempts.'], 429, $headers);
             }));
 
-        // NotifySlackOfFailedJob, LogZgwRequest and LogZgwErrorResponse are
-        // registered automatically by Laravel's event discovery (they live in
+        // NotifySlackOfFailedJob, LogZgwRequest, LogZgwErrorResponse,
+        // LogZgwConnectionFailure and LogIntegrationRequest are registered
+        // automatically by Laravel's event discovery (they live in
         // app/Listeners and type-hint their event). Registering them manually
         // here as well would fire each listener twice, so we rely on discovery
         // only.

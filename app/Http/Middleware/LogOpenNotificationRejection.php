@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Models\ZgwWebhookIngressState;
 use App\Models\ZgwWebhookToken;
 use App\Services\Notificaties\StaticWebhookTokenIssuer;
+use App\Services\Notificaties\WebhookRejectionLog;
 use App\Services\Notificaties\WebhookTokenIssuer;
 use Closure;
 use Illuminate\Http\Request;
@@ -27,6 +28,9 @@ use Throwable;
  * and 422 (a host-rule / SSRF-guard or payload validation failure). Only metadata
  * is logged (source IP, user agent, path, status); request bodies and URLs are
  * never logged because ZGW query filters can carry personal data.
+ *
+ * Every rejection also gets a row in the ZGW request log, next to the accepted
+ * notifications, so the logboek shows refused deliveries too.
  *
  * A rejection that arrived with a credential this application issued is also
  * counted on the ingress state, so a standing refusal becomes visible to the
@@ -62,6 +66,8 @@ class LogOpenNotificationRejection
             ]);
 
             $this->countAgainstIngress($request, $response->getStatusCode());
+
+            WebhookRejectionLog::rejected($request, $response->getStatusCode());
         }
 
         return $response;
