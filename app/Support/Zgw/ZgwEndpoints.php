@@ -51,7 +51,6 @@ final class ZgwEndpoints
             config('openzaak.documenten_base_url'),
             config('openzaak.besluiten_base_url'),
             config('openzaak.catalogi_url'),
-            config('openzaak.openklant.url'),
             config('openzaak.objectsapi.url'),
         ];
 
