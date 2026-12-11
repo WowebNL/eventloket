@@ -16,6 +16,8 @@ Do not include personal data, credentials or production data in a report. Use sy
 
 The [README](README.md) explains how to run the application with Laravel Sail. To run the complete set of ZGW components locally, see [docs/technisch/lokale-ontwikkelomgeving.md](docs/technisch/lokale-ontwikkelomgeving.md).
 
+The external systems the application exchanges data with are listed in [docs/technisch/koppelingen.md](docs/technisch/koppelingen.md), with their standard, the expected version and the environment variables behind each address. That page is generated from the integrations catalog in `app/Integrations/IntegrationCatalog.php` with `php artisan integrations:docs`, and a test fails when it no longer matches the catalog.
+
 Activate the Git hooks of this repository once:
 
 ```bash
