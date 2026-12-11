@@ -15,7 +15,10 @@ final class DisplayUrl
     {
         $value = trim((string) $value);
 
-        if ($value === '') {
+        // A backslash or a control character makes parse_url read a different
+        // host than a browser or HTTP client would, so the shown address could
+        // point somewhere else than the one in use. Show nothing instead.
+        if ($value === '' || preg_match('/[\x00-\x1f\x7f\\\\]/', $value) === 1) {
             return null;
         }
 

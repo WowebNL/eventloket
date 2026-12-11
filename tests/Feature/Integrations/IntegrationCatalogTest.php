@@ -136,6 +136,8 @@ it('reduces a configured address to what may be shown', function (?string $value
     'empty' => ['', null],
     'null' => [null, null],
     'not a url' => ['user:pass@', null],
+    'backslash before user info' => ['https://host.example.test\\@other.example.test/x', null],
+    'control character' => ["https://api.example.test/x\ty", null],
 ]);
 
 it('knows the incoming notification endpoint', function () {
