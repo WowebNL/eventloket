@@ -2,6 +2,7 @@
 
 namespace App\Support\Archiving;
 
+use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Throwable;
 
@@ -16,10 +17,15 @@ class DestructionReportFormatter
 {
     /**
      * A calendar date stored as "Y-m-d" (such as the archiefactiedatum),
-     * shown as "d-m-Y".
+     * shown as "d-m-Y". A date object, as a model cast gives it, is shown the
+     * same way.
      */
     public static function date(mixed $value): string
     {
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('d-m-Y');
+        }
+
         $text = self::text($value);
 
         if (preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $text, $matches) !== 1
@@ -32,10 +38,15 @@ class DestructionReportFormatter
 
     /**
      * A moment stored as an ISO 8601 date-time (such as destroyed_at), shown
-     * as "d-m-Y H:i" in the offset it was stored with.
+     * as "d-m-Y H:i" in the offset it was stored with. A date object is
+     * shown the same way.
      */
     public static function dateTime(mixed $value): string
     {
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('d-m-Y H:i');
+        }
+
         $text = self::text($value);
 
         // An empty value must stay empty: parsing it would give the current time.

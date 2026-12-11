@@ -1,9 +1,17 @@
 <?php
 
 use App\Support\Archiving\DestructionReportFormatter;
+use Illuminate\Support\Carbon;
 
 test('a date is shown as day-month-year', function () {
     expect(DestructionReportFormatter::date('2024-01-31'))->toBe('31-01-2024');
+});
+
+test('a date object is shown in the same form as a stored value', function () {
+    $moment = Carbon::parse('2026-03-05 14:07:00');
+
+    expect(DestructionReportFormatter::date($moment))->toBe('05-03-2026')
+        ->and(DestructionReportFormatter::dateTime($moment))->toBe('05-03-2026 14:07');
 });
 
 test('a date that is not a calendar date is shown as stored', function (mixed $value, string $expected) {

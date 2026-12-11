@@ -547,11 +547,15 @@
             // happens before the shapes are replaced below, so for a shape
             // above the vertex cap it would already hang the tab. Hand it no
             // shapes in that case; the code below draws them without editing.
+            // Hand it no shapes either when there is nothing to draw, such as
+            // the empty collection left after the last shape was removed:
+            // attach() fits the map to what it drew, Leaflet throws on the
+            // bounds of nothing, and the map would never finish starting.
             const _origGetGeoJson = _self.getGeoJson;
             _self.getGeoJson = function () {
                 const geojson = _origGetGeoJson.call(this);
 
-                return exceedsEditCap(geojson) ? null : geojson;
+                return (countVertices(geojson) === 0 || exceedsEditCap(geojson)) ? null : geojson;
             };
 
             attach($refs.map);

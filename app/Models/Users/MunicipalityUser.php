@@ -111,16 +111,58 @@ class MunicipalityUser extends User implements FilamentUser, HasTenants
     }
 
     /**
-     * Users holding an archive right in the given municipality, whatever their
-     * role.
+     * The archive team of the given municipality: users holding an archive
+     * right there, plus archivists linked to it without one. An archivist
+     * has no other function, so without a right they would otherwise be in
+     * no user list at all and could not be given a right or role again.
      */
     #[Scope]
-    protected function archivists(Builder $query, int $municipalityId): void
+    protected function archiveTeam(Builder $query, int $municipalityId): void
     {
-        $query->whereHas('municipalities', function (Builder $query) use ($municipalityId): void {
-            $query->where('municipalities.id', $municipalityId)
-                ->whereNotNull('municipality_user.archive_role');
+        $query->where(function (Builder $query) use ($municipalityId): void {
+            $query->whereHas('municipalities', function (Builder $query) use ($municipalityId): void {
+                $query->where('municipalities.id', $municipalityId)
+                    ->whereNotNull('municipality_user.archive_role');
+            })->orWhere(function (Builder $query) use ($municipalityId): void {
+                $query->where('role', Role::Archivist)
+                    ->whereHas('municipalities', function (Builder $query) use ($municipalityId): void {
+                        $query->where('municipalities.id', $municipalityId);
+                    });
+            });
         });
+    }
+
+    /**
+     * Record in the activity log that this account was removed from a
+     * municipality. The link lives on the municipality_user pivot, which the
+     * model's own activity logging does not see, and it decides which
+     * municipality the account works in, so every removal is recorded, also
+     * when no archive right was held. The causer is the logged in user.
+     */
+    public function recordMunicipalityRemoval(int $municipalityId, ?ArchiveRole $previousArchiveRole): void
+    {
+        activity()
+            ->performedOn($this)
+            ->causedBy(auth()->user())
+            ->event('municipality_membership_removed')
+            ->withProperties([
+                'municipality_id' => $municipalityId,
+                'archive_role' => $previousArchiveRole?->value,
+            ])
+            ->log('Removed from municipality.');
+    }
+
+    /**
+     * Whether this account belongs to no municipality other than the given
+     * one. A role holds in every municipality of the account, so only then
+     * can an admin of that municipality change it without changing what the
+     * account may do elsewhere.
+     */
+    public function belongsOnlyToMunicipality(int $municipalityId): bool
+    {
+        return $this->municipalities()
+            ->where('municipalities.id', '!=', $municipalityId)
+            ->doesntExist();
     }
 
     #[Scope]
