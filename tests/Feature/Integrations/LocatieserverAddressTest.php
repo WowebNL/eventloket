@@ -76,4 +76,12 @@ it('derives an origin only from a url with scheme and host', function (string $u
     ['http://localhost:8080/x', 'http://localhost:8080'],
     ['not a url', ''],
     ['//no-scheme.example.test/x', ''],
+    ['https://[::1]:8443/x', 'https://[::1]:8443'],
+    'injected directive' => ['https://a.test; frame-ancestors *', ''],
+    'space and wildcard' => ['https://a.test *', ''],
+    'wildcard host' => ['https://*', ''],
+    'wildcard subdomain' => ['https://*.a.test', ''],
+    'tab in host' => ["https://a.test\tb", ''],
+    'other scheme' => ['ftp://a.test', ''],
+    'javascript scheme' => ['javascript://a.test', ''],
 ]);

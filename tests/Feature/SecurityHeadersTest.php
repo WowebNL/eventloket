@@ -145,3 +145,13 @@ test('CSP connect-src widens nothing for an unparsable Locatieserver URL', funct
 
     expect($csp)->toContain("connect-src 'self';");
 });
+
+test('CSP connect-src ignores a Locatieserver URL that is not a plain origin', function () {
+    Config::set('services.locatieserver.base_url', 'https://a.test; frame-ancestors *');
+
+    $csp = $this->get('/up')->headers->get('Content-Security-Policy');
+
+    expect($csp)->toContain("connect-src 'self';")
+        ->and(substr_count($csp, 'frame-ancestors'))->toBe(1)
+        ->and($csp)->toContain("frame-ancestors 'none'");
+});
