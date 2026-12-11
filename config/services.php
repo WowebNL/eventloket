@@ -29,21 +29,14 @@ return [
     ],
 
     'slack' => [
-        'notifications' => [
-            'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
-            'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
-        ],
         'horizon_webhook_url' => env('HORIZON_SLACK_WEBHOOK_URL'),
     ],
 
     'open_forms' => [
-        'base_url' => env('OPEN_FORMS_BASE_URL'),
-        'main_form_uuid' => env('OPEN_FORMS_MAIN_FORM_UUID'),
-        'main_form_slug' => env('OPEN_FORMS_FORM_SLUG', 'evenementformulier-poc-kopie-a6efc0'),
-        'prefill_object_type_url' => env('OPEN_FORMS_PREFILL_OBJECT_TYPE_URL'),
-        'prefill_object_type_version' => env('OPEN_FORMS_PREFILL_OBJECT_TYPE_VERSION', '1'),
+        // Author name of documents added while a zaak is being created. A
+        // new-document notification for a document by this author does not
+        // notify users.
         'auteur_name' => env('OPEN_FORMS_AUTEUR_NAME', 'Aanvrager'),
-        'admin_token' => env('OPEN_FORMS_ADMIN_TOKEN'),
     ],
 
     'kadaster' => [
