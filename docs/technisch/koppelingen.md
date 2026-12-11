@@ -27,7 +27,7 @@ Staan er bij een adres meer variabelen, dan geldt de eerste die gezet is.
 
 ## ZGW-versies per release
 
-De ZGW-koppelingen volgen de ZGW-release van de verbinding: voor de hoofdverbinding de variabele `ZGW_VERSION`, voor een gemeente met een eigen verbinding de release die in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md) is gekozen. Per release verwacht het Eventloket deze versies:
+De ZGW-koppelingen volgen de ZGW-release van de verbinding: voor de hoofdverbinding de variabele `ZGW_VERSION`, voor een gemeente met een eigen verbinding de release die in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md) is gekozen. Per release verwacht Eventloket deze versies:
 
 | Koppeling | ZGW 1.5 | ZGW 1.6 | ZGW 1.7 |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** ZGW
 - **Standaard:** ZGW Zaken API
 - **Verwachte versie:** 1.5.1 bij ZGW 1.5, 1.6.0 bij ZGW 1.6, 1.7.0 bij ZGW 1.7
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Hoofdverbinding en per gemeente. De hoofdverbinding wordt ingesteld met de variabelen hieronder; een gemeente met een eigen verbinding legt die vast in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md).
 - **Logboek:** Ja, in het [ZGW-logboek](../functionaliteiten/zgw-koppelingbeheer.md#12-het-zgw-logboek).
 
@@ -71,7 +71,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** ZGW
 - **Standaard:** ZGW Catalogi API
 - **Verwachte versie:** 1.3.1 bij ZGW 1.5, 1.3.2 bij ZGW 1.6, 1.3.3 bij ZGW 1.7
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Hoofdverbinding en per gemeente. De hoofdverbinding wordt ingesteld met de variabelen hieronder; een gemeente met een eigen verbinding legt die vast in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md).
 - **Logboek:** Ja, in het [ZGW-logboek](../functionaliteiten/zgw-koppelingbeheer.md#12-het-zgw-logboek).
 
@@ -94,7 +94,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** ZGW
 - **Standaard:** ZGW Documenten API
 - **Verwachte versie:** 1.5.0 bij ZGW 1.5, 1.6.0 bij ZGW 1.6, 1.7.0 bij ZGW 1.7
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Hoofdverbinding en per gemeente. De hoofdverbinding wordt ingesteld met de variabelen hieronder; een gemeente met een eigen verbinding legt die vast in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md).
 - **Logboek:** Ja, in het [ZGW-logboek](../functionaliteiten/zgw-koppelingbeheer.md#12-het-zgw-logboek).
 
@@ -118,7 +118,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** ZGW
 - **Standaard:** ZGW Besluiten API
 - **Verwachte versie:** 1.0.2 bij ZGW 1.5, 1.1.0 bij ZGW 1.6, 1.1.0 bij ZGW 1.7
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Hoofdverbinding en per gemeente. De hoofdverbinding wordt ingesteld met de variabelen hieronder; een gemeente met een eigen verbinding legt die vast in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md).
 - **Logboek:** Ja, in het [ZGW-logboek](../functionaliteiten/zgw-koppelingbeheer.md#12-het-zgw-logboek).
 
@@ -140,13 +140,13 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** ZGW
 - **Standaard:** ZGW Notificaties API
 - **Verwachte versie:** 1.0.1 bij ZGW 1.5, 1.0.1 bij ZGW 1.6, 1.0.1 bij ZGW 1.7
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Hoofdverbinding en per gemeente. De hoofdverbinding wordt ingesteld met de variabelen hieronder; een gemeente met een eigen verbinding legt die vast in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md).
 - **Logboek:** Ja, in het [ZGW-logboek](../functionaliteiten/zgw-koppelingbeheer.md#12-het-zgw-logboek).
 
 **Wat wordt er uitgewisseld**
 
-- Het abonnement van het Eventloket registreren, controleren, bijwerken en verwijderen.
+- Het abonnement van Eventloket registreren, controleren, bijwerken en verwijderen.
 
 **Adressen**
 
@@ -162,7 +162,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** ZGW
 - **Standaard:** ZGW Notificaties API
 - **Verwachte versie:** 1.0.1 bij ZGW 1.5, 1.0.1 bij ZGW 1.6, 1.0.1 bij ZGW 1.7
-- **Richting:** Inkomend: dit systeem roept het Eventloket aan
+- **Richting:** Inkomend: dit systeem roept Eventloket aan
 - **Bereik:** Hoofdverbinding en per gemeente. Een gemeente met een eigen verbinding legt die vast in het [koppelingbeheer](../functionaliteiten/zgw-koppelingbeheer.md).
 - **Logboek:** Ja, in het [ZGW-logboek](../functionaliteiten/zgw-koppelingbeheer.md#12-het-zgw-logboek), met de methode NOTIFY.
 
@@ -173,7 +173,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 
 **Adressen**
 
-- Adres van het Eventloket waarop meldingen binnenkomen: pad `/api/open-notifications/listen`
+- Adres van Eventloket waarop meldingen binnenkomen: pad `/api/open-notifications/listen`
 
 **Documentatie**
 
@@ -185,7 +185,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** PDOK en Kadaster
 - **Standaard:** PDOK Locatieserver
 - **Verwachte versie:** v3.1
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Globaal
 - **Logboek:** Ja, in het koppelingenlogboek.
 
@@ -213,7 +213,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** PDOK en Kadaster
 - **Standaard:** OGC API Features
 - **Verwachte versie:** v1
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Globaal
 - **Logboek:** Ja, in het koppelingenlogboek.
 
@@ -234,7 +234,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** PDOK en Kadaster
 - **Standaard:** WMTS
 - **Verwachte versie:** v2.0
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Globaal
 - **Logboek:** Nee.
 
@@ -261,7 +261,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** Overig
 - **Standaard:** Objects API
 - **Verwachte versie:** Niet vastgelegd
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Globaal
 - **Logboek:** Ja, in het koppelingenlogboek.
 
@@ -282,7 +282,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** Overig
 - **Standaard:** Selectielijst API
 - **Verwachte versie:** v1
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Globaal
 - **Logboek:** Ja, in het koppelingenlogboek.
 
@@ -303,7 +303,7 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** Overig
 - **Standaard:** Slack incoming webhook
 - **Verwachte versie:** Niet vastgelegd
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Globaal
 - **Logboek:** Ja, in het koppelingenlogboek.
 
@@ -326,13 +326,13 @@ Is voor een ZGW API de eigen variabele van het adres niet gezet, dan is het adre
 - **Categorie:** Overig
 - **Standaard:** SMTP
 - **Verwachte versie:** Niet vastgelegd
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Globaal
 - **Logboek:** Nee.
 
 **Wat wordt er uitgewisseld**
 
-- Alle e-mail die het Eventloket verstuurt.
+- Alle e-mail die Eventloket verstuurt.
 
 **Adressen**
 
@@ -352,7 +352,7 @@ Voor deze koppeling is geen documentatie van een standaard.
 - **Categorie:** Overig
 - **Standaard:** Geen
 - **Verwachte versie:** Niet vastgelegd
-- **Richting:** Uitgaand: het Eventloket roept dit systeem aan
+- **Richting:** Uitgaand: Eventloket roept dit systeem aan
 - **Bereik:** Globaal
 - **Logboek:** Nee.
 

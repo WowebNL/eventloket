@@ -43,7 +43,9 @@ final class IntegrationsDocumentation
             App::setLocale($previous);
         }
 
-        return implode("\n", $lines)."\n";
+        // The screen texts in the lang file say "het Eventloket"; the docs name
+        // the product without the article.
+        return str_replace('het Eventloket', 'Eventloket', implode("\n", $lines)."\n");
     }
 
     /**
@@ -121,7 +123,7 @@ final class IntegrationsDocumentation
         $lines = [
             '## ZGW-versies per release',
             '',
-            'De ZGW-koppelingen volgen de ZGW-release van de verbinding: voor de hoofdverbinding de variabele `ZGW_VERSION`, voor een gemeente met een eigen verbinding de release die in het [koppelingbeheer]('.self::ZGW_GUIDE.') is gekozen. Per release verwacht het Eventloket deze versies:',
+            'De ZGW-koppelingen volgen de ZGW-release van de verbinding: voor de hoofdverbinding de variabele `ZGW_VERSION`, voor een gemeente met een eigen verbinding de release die in het [koppelingbeheer]('.self::ZGW_GUIDE.') is gekozen. Per release verwacht Eventloket deze versies:',
             '',
             '| Koppeling | '.implode(' | ', array_map(static fn (string $release): string => "ZGW {$release}", $releases)).' |',
             '| --- |'.str_repeat(' --- |', count($releases)),
