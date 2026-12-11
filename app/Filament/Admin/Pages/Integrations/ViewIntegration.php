@@ -433,24 +433,23 @@ class ViewIntegration extends Page implements HasTable
                 TextColumn::make('version')
                     ->label(__('admin/integrations.detail.municipalities.columns.version'))
                     ->placeholder((string) config('zgw.connections.main.version')),
-                TextColumn::make('expected_version')
-                    ->label(__('admin/integrations.detail.municipalities.columns.expected_version'))
-                    ->state(fn (MunicipalityZgwConnection $record): ?string => $this->connectionVersions($record)['expected'] ?? null)
-                    ->placeholder('—')
-                    ->visible($integration->zgwApi !== null),
                 TextColumn::make('observed_version')
                     ->label(__('admin/integrations.detail.municipalities.columns.observed_version'))
                     ->state(fn (MunicipalityZgwConnection $record): ?string => $this->connectionVersions($record)['observed'] ?? null)
                     ->placeholder(__('admin/integrations.version.not_observed'))
                     ->color(fn (MunicipalityZgwConnection $record): ?string => ($this->connectionVersions($record)['differs'] ?? false) ? 'warning' : null)
                     ->icon(fn (MunicipalityZgwConnection $record): ?Heroicon => ($this->connectionVersions($record)['differs'] ?? false) ? Heroicon::OutlinedExclamationTriangle : null)
+                    ->description(fn (MunicipalityZgwConnection $record): ?string => ($expected = $this->connectionVersions($record)['expected'] ?? null) !== null
+                        ? __('admin/integrations.version.expected', ['version' => $expected])
+                        : null)
                     ->visible($integration->zgwApi !== null),
                 TextColumn::make('health')
                     ->label(__('admin/integrations.detail.municipalities.columns.health'))
                     ->state(fn (MunicipalityZgwConnection $record): string => $this->connectionStatus($record)->health()->getLabel())
                     ->badge()
                     ->color(fn (MunicipalityZgwConnection $record): string => $this->connectionStatus($record)->health()->getColor())
-                    ->description(fn (MunicipalityZgwConnection $record): ?string => $this->connectionStatus($record)->summary())
+                    ->description(fn (MunicipalityZgwConnection $record): ?string => $this->connectionStatus($record)->shortSummary())
+                    ->tooltip(fn (MunicipalityZgwConnection $record): ?string => $this->connectionStatus($record)->summary())
                     ->visible($integration->zgwApi !== null),
                 TextColumn::make('status')
                     ->label(__('admin/integrations.detail.municipalities.columns.status'))

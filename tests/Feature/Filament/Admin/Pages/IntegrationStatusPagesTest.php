@@ -106,7 +106,7 @@ describe('versions and status on the overview', function () {
             ->assertSee(__('admin/integrations.health.healthy'))
             ->assertSee(__('admin/integrations.health.no_traffic'))
             ->assertSee(__('admin/integrations.health.not_logged'))
-            ->assertSee('100,0% mislukt (1 van 1)');
+            ->assertSee('100,0% mislukt (1/1)');
     });
 });
 
@@ -154,7 +154,7 @@ describe('versions and status on the detail page', function () {
             ->assertSee(__('admin/integrations.version.differs', ['expected' => '1.5.1']));
     });
 
-    it('shows the expected and observed version and the status per municipality connection', function () {
+    it('shows the observed version next to the expected one and the status per municipality connection', function () {
         statusPagesAdmin();
         config(['zgw.connections.main.version' => '1.5']);
         $connection = MunicipalityZgwConnection::factory()->create(['version' => '1.6']);
@@ -169,7 +169,7 @@ describe('versions and status on the detail page', function () {
 
         livewire(ViewIntegration::class, ['integration' => 'zgw-zaken'])
             ->assertCanSeeTableRecords([$connection])
-            ->assertTableColumnStateSet('expected_version', '1.6.0', $connection)
+            ->assertSee(__('admin/integrations.version.expected', ['version' => '1.6.0']))
             ->assertTableColumnStateSet('observed_version', '1.6.0', $connection)
             ->assertTableColumnStateSet('health', __('admin/integrations.health.failing'), $connection);
     });

@@ -49,6 +49,22 @@ final readonly class IntegrationStatus
     }
 
     /**
+     * The error rate in a few words, for narrow places such as a table cell.
+     */
+    public function shortSummary(): ?string
+    {
+        if (! $this->logged || $this->requests === 0) {
+            return null;
+        }
+
+        return __('admin/integrations.status.error_rate_short', [
+            'rate' => number_format((float) $this->errorRate(), 1, ',', '.'),
+            'failures' => $this->failures,
+            'requests' => $this->requests,
+        ]);
+    }
+
+    /**
      * One line for people: the error rate and the last successful request.
      */
     public function summary(): ?string

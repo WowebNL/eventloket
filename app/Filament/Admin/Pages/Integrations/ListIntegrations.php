@@ -91,14 +91,17 @@ class ListIntegrations extends Page implements HasTable
                 TextColumn::make('observed_version')
                     ->label(__('admin/integrations.columns.observed_version'))
                     ->placeholder('—')
-                    ->color(fn (array $record): ?string => $record['version_differs'] ? 'warning' : null)
+                    ->color(fn (array $record): ?string => $record['main_version_differs'] ? 'warning' : null)
                     ->icon(fn (array $record): ?Heroicon => $record['version_differs'] ? Heroicon::OutlinedExclamationTriangle : null)
-                    ->description(fn (array $record): ?string => $record['version_note']),
+                    ->iconColor('warning')
+                    ->description(fn (array $record): ?string => $record['version_note'])
+                    ->wrap(),
                 TextColumn::make('health')
                     ->label(__('admin/integrations.columns.status'))
                     ->badge()
                     ->color(fn (array $record): string => $record['health_color'])
-                    ->description(fn (array $record): ?string => $record['status_summary']),
+                    ->description(fn (array $record): ?string => $record['error_rate'])
+                    ->tooltip(fn (array $record): ?string => $record['status_summary']),
                 TextColumn::make('scope')
                     ->label(__('admin/integrations.columns.scope')),
                 TextColumn::make('address')
@@ -143,10 +146,12 @@ class ListIntegrations extends Page implements HasTable
                     ? null
                     : ($main['observed'] ?? __('admin/integrations.version.not_observed')),
                 'version_differs' => $differs,
+                'main_version_differs' => $main['differs'] ?? false,
                 'version_note' => self::versionNote($main, $differs),
                 'health' => $health->getLabel(),
                 'health_color' => $health->getColor(),
                 'status_summary' => $status->summary(),
+                'error_rate' => $status->shortSummary(),
             ];
         }
 

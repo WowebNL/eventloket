@@ -47,6 +47,7 @@ return [
 
     'status' => [
         'error_rate' => ':rate% mislukt (:failures van :requests)',
+        'error_rate_short' => ':rate% mislukt (:failures/:requests)',
         'last_success' => 'laatst geslaagd :time',
         'no_success' => 'nog geen geslaagde aanvraag',
     ],
@@ -55,6 +56,7 @@ return [
         'differs' => 'Wijkt af van de verwachte versie :expected',
         'differs_somewhere' => 'Wijkt af bij een of meer verbindingen',
         'not_observed' => 'Nog niet waargenomen',
+        'expected' => 'verwacht :version',
         'not_applicable' => 'Niet van toepassing',
         'observed_at' => 'gezien :time',
     ],
@@ -153,7 +155,6 @@ return [
                 'connection' => 'Verbinding',
                 'address' => 'Adres',
                 'version' => 'ZGW-release',
-                'expected_version' => 'Verwachte versie',
                 'observed_version' => 'Waargenomen versie',
                 'health' => 'Verkeer (24 uur)',
                 'status' => 'Status',
