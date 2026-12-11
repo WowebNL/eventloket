@@ -59,7 +59,7 @@ final class IntegrationCatalog
             self::zgwApi('catalogi', 'ZGW Catalogi API', ['1.5' => '1.3.1', '1.6' => '1.3.2', '1.7' => '1.3.3']),
             self::zgwApi('documenten', 'ZGW Documenten API', ['1.5' => '1.5.0', '1.6' => '1.6.0', '1.7' => '1.7.0']),
             self::zgwApi('besluiten', 'ZGW Besluiten API', ['1.5' => '1.0.2', '1.6' => '1.1.0', '1.7' => '1.1.0']),
-            self::zgwApi('notificaties', 'ZGW Notificaties API', ['1.5' => '1.0.1', '1.6' => '1.0.1', '1.7' => '1.0.1']),
+            self::zgwApi('notificaties', 'ZGW Notificaties API', ['1.5' => '1.0.1', '1.6' => '1.0.1', '1.7' => '1.0.1'], withOpenZaakFallback: false),
 
             new Integration(
                 key: 'zgw-notificaties-webhook',
@@ -88,6 +88,8 @@ final class IntegrationCatalog
                 ],
                 addressKeys: ['base_url' => 'services.locatieserver.base_url'],
                 usedFromBrowser: true,
+                environment: ['base_url' => ['LOCATIESERVER_BASE_URL']],
+                publicDefaults: ['base_url' => 'https://api.pdok.nl/bzk/locatieserver'],
             ),
 
             new Integration(
@@ -101,6 +103,8 @@ final class IntegrationCatalog
                     'api' => 'https://api.pdok.nl/kadaster/bestuurlijkegebieden/ogc/v1/',
                 ],
                 addressKeys: ['base_url' => 'services.kadaster.base_url'],
+                environment: ['base_url' => ['KADASTER_BASE_URL']],
+                publicDefaults: ['base_url' => 'https://api.pdok.nl/kadaster'],
             ),
 
             new Integration(
@@ -116,6 +120,8 @@ final class IntegrationCatalog
                 addressKeys: ['tiles' => 'maps.tiles.url'],
                 mapTiles: true,
                 usedFromBrowser: true,
+                environment: ['tiles' => ['MAP_TILES_URL']],
+                publicDefaults: ['tiles' => 'https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png'],
             ),
 
             new Integration(
@@ -128,6 +134,7 @@ final class IntegrationCatalog
                     'implementation' => 'https://objects-and-objecttypes-api.readthedocs.io/en/stable/',
                 ],
                 addressKeys: ['base_url' => 'openzaak.objectsapi.url'],
+                environment: ['base_url' => ['OBJECTSAPI_URL']],
             ),
 
             new Integration(
@@ -141,6 +148,8 @@ final class IntegrationCatalog
                     'api' => 'https://selectielijst.openzaak.nl/api/v1/schema/',
                 ],
                 addressKeys: ['base_url' => 'services.selectielijst.base_url'],
+                environment: ['base_url' => ['SELECTIELIJST_API_BASE_URL']],
+                publicDefaults: ['base_url' => 'https://selectielijst.openzaak.nl/api/v1/'],
             ),
 
             new Integration(
@@ -157,6 +166,10 @@ final class IntegrationCatalog
                     'failed_jobs_webhook' => 'services.slack.horizon_webhook_url',
                     'log_channel_webhook' => 'logging.channels.slack.url',
                 ],
+                environment: [
+                    'failed_jobs_webhook' => ['HORIZON_SLACK_WEBHOOK_URL'],
+                    'log_channel_webhook' => ['LOG_SLACK_WEBHOOK_URL'],
+                ],
             ),
 
             new Integration(
@@ -170,6 +183,10 @@ final class IntegrationCatalog
                     'mailer' => 'mail.default',
                 ],
                 informational: true,
+                environment: [
+                    'smtp_host' => ['MAIL_HOST'],
+                    'mailer' => ['MAIL_MAILER'],
+                ],
             ),
 
             new Integration(
@@ -180,15 +197,22 @@ final class IntegrationCatalog
                 // The DSN carries the project key.
                 secretKeys: ['dsn' => 'sentry.dsn'],
                 informational: true,
+                environment: ['dsn' => ['SENTRY_LARAVEL_DSN', 'SENTRY_DSN']],
             ),
         ];
     }
 
     /**
+     * The main connection's base URL of a ZGW API comes from its own variable,
+     * or else from OPENZAAK_URL plus the standard path of the API; only the
+     * Notificaties API has no such fallback (see config/zgw.php).
+     *
      * @param  array<string, string>  $versions  ZGW release => component version
      */
-    private static function zgwApi(string $api, string $standard, array $versions): Integration
+    private static function zgwApi(string $api, string $standard, array $versions, bool $withOpenZaakFallback = true): Integration
     {
+        $variable = 'ZGW_'.strtoupper($api).'_BASE_URL';
+
         return new Integration(
             key: "zgw-{$api}",
             category: IntegrationCategory::Zgw,
@@ -202,6 +226,7 @@ final class IntegrationCatalog
             ],
             addressKeys: ['base_url' => "zgw.connections.main.urls.{$api}"],
             zgwApi: $api,
+            environment: ['base_url' => $withOpenZaakFallback ? [$variable, 'OPENZAAK_URL'] : [$variable]],
         );
     }
 }

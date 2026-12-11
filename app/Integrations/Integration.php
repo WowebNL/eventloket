@@ -19,6 +19,10 @@ use Illuminate\Support\Facades\Route;
  * a platform administrator (a base URL, a host). Secret keys hold a value that
  * is a credential or carries one (a webhook URL with a token in its path, a
  * DSN); for those only whether they are set is ever exposed.
+ *
+ * For the generated documentation the catalog also names the environment
+ * variables behind each config key, and the default address when that default
+ * is a public service. Values from the environment are never part of it.
  */
 final readonly class Integration
 {
@@ -27,6 +31,8 @@ final readonly class Integration
      * @param  array<string, string>  $addressKeys  label slug => config key holding a showable address
      * @param  array<string, string>  $secretKeys  label slug => config key holding a secret value
      * @param  array<string, string>  $versionsByZgwRelease  ZGW release => component version
+     * @param  array<string, list<string>>  $environment  label slug => names of the environment variables that set it, the first one set wins
+     * @param  array<string, string>  $publicDefaults  label slug => default address of a public service, used when no environment variable is set
      */
     public function __construct(
         public string $key,
@@ -44,6 +50,8 @@ final readonly class Integration
         public bool $informational = false,
         public bool $mapTiles = false,
         public bool $usedFromBrowser = false,
+        public array $environment = [],
+        public array $publicDefaults = [],
     ) {}
 
     public function name(): string
