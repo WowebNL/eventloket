@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\Route;
 Route::post('/open-notifications/listen', [OpenNotificationsController::class, 'listen'])
     ->middleware([
         // Runs first, ahead of the authentication and the processing; a
-        // refused call writes at most one log row per source per minute. The
-        // limit and the reasoning behind it live with the named limiter in
-        // AppServiceProvider.
+        // refused call that carries our own credential writes at most one log
+        // row per source per minute. The limit and the reasoning behind it live
+        // with the named limiter in AppServiceProvider.
         'throttle:open-notifications',
         // Runs ahead of the scope check so it can observe (and log) auth, scope
         // and host-rule rejections raised by the middleware and validation that

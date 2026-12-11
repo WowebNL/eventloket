@@ -56,12 +56,30 @@ final class WebhookRejectionLog
         }
     }
 
+    /**
+     * A throttled call is refused ahead of the authentication, so it is checked
+     * here. A call without a bearer token is dropped before anything else. The
+     * window is claimed before the credential is looked up, which keeps a flood
+     * to one lookup per source per minute; a window first claimed by a call with
+     * an unknown credential from the same address as our sender is then left
+     * without a row, which only an address shared with a prober would cause.
+     */
     public static function throttled(Request $request): void
     {
         try {
+            $bearer = $request->bearerToken();
+
+            if (! is_string($bearer) || $bearer === '') {
+                return;
+            }
+
             $key = 'zgw-webhook-throttle-logged:'.hash('sha256', (string) $request->ip());
 
             if (! Cache::add($key, true, self::THROTTLE_WINDOW_SECONDS)) {
+                return;
+            }
+
+            if (! IssuedWebhookCredential::presentedBy($request)) {
                 return;
             }
         } catch (Throwable $e) {

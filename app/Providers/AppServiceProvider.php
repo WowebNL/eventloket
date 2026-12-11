@@ -130,13 +130,14 @@ class AppServiceProvider extends ServiceProvider
 
         // Bounds how often a single client address can reach the public Open
         // Notificaties webhook, ahead of the authentication and the processing;
-        // a refused call writes at most one log row per source per minute. The
-        // limit of 120 calls per minute is an assumption, not a measurement:
-        // legitimate traffic comes in bursts when many objects change at once,
-        // and this is meant to sit well above such a burst. Revisit it once real
-        // delivery volumes are known. A refused call is logged, so a limit that
-        // turns out too low shows up in the application log rather than only at
-        // the sender. Only the address and the path are logged, never a header.
+        // a refused call that carries our own credential writes at most one log
+        // row per source per minute. The limit of 120 calls per minute is an
+        // assumption, not a measurement: legitimate traffic comes in bursts when
+        // many objects change at once, and this is meant to sit well above such
+        // a burst. Revisit it once real delivery volumes are known. A refused
+        // call is logged, so a limit that turns out too low shows up in the
+        // application log rather than only at the sender. Only the address and
+        // the path are logged, never a header.
         RateLimiter::for('open-notifications', fn (Request $request): Limit => Limit::perMinute(120)
             ->by($request->ip())
             ->response(function (Request $request, array $headers) {
