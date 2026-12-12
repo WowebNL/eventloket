@@ -410,6 +410,19 @@
             };
             window.addEventListener('map-fly-to', flyToHandler);
 
+            // The writes of every map on the page that are still running, see
+            // the save queue below. The wizard waits for them before it moves
+            // to another step, so the step is checked against what the maps
+            // show.
+            const mapSaveQueue = window.mapSaveQueue || (window.mapSaveQueue = {
+                running: new Set(),
+                async settled() {
+                    while (this.running.size > 0) {
+                        await Promise.allSettled(Array.from(this.running));
+                    }
+                },
+            });
+
             // Vertex editing puts a marker on every vertex and between every
             // pair of them, and turning it on costs more than linear time in
             // the number of vertices. A long route (for example read from a
@@ -793,29 +806,93 @@
                     });
                     features.push(...unresolvedFeatures);
 
-                    return features;
+                    // A shape drawn here has empty properties as an object,
+                    // and the server echoes them back as an empty list. Send
+                    // them as a list, so the echo equals what was sent and
+                    // Livewire has no difference to merge into the state.
+                    return features.map((feature) => (feature
+                        && feature.properties
+                        && !Array.isArray(feature.properties)
+                        && Object.keys(feature.properties).length === 0)
+                        ? { ...feature, properties: [] }
+                        : feature);
                 };
 
-                // Write the shapes on this map to _expectedStatePath.
-                const syncToState = async () => {
+                // Write the shapes on this map to _expectedStatePath, once.
+                // Resolves with the fingerprint of what was written, after the
+                // server answered and Livewire merged the answer into the state.
+                const writeState = async () => {
                     const features = collectFeatures();
-                    renderedGeoJson = fingerprint({ type: 'FeatureCollection', features });
+                    const written = fingerprint({ type: 'FeatureCollection', features });
+                    renderedGeoJson = written;
                     const current = $wire.get(_expectedStatePath) || {};
                     const center = map.getCenter();
-                    // Map::make() heeft geen ->live(), dus Filament rendert
-                    // het veld met wire:model.deferred. Daardoor markeert
-                    // $wire.set wel dirty maar commit niet automatisch — we
-                    // moeten zelf $commit() aanroepen + await zodat de
-                    // polygon écht naar de server is gegaan vóór de
-                    // volgende test-actie (reload, navigatie, etc.).
-                    $wire.set(_expectedStatePath, {
-                        ...current,
-                        lat: current.lat ?? center.lat,
-                        lng: current.lng ?? center.lng,
-                        zoom: map.getZoom(),
-                        geojson: { type: 'FeatureCollection', features },
-                    });
-                    await $wire.$commit();
+                    // The field is not live, so the state is committed here
+                    // and awaited: the shapes have then reached the server
+                    // before anything that depends on them (a reload, the
+                    // next step).
+                    await Promise.allSettled([
+                        $wire.set(_expectedStatePath, {
+                            ...current,
+                            lat: current.lat ?? center.lat,
+                            lng: current.lng ?? center.lng,
+                            zoom: map.getZoom(),
+                            geojson: { type: 'FeatureCollection', features },
+                        }),
+                        $wire.$commit(),
+                    ]);
+
+                    return written;
+                };
+
+                // Save queue: one write of this map at a time.
+                //
+                // Livewire merges the answer to a request into the state where
+                // the server differs from what was sent. A change made on the
+                // map while that request runs (a shape erased, a point
+                // removed) would be undone by that merge and never sent: the
+                // pending update holds the same object the merge patches.
+                // So a change during a write only marks the map as changed,
+                // and once the write is answered the map is written again, in
+                // full, as it is then. The last write always holds what the
+                // organiser sees.
+                //
+                // Shapes that reach the state from the server while this map
+                // writes (a route read from an uploaded file) win over a
+                // change still waiting here: the map is redrawn from the
+                // state once the writes are done.
+                let writing = null;
+                let writeAgain = false;
+                const syncToState = () => {
+                    if (writing) {
+                        writeAgain = true;
+
+                        return writing;
+                    }
+                    writing = (async () => {
+                        try {
+                            do {
+                                writeAgain = false;
+                                const written = await writeState();
+                                const state = $wire.get(_expectedStatePath) || {};
+                                if (writeAgain && fingerprint(state.geojson || emptyGeoJson) !== written) {
+                                    writeAgain = false;
+                                }
+                            } while (writeAgain);
+                        } finally {
+                            writing = null;
+                        }
+                        // The state watcher skips the echo of these writes;
+                        // compare once now, so a change from the server is
+                        // still drawn.
+                        await redrawFromState();
+                    })();
+                    const queued = writing;
+                    const release = () => mapSaveQueue.running.delete(queued);
+                    mapSaveQueue.running.add(queued);
+                    queued.then(release, release);
+
+                    return queued;
                 };
 
                 // Set up further down on a map with route controls.
@@ -918,7 +995,12 @@
                         fitPending = true;
                     }
                 };
-                $wire.watch(_expectedStatePath, redrawFromState);
+                // While this map writes, the state holds the echo of its own
+                // writes; the save queue compares once more when it is done.
+                $wire.watch(_expectedStatePath, () => {
+                    if (writing) return;
+                    redrawFromState();
+                });
 
                 // Route controls. A map that only draws lines (routes) is
                 // driven by buttons under the map instead of the Geoman
