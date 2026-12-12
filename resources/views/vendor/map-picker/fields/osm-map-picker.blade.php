@@ -777,8 +777,8 @@
                 };
                 let renderedGeoJson = fingerprint(wireGeoJson);
 
-                // Sync onze FeatureGroup naar _expectedStatePath.
-                const syncToState = async () => {
+                // The shapes on this map as the features of the state.
+                const collectFeatures = () => {
                     const features = [];
                     fg.eachLayer((layer) => {
                         if (layer.toGeoJSON) {
@@ -792,6 +792,13 @@
                         }
                     });
                     features.push(...unresolvedFeatures);
+
+                    return features;
+                };
+
+                // Write the shapes on this map to _expectedStatePath.
+                const syncToState = async () => {
+                    const features = collectFeatures();
                     renderedGeoJson = fingerprint({ type: 'FeatureCollection', features });
                     const current = $wire.get(_expectedStatePath) || {};
                     const center = map.getCenter();
@@ -878,7 +885,7 @@
                 // whenever the geometries in the state differ from what this
                 // map last drew or wrote itself.
                 let watchRound = 0;
-                $wire.watch(_expectedStatePath, async () => {
+                const redrawFromState = async () => {
                     const state = $wire.get(_expectedStatePath) || {};
                     const wireState = state.geojson || emptyGeoJson;
                     const incoming = fingerprint(wireState);
@@ -910,7 +917,8 @@
                     } else {
                         fitPending = true;
                     }
-                });
+                };
+                $wire.watch(_expectedStatePath, redrawFromState);
 
                 // Route controls. A map that only draws lines (routes) is
                 // driven by buttons under the map instead of the Geoman
