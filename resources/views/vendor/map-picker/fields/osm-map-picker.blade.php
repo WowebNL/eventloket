@@ -534,7 +534,16 @@
             const _origCreateMap = _self.createMap;
             _self.createMap = function (el) {
                 _origCreateMap.call(this, el);
-                el.__leafletMap = this.map;
+                // this.map is read through Alpine's reactive proxy. Hand the
+                // code below the plain Leaflet map instead. Layers added
+                // through the proxy keep it as their _map, and Leaflet's
+                // off() then never finds a listener registered with a plain
+                // context: Geoman's snapping registers one on layerremove
+                // while a vertex is dragged and cannot remove it afterwards,
+                // so every later removal of a layer throws.
+                el.__leafletMap = (window.Alpine && typeof window.Alpine.raw === 'function')
+                    ? window.Alpine.raw(this.map)
+                    : this.map;
             };
 
             // KRITIEK: dotswan's setCoordinates doet
