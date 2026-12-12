@@ -180,11 +180,12 @@ class ServiceFetcher
         $input = $this->locationCheckInput($state, $authoritativeAddresses);
 
         if (! $input->hasAnyInput()) {
-            // Everything the check would weigh sits in a kind the organiser
-            // dropped, so an earlier response — the copied event's, or the one
-            // from before the kind was unticked — is about a location that is
-            // no longer asked for. Leaving it standing keeps its municipality
-            // in the choice list, where it can still be submitted.
+            // No ticked kind holds a location while a location field holds a
+            // value: the organiser dropped a kind, or erased the last area or
+            // route. An earlier response (the copied event's, or the one from
+            // before the change) is then about a location that is no longer
+            // there. Leaving it standing keeps its municipality in the choice
+            // list, where it can still be submitted, and on the screen.
             //
             // A reactive run leaves out addresses whose municipality is not
             // known yet, so its empty input alone does not prove there is no
@@ -192,7 +193,7 @@ class ServiceFetcher
             // Weigh it the authoritative way before wiping anything.
             $remaining = $authoritativeAddresses ? $input : $this->locationCheckInput($state, true);
 
-            if (! $remaining->hasAnyInput() && LocationKinds::hasDroppedAnswers($state)) {
+            if (! $remaining->hasAnyInput() && LocationKinds::holdsAnyAnswer($state)) {
                 $state->setVariable('inGemeentenResponse', null);
             }
 

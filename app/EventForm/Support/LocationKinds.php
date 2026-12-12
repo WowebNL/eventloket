@@ -82,15 +82,17 @@ final class LocationKinds
     }
 
     /**
-     * Does an unticked kind still hold an answer? That is the leftover state
-     * described above: an address, area or route the organiser dropped but
-     * that nothing removed. Anything derived from the location fields while
-     * this is true was computed over more than the organiser is asking for.
+     * Does any location field hold a value, whether its kind is ticked or not?
+     *
+     * A map the organiser drew on keeps a value after its last area or route
+     * was erased: its position and an empty collection of shapes. The field of
+     * an unticked kind keeps its answer as well (see above). Fields the
+     * organiser never filled in are empty.
      */
-    public static function hasDroppedAnswers(FormState $state): bool
+    public static function holdsAnyAnswer(FormState $state): bool
     {
-        foreach (self::FIELD_BY_KIND as $kind => $field) {
-            if (! self::isSelected($state, $kind) && ! empty($state->get($field))) {
+        foreach (self::FIELD_BY_KIND as $field) {
+            if (! empty($state->get($field))) {
                 return true;
             }
         }
