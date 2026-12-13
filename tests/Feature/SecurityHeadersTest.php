@@ -127,3 +127,31 @@ test('testing HTTP requests are not redirected to HTTPS', function () {
 
     $response->assertStatus(200);
 });
+
+test('CSP connect-src follows the configured Locatieserver', function () {
+    Config::set('services.locatieserver.base_url', 'https://locatieserver.example.test:8443/bzk/locatieserver');
+
+    $csp = $this->get('/up')->headers->get('Content-Security-Policy');
+
+    expect($csp)
+        ->toContain("connect-src 'self' https://locatieserver.example.test:8443;")
+        ->not->toContain('https://api.pdok.nl');
+});
+
+test('CSP connect-src widens nothing for an unparsable Locatieserver URL', function () {
+    Config::set('services.locatieserver.base_url', 'not a url');
+
+    $csp = $this->get('/up')->headers->get('Content-Security-Policy');
+
+    expect($csp)->toContain("connect-src 'self';");
+});
+
+test('CSP connect-src ignores a Locatieserver URL that is not a plain origin', function () {
+    Config::set('services.locatieserver.base_url', 'https://a.test; frame-ancestors *');
+
+    $csp = $this->get('/up')->headers->get('Content-Security-Policy');
+
+    expect($csp)->toContain("connect-src 'self';")
+        ->and(substr_count($csp, 'frame-ancestors'))->toBe(1)
+        ->and($csp)->toContain("frame-ancestors 'none'");
+});

@@ -41,9 +41,10 @@ class EligibleZaak
     }
 
     /**
-     * Snapshot attributes for a DestructionListItem.
+     * Snapshot attributes for a DestructionListItem, with the readable
+     * selectielijst reference when one was looked up.
      */
-    public function toItemAttributes(): array
+    public function toItemAttributes(?SelectielijstReference $selectielijstReference = null): array
     {
         return [
             'zaak_id' => $this->zaak->id,
@@ -59,6 +60,7 @@ class EligibleZaak
             'selectielijst_categorie' => $this->selectielijstCategorie,
             'bewaartermijn' => $this->bewaartermijn,
             'brondatum_archiefprocedure' => $this->brondatumArchiefprocedure,
+            ...SelectielijstReference::itemAttributes($selectielijstReference),
         ];
     }
 }

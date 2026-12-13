@@ -51,7 +51,7 @@ class DestructionReportResource extends Resource
                     ->badge(),
                 TextEntry::make('destruction_date')
                     ->label(__('municipality/resources/destruction_report.columns.destruction_date.label'))
-                    ->dateTime(),
+                    ->dateTime(config('app.datetime_format')),
                 TextEntry::make('destruction_method')
                     ->label(__('municipality/resources/destruction_report.columns.destruction_method.label')),
                 TextEntry::make('coordinator_name')
@@ -106,7 +106,7 @@ class DestructionReportResource extends Resource
                     ->badge(),
                 TextColumn::make('destruction_date')
                     ->label(__('municipality/resources/destruction_report.columns.destruction_date.label'))
-                    ->dateTime()
+                    ->dateTime(config('app.datetime_format'))
                     ->sortable(),
                 TextColumn::make('coordinator_name')
                     ->label(__('municipality/resources/destruction_report.columns.coordinator_name.label')),

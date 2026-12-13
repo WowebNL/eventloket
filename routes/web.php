@@ -1,6 +1,7 @@
 <?php
 
 use App\EventForm\Persistence\Draft;
+use App\EventForm\State\FormState;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentZipController;
 use App\Livewire\AcceptInvites\AcceptAdminInvite;
@@ -134,6 +135,28 @@ if (app()->environment(['local', 'testing'])) {
 
         return response()->json(['ok' => true, 'deleted' => $deleted]);
     })->name('test.reset-draft')->withoutMiddleware([PreventRequestForgery::class]);
+
+    // Test-only: give the organiser a new draft with the given answers that
+    // opens on the given step. The seed has no municipality boundaries, so a
+    // scenario cannot click through to the permit steps; this puts the draft
+    // there directly. Returns the draft id.
+    Route::post('/_test/seed-draft-on-step', function (Request $request) {
+        $user = User::where('email', (string) $request->input('email', ''))->first();
+        $organisation = $user?->organisations()->first();
+        $values = $request->input('values', []);
+        if (! $user || ! $organisation || ! is_array($values)) {
+            return response()->json(['ok' => false, 'reason' => 'user, organisation or values missing'], 422);
+        }
+
+        $draft = Draft::create([
+            'user_id' => $user->id,
+            'organisation_id' => $organisation->id,
+            'state' => (new FormState(values: $values))->toSnapshot(),
+            'current_step_key' => (string) $request->input('step', ''),
+        ]);
+
+        return response()->json(['ok' => true, 'draft' => $draft->id]);
+    })->name('test.seed-draft-on-step')->withoutMiddleware([PreventRequestForgery::class]);
 
     // Test-only: create a Zaak with a form_state_snapshot like the backfill
     // command produces (legacy mapped fields plus the map as geojson), so a

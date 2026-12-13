@@ -51,7 +51,10 @@
             @endif
 
             <div class="mt-4 flex items-center justify-end space-x-4">
-                {{ $this->attachAction }}
+                {{-- Rendering an action does not check its visibility, so a hidden action would still show. --}}
+                @if ($this->attachAction->isVisible())
+                    {{ $this->attachAction }}
+                @endif
 
                 <x-filament::button type="submit" icon="heroicon-o-paper-airplane">
                     {{ __('Bericht versturen') }}

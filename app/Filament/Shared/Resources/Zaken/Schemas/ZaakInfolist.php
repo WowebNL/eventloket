@@ -235,7 +235,7 @@ class ZaakInfolist
             TextEntry::make('reference_data.resultaat')
                 ->label(__('resources/zaak.columns.resultaat.label'))
                 ->visible(function (Zaak $record) {
-                    if (empty($record->reference_data->resultaat)) {
+                    if (! $record->isClosed()) {
                         return false;
                     }
                     $user = auth()->user();

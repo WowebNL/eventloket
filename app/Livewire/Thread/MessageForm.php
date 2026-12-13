@@ -159,6 +159,9 @@ class MessageForm extends Component implements HasActions, HasSchemas
             ->label('Bestand bijvoegen')
             ->icon('heroicon-o-paper-clip')
             ->color('gray')
+            // Both options write a document to the zaak in ZGW, which a closed
+            // zaak no longer takes.
+            ->hidden(fn (): bool => $zaak->isClosed())
             ->schema([
                 ToggleButtons::make('type')
                     ->hiddenLabel()
@@ -216,6 +219,10 @@ class MessageForm extends Component implements HasActions, HasSchemas
             ])
             ->action(function (array $data, Action $action) {
                 $this->authorize('post-message', $this->thread);
+
+                // A new file on this route does not go through the upload
+                // policy, so the closed state is checked here for both options.
+                abort_if($this->thread->zaak->isClosed(), 403);
 
                 if ($data['type'] === 'new') {
                     $document = UploadDocumentAction::uploadDocument($data, $this->thread->zaak, "mountedActions.{$action->getNestingIndex()}.data.file");

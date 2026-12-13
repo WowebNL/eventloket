@@ -29,21 +29,14 @@ return [
     ],
 
     'slack' => [
-        'notifications' => [
-            'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
-            'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
-        ],
         'horizon_webhook_url' => env('HORIZON_SLACK_WEBHOOK_URL'),
     ],
 
     'open_forms' => [
-        'base_url' => env('OPEN_FORMS_BASE_URL'),
-        'main_form_uuid' => env('OPEN_FORMS_MAIN_FORM_UUID'),
-        'main_form_slug' => env('OPEN_FORMS_FORM_SLUG', 'evenementformulier-poc-kopie-a6efc0'),
-        'prefill_object_type_url' => env('OPEN_FORMS_PREFILL_OBJECT_TYPE_URL'),
-        'prefill_object_type_version' => env('OPEN_FORMS_PREFILL_OBJECT_TYPE_VERSION', '1'),
+        // Author name of documents added while a zaak is being created. A
+        // new-document notification for a document by this author does not
+        // notify users.
         'auteur_name' => env('OPEN_FORMS_AUTEUR_NAME', 'Aanvrager'),
-        'admin_token' => env('OPEN_FORMS_ADMIN_TOKEN'),
     ],
 
     'kadaster' => [
@@ -77,5 +70,27 @@ return [
         // LocatieserverService::forBackgroundWork().
         'background_connect_timeout' => env('LOCATIESERVER_BACKGROUND_CONNECT_TIMEOUT', 5),
         'background_timeout' => env('LOCATIESERVER_BACKGROUND_TIMEOUT', 20),
+    ],
+
+    // The public Selectielijst API. A resultaattype in the ZGW Catalogi only
+    // carries the URL of its selectielijst class; the readable number and name
+    // of that class are looked up here once, when a zaak is added to a
+    // destruction list, and stored with the item. Only URLs under this base
+    // URL are ever requested, so a URL from ZGW data cannot point the lookup
+    // anywhere else.
+    'selectielijst' => [
+        'base_url' => env('SELECTIELIJST_API_BASE_URL', 'https://selectielijst.openzaak.nl/api/v1/'),
+
+        // The lookup runs while a user adds zaken to a list, so it has to fail
+        // fast. Without an answer the item is stored without the readable
+        // reference and the report shows the URL instead.
+        'connect_timeout' => env('SELECTIELIJST_API_CONNECT_TIMEOUT', 2),
+        'timeout' => env('SELECTIELIJST_API_TIMEOUT', 5),
+
+        // The selectielijst changes once every few years, so a successful
+        // lookup is kept for a day. A failed one is kept briefly, so a list of
+        // zaken with the same class does not retry (and log) it for each zaak.
+        'cache_ttl' => env('SELECTIELIJST_API_CACHE_TTL', 86400),
+        'failure_cache_ttl' => env('SELECTIELIJST_API_FAILURE_CACHE_TTL', 600),
     ],
 ];

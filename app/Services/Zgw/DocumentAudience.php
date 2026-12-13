@@ -42,8 +42,8 @@ class DocumentAudience
                     Role::Coordinator,
                     Role::MunicipalityAdmin,
                     Role::ReviewerMunicipalityAdmin,
-                    // The archive roles are gemeente staff too, scoped to their
-                    // own municipality, so they follow this group. They do not
+                    // Archivists are gemeente staff too, scoped to their own
+                    // municipality, so they follow this group. They do not
                     // follow it downwards: the decision is that they see
                     // document content at the highest confidentiality level,
                     // the way they do on our own OpenZaak, because an archivist
@@ -52,8 +52,7 @@ class DocumentAudience
                     // narrow it past that floor, which
                     // {@see ZgwConnectionConfig::ARCHIVE_VISIBILITY_FLOOR}
                     // enforces when the map is read.
-                    Role::ArchiveCoordinator,
-                    Role::ArchiveReviewer,
+                    Role::Archivist,
                 ],
             ],
             [
