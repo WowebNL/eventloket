@@ -133,3 +133,33 @@ test('the gate drops an earlier response once no ticked kind holds a location', 
     expect($state->get('inGemeentenResponse'))->toBeNull()
         ->and($state->get('gemeenten'))->toBeNull();
 });
+
+test('removing the last drawn area clears the response it gave', function () {
+    $vlak = fn (array $features): array => [
+        'lat' => 0.0,
+        'lng' => 0.0,
+        'geojson' => ['type' => 'FeatureCollection', 'features' => $features],
+    ];
+    $state = new FormState(values: [
+        'waarVindtHetEvenementPlaats' => ['buiten'],
+        'locatieSOpKaart' => $vlak([[
+            'type' => 'Feature',
+            'properties' => [],
+            'geometry' => ['type' => 'Polygon', 'coordinates' => [[[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, -0.5]]]],
+        ]]),
+    ]);
+
+    $this->fetcher->fetch('inGemeentenResponse', $state, authoritativeAddresses: false);
+
+    expect(collect($state->get('inGemeentenResponse.all.items'))->pluck('brk_identification')->all())
+        ->toBe(['GM0001']);
+
+    // The organiser erases the area; "outside" stays ticked, so no answer is
+    // left behind in an unticked kind.
+    $state->setField('locatieSOpKaart', $vlak([]));
+
+    $this->fetcher->fetch('inGemeentenResponse', $state, authoritativeAddresses: false);
+
+    expect($state->get('inGemeentenResponse'))->toBeNull()
+        ->and($state->get('gemeenten'))->toBeNull();
+});
