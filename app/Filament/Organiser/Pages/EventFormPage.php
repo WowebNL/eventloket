@@ -537,11 +537,14 @@ class EventFormPage extends Page implements HasForms
 
         $this->stateSnapshot = $this->serializableSnapshot($this->state);
 
-        // Kaart-state moet altijd direct gepersisteerd worden — een tekening
-        // kan niet "later", en Vorige/Volgende komt typisch binnen het
-        // throttle-window na een teken-actie.
+        // Map state is always saved right away: a drawing cannot wait for
+        // the throttle window, and a reload, Previous or Next typically
+        // follows within it. The throttle exists for typed input, which
+        // sends an update per keystroke; a map sends one update per finished
+        // action (placing, erasing or moving a shape).
         $isMapUpdate = str_contains($propertyName, 'locatieSOpKaart')
-            || str_contains($propertyName, 'routesOpKaart');
+            || str_contains($propertyName, 'routesOpKaart')
+            || $this->isMapStatePath($propertyName);
 
         $now = time();
         if (! $isMapUpdate && $now - $this->lastDraftSaveAt < 10) {
@@ -884,6 +887,33 @@ class EventFormPage extends Page implements HasForms
         if (is_array($this->data)) {
             $this->data['userSelectGemeente'] = '';
         }
+    }
+
+    /**
+     * Whether a Livewire property path points into the state of a map field,
+     * at any depth (a point map sits inside a Repeater item, and Livewire
+     * sends a changed map as updates of its nested keys). A map field's state
+     * is the only form state that carries a `geojson` member, so this walks
+     * the already loaded data along the path and needs no schema lookup.
+     */
+    private function isMapStatePath(string $propertyName): bool
+    {
+        if (! str_starts_with($propertyName, 'data.')) {
+            return false;
+        }
+
+        $node = $this->data;
+        foreach (explode('.', substr($propertyName, 5)) as $segment) {
+            if (! is_array($node) || ! array_key_exists($segment, $node)) {
+                return false;
+            }
+            $node = $node[$segment];
+            if (is_array($node) && isset($node['geojson']) && is_array($node['geojson'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
