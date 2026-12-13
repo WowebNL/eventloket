@@ -2,51 +2,63 @@
 #
 # Run Playwright tests via Microsoft's official Playwright Docker image.
 #
-# Waarom: op de polysynergy-host draait Ubuntu 26.04, wat Playwright
-# (vooralsnog) niet als ondersteunde OS uitlevert voor `npx playwright
-# install chromium`. Door in plaats daarvan tegen het officiële image
-# te runnen — dat een Ubuntu-Noble-base met alle browsers + deps bevat
-# — hebben we geen OS-incompatibility meer en is geen sudo nodig.
+# Why: running against the official image (an Ubuntu Noble base with all
+# browsers and their dependencies) avoids host operating systems that
+# `npx playwright install chromium` does not support yet, and needs no sudo.
 #
-# De container krijgt:
-#   - --network=host  → kan eventloket.woweb.home via Tailscale + dnsmasq
-#                        bereiken alsof we op de host draaien.
-#   - --ipc=host      → voorkomt Chromium's /dev/shm OOM op kleine
+# The container gets:
+#   - --network=host  -> reaches the application under test as if the
+#                        tests ran on the host itself.
+#   - --ipc=host      -> prevents Chromium's /dev/shm OOM on small
 #                        shared-memory partitions.
-#   - Project-volume gemount op /work, working dir = /work, zodat het
-#                        image de project-node_modules + test-files leest
-#                        en `test-results/` op de host neerzet.
-#   - EF_BASE_URL gezet op de hostname die Traefik routeert; tests
-#                        gebruiken die via playwright.config.mjs's
-#                        `baseURL: process.env.EF_BASE_URL`.
+#   - The project mounted on /work, working dir = /work, so the image
+#                        reads the project's node_modules and test files
+#                        and writes `test-results/` back to the host.
+#   - EF_BASE_URL, the URL of the application under test. The tests read
+#                        it through `baseURL: process.env.EF_BASE_URL` in
+#                        playwright.config.mjs.
 #
-# Gebruik:
-#   ./scripts/run-playwright.sh
-#       → draait alle specs (config.testMatch)
-#   ./scripts/run-playwright.sh tests/Playwright/scenario-map-isolation.spec.mjs
-#       → draait alleen die spec
-#   ./scripts/run-playwright.sh --reporter=list tests/Playwright/...
-#       → extra playwright-flags worden 1-op-1 doorgestuurd
+# Usage (EF_BASE_URL is required):
+#   EF_BASE_URL=http://127.0.0.1:8000 ./scripts/run-playwright.sh
+#       -> runs all specs (config.testMatch)
+#   EF_BASE_URL=http://127.0.0.1:8000 ./scripts/run-playwright.sh tests/Playwright/scenario-map-isolation.spec.mjs
+#       -> runs only that spec
+#   EF_BASE_URL=http://127.0.0.1:8000 ./scripts/run-playwright.sh --reporter=list tests/Playwright/...
+#       -> extra Playwright flags are passed through unchanged
 #
-# Vereist: de Playwright image moet eenmalig getrokken zijn:
+# Requires the Playwright image to be pulled once:
 #   docker pull mcr.microsoft.com/playwright:v1.59.1-noble
-# Versie matcht @playwright/test in package.json (^1.59.1).
+# The version matches @playwright/test in package.json (^1.59.1).
 
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLAYWRIGHT_IMAGE="mcr.microsoft.com/playwright:v1.59.1-noble"
-BASE_URL="${EF_BASE_URL:-http://eventloket.woweb.home}"
+
+if [[ -z "${EF_BASE_URL:-}" ]]; then
+    cat >&2 <<'MSG'
+Error: EF_BASE_URL is not set.
+
+Set it to the URL of the application under test, for example:
+
+    EF_BASE_URL=http://127.0.0.1:8000 ./scripts/run-playwright.sh
+
+The container runs with --network=host, so the URL must be reachable
+from the host's network.
+MSG
+    exit 1
+fi
+BASE_URL="${EF_BASE_URL}"
 
 cd "${PROJECT_DIR}"
 
-# Draft-DB cleanup gebeurt per test via een HTTP-endpoint
-# (POST /_test/reset-draft, alleen in local/testing env). De
-# Playwright-container kan dat endpoint via --network=host bereiken,
-# dus we hoeven hier geen pre-flight sail-call meer te doen.
+# Draft database cleanup happens per test through an HTTP endpoint
+# (POST /_test/reset-draft, only in the local/testing environment). The
+# Playwright container reaches that endpoint through --network=host, so
+# no pre-flight Sail call is needed here.
 
-# --user $(id -u):$(id -g) zorgt dat artifacts (screenshots/traces/reports)
-# als de host-user worden weggeschreven, niet als root.
+# --user $(id -u):$(id -g) makes sure artifacts (screenshots, traces,
+# reports) are written as the host user, not as root.
 docker run --rm \
     --network=host \
     --ipc=host \
