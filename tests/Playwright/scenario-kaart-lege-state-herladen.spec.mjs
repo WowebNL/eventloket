@@ -133,18 +133,30 @@ async function tekenVorm(page, kaart, soort, coords) {
     await livewireRustig(page);
 }
 
-/** Draw a line by clicking on the map in Geoman's line mode. */
-async function tekenLijnMetKlikken(page, kaart) {
-    await kaart.evaluate((el) => el.__leafletMap.pm.enableDraw('Line'));
+/** The route controls under a route map, by the action of the button. */
+function routeKnop(page, actie) {
+    return page.locator(`[data-route-draw-controls] [data-route-draw-action="${actie}"]`).first();
+}
+
+/** Draw a route the way a user does: Route tekenen, three clicks, Route afronden. */
+async function tekenRouteMetKnoppen(page, kaart) {
+    await routeKnop(page, 'start').click();
+    // The button sits under the map; bring the whole map into view again.
+    await kaart.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
     const box = await kaart.boundingBox();
-    const punten = [[0.3, 0.4], [0.5, 0.5], [0.7, 0.6]];
-    for (const [x, y] of punten) {
+    for (const [x, y] of [[0.3, 0.4], [0.5, 0.5], [0.7, 0.6]]) {
         await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
-        await page.waitForTimeout(150);
+        // Far enough apart to stay single clicks.
+        await page.waitForTimeout(400);
     }
-    // A click on the last point finishes the line.
-    const [x, y] = punten[punten.length - 1];
-    await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+    await routeKnop(page, 'finish').click();
+    await livewireRustig(page);
+}
+
+/** Remove the only route the way a user does: Route verwijderen, then confirm. */
+async function verwijderRouteMetKnop(page) {
+    await routeKnop(page, 'remove').click();
+    await page.locator('[data-route-draw-confirm="remove"]').click();
     await livewireRustig(page);
 }
 
@@ -159,20 +171,19 @@ async function herlaad(page, fouten) {
     }
 }
 
-test('map: removing the last route with the eraser, then reloading, keeps the map working', { tag: '@smoke' }, async ({ page }) => {
+test('map: removing the last route, then reloading, keeps the map working', { tag: '@smoke' }, async ({ page }) => {
     test.setTimeout(120_000);
     const fouten = verzamelFouten(page);
     let kaart = await naarRouteKaart(page);
 
-    await tekenVorm(page, kaart, 'Line', ROUTE);
+    await tekenRouteMetKnoppen(page, kaart);
     await expect.poll(() => geometrieenInState(kaart), { timeout: 15_000 }).toHaveLength(1);
 
-    // Erase the route the way a user does: eraser on, click the line.
-    await klikGumModus(kaart);
-    await verwijderMetGum(page, kaart);
+    // Remove the route the way a user does: the remove button under the
+    // map, then confirm.
+    await verwijderRouteMetKnop(page);
     await expect.poll(() => kaart.evaluate((el) => el.__featureGroup.getLayers().length), { timeout: 10_000 }).toBe(0);
     await expect.poll(() => geometrieenInState(kaart), { timeout: 15_000 }).toHaveLength(0);
-    await klikGumModus(kaart);
     // This is what the map writes once its last shape is gone.
     expect((await kaartState(kaart)).geojson).toEqual({ type: 'FeatureCollection', features: [] });
 
@@ -182,7 +193,7 @@ test('map: removing the last route with the eraser, then reloading, keeps the ma
     await expect(kaart.locator('.leaflet-control-zoom-in')).toBeVisible();
 
     // Drawing works again, and the new route reaches the state.
-    await tekenLijnMetKlikken(page, kaart);
+    await tekenRouteMetKnoppen(page, kaart);
     await expect.poll(() => kaart.evaluate((el) => el.__featureGroup.getLayers().length), { timeout: 10_000 }).toBe(1);
     await expect.poll(() => geometrieenInState(kaart), { timeout: 15_000 }).toHaveLength(1);
     const getekend = (await geometrieenInState(kaart))[0];
