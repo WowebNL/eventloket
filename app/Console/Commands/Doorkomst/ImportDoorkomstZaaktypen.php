@@ -4,7 +4,6 @@ namespace App\Console\Commands\Doorkomst;
 
 use App\Services\Zgw\ZgwConnectionResolver;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Http;
 use Woweb\Zgw\Connection\ZgwConnection;
 use Woweb\Zgw\Facades\Zgw;
 
@@ -16,7 +15,12 @@ class ImportDoorkomstZaaktypen extends Command
 
     protected $description = 'Importeert Doorkomst zaaktypen naar onze eigen Open Zaak catalogus; voor externe instanties alleen read-only validatie';
 
-    private array $headers = [];
+    /**
+     * Requests go through the connection's own client, so they carry its
+     * credentials, timeouts and redirect allowlist and show up in the ZGW
+     * request log.
+     */
+    private ZgwConnection $connection;
 
     private string $baseUrl = '';
 
@@ -30,7 +34,7 @@ class ImportDoorkomstZaaktypen extends Command
 
         $connectionName = (string) ($this->option('connection') ?: config('zgw.default', ZgwConnectionResolver::DEFAULT_CONNECTION));
         $connection = Zgw::connection($connectionName);
-        $this->headers = $connection->getHeaders();
+        $this->connection = $connection;
         $this->baseUrl = $connection->getBaseUrl('catalogi');
         $this->catalogusUrl = (string) config('openzaak.catalogi_url');
 
@@ -127,13 +131,13 @@ class ImportDoorkomstZaaktypen extends Command
             $payload = $this->buildZaaktypePayload($zt);
 
             // Aanpak A: POST met besluittypen
-            $response = Http::withHeaders($this->headers)->post($this->baseUrl.'zaaktypen', $payload);
+            $response = $this->connection->request()->post($this->baseUrl.'zaaktypen', $payload);
 
             if ($response->clientError()) {
                 // Fallback: probeer zonder besluittypen
                 $this->warn("  Fout bij aanmaken met besluittypen (HTTP {$response->status()}), opnieuw proberen zonder besluittypen...");
                 unset($payload['besluittypen']);
-                $response = Http::withHeaders($this->headers)->post($this->baseUrl.'zaaktypen', $payload);
+                $response = $this->connection->request()->post($this->baseUrl.'zaaktypen', $payload);
             }
 
             if (! $response->successful()) {
@@ -168,7 +172,7 @@ class ImportDoorkomstZaaktypen extends Command
                     'toelichting' => $statustype['toelichting'] ?? '',
                 ];
 
-                $stResponse = Http::withHeaders($this->headers)->post($this->baseUrl.'statustypen', $stPayload);
+                $stResponse = $this->connection->request()->post($this->baseUrl.'statustypen', $stPayload);
 
                 if ($stResponse->successful()) {
                     $statustypenMap[$statustype['url']] = $stResponse->json()['url'];
@@ -187,7 +191,7 @@ class ImportDoorkomstZaaktypen extends Command
                     'omschrijving_generiek' => $roltype['omschrijving_generiek'],
                 ];
 
-                $rtResponse = Http::withHeaders($this->headers)->post($this->baseUrl.'roltypen', $rtPayload);
+                $rtResponse = $this->connection->request()->post($this->baseUrl.'roltypen', $rtPayload);
 
                 if ($rtResponse->successful()) {
                     $rolCount++;
@@ -212,7 +216,7 @@ class ImportDoorkomstZaaktypen extends Command
                     'brondatum_archiefprocedure' => $resultaattype['brondatum_archiefprocedure'],
                 ];
 
-                $resResponse = Http::withHeaders($this->headers)->post($this->baseUrl.'resultaattypen', $resPayload);
+                $resResponse = $this->connection->request()->post($this->baseUrl.'resultaattypen', $resPayload);
 
                 if ($resResponse->successful()) {
                     $resultaatCount++;
@@ -237,7 +241,7 @@ class ImportDoorkomstZaaktypen extends Command
                         : null,
                 ];
 
-                $eigResponse = Http::withHeaders($this->headers)->post($this->baseUrl.'eigenschappen', $eigPayload);
+                $eigResponse = $this->connection->request()->post($this->baseUrl.'eigenschappen', $eigPayload);
 
                 if ($eigResponse->successful()) {
                     $eigCount++;
@@ -261,7 +265,7 @@ class ImportDoorkomstZaaktypen extends Command
                         : null,
                 ];
 
-                $ztiotResponse = Http::withHeaders($this->headers)->post($this->baseUrl.'zaaktype-informatieobjecttypen', $ztiotPayload);
+                $ztiotResponse = $this->connection->request()->post($this->baseUrl.'zaaktype-informatieobjecttypen', $ztiotPayload);
 
                 if ($ztiotResponse->successful()) {
                     $ztiotCount++;
@@ -273,7 +277,7 @@ class ImportDoorkomstZaaktypen extends Command
 
             // Publiceer zaaktype
             $uuid = basename($newZaaktypeUrl);
-            $publishResponse = Http::withHeaders($this->headers)->post($this->baseUrl."zaaktypen/{$uuid}/publish");
+            $publishResponse = $this->connection->request()->post($this->baseUrl."zaaktypen/{$uuid}/publish");
 
             if ($publishResponse->successful()) {
                 $this->line('  Zaaktype gepubliceerd.');
@@ -389,7 +393,7 @@ class ImportDoorkomstZaaktypen extends Command
         $nextUrl = $url;
 
         while ($nextUrl !== null) {
-            $response = Http::withHeaders($this->headers)->get($nextUrl);
+            $response = $this->connection->request()->get($nextUrl);
 
             if (! $response->successful()) {
                 $this->error("GET $nextUrl mislukt: HTTP {$response->status()}");

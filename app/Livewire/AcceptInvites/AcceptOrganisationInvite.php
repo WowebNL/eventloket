@@ -58,6 +58,6 @@ class AcceptOrganisationInvite extends AbstractAcceptInvite
 
     public function getSubheading(): Htmlable|string|null
     {
-        return __('organiser/pages/auth/accept-organisation-invite.subheading');
+        return $this->subheadingForSituation(__('organiser/pages/auth/accept-organisation-invite.subheading'));
     }
 }

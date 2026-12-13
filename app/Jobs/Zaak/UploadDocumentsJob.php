@@ -15,6 +15,9 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
+use Woweb\Zgw\Connection\ZgwConnection;
+use Woweb\Zgw\Exceptions\ApiRequestException;
 use Woweb\Zgw\Facades\Zgw;
 
 final class UploadDocumentsJob implements ShouldQueue
@@ -33,6 +36,26 @@ final class UploadDocumentsJob implements ShouldQueue
 
     public function handle(): void
     {
+        // The zaak can have been closed between queueing and running this job.
+        // A closed zaak takes no new documents, and creating the document first
+        // would leave it in the Documenten API without a zaak once the link is
+        // refused. The stored uploads only exist to be sent, so they go too.
+        if ($this->zaak->isClosed()) {
+            Log::warning('UploadDocumentsJob: zaak is closed, documents not uploaded', [
+                'zaak_id' => $this->zaak->id,
+                'count' => count($this->files),
+            ]);
+
+            foreach ($this->files as $file) {
+                $path = (string) ($file['path'] ?? '');
+                if ($path !== '') {
+                    Storage::delete($path);
+                }
+            }
+
+            return;
+        }
+
         $user = User::find($this->userId);
         $connection = Zgw::connection($this->zaak->zgwConnectionName());
         $count = count($this->files);
@@ -75,10 +98,30 @@ final class UploadDocumentsJob implements ShouldQueue
                 'status' => Informatieobject::STATUS_DEFINITIEF,
             ])));
 
-            $connection->zaken()->zaakinformatieobjecten()->store([
-                'zaak' => $this->zaak->openzaak->url,
-                'informatieobject' => $informatieobject->url,
-            ]);
+            try {
+                $connection->zaken()->zaakinformatieobjecten()->store([
+                    'zaak' => $this->zaak->openzaak->url,
+                    'informatieobject' => $informatieobject->url,
+                ]);
+            } catch (Throwable $linkError) {
+                // A refused link was certainly not created. After a time-out
+                // or a server error it may have been created all the same, so
+                // ask the API before treating the link as missing.
+                $linked = self::isPermanentRefusal($linkError) ? false : $this->isLinked($connection, $informatieobject);
+
+                if ($linked !== true) {
+                    // Without the link the document is not part of the zaak,
+                    // so remove it before a retry creates another one. When it
+                    // is unknown whether the link exists, keep the document: a
+                    // loose copy is better than removing a document the zaak
+                    // refers to.
+                    if ($linked === false) {
+                        $this->removeUnlinkedDocument($connection, $informatieobject);
+                    }
+
+                    throw $linkError;
+                }
+            }
 
             Storage::delete($path);
 
@@ -106,6 +149,66 @@ final class UploadDocumentsJob implements ShouldQueue
                 ->performedOn($this->zaak)
                 ->withProperties(['count' => $count, 'uploaded' => count($uploaded)])
                 ->log(__('activity/event.multi_upload', ['count' => $count]));
+        }
+    }
+
+    /**
+     * A 4xx answer means the API refuses the link as it is sent, so it was not
+     * created. 408 (request timeout) and 429 (too many requests) say "not now"
+     * and leave it open whether the link was stored.
+     */
+    private static function isPermanentRefusal(Throwable $e): bool
+    {
+        if (! $e instanceof ApiRequestException) {
+            return false;
+        }
+
+        $status = $e->getResponse()->status();
+
+        return $status >= 400 && $status < 500 && ! in_array($status, [408, 429], true);
+    }
+
+    /**
+     * Whether the document is linked to this zaak, or null when the API
+     * cannot tell.
+     */
+    private function isLinked(ZgwConnection $connection, Informatieobject $informatieobject): ?bool
+    {
+        $zaakUrl = $this->zaak->openzaak->url;
+
+        try {
+            // Match on both urls instead of trusting the filter: a backend
+            // that ignores a query parameter would otherwise report another
+            // document's link as this one.
+            return $connection->zaken()->zaakinformatieobjecten()->index([
+                'zaak' => $zaakUrl,
+                'informatieobject' => $informatieobject->url,
+            ])->contains(fn (array $link): bool => ($link['informatieobject'] ?? null) === $informatieobject->url
+                && ($link['zaak'] ?? null) === $zaakUrl);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Delete a document that was created but is not linked to the zaak. A
+     * failure here is reported but never replaces the error of the link.
+     */
+    private function removeUnlinkedDocument(ZgwConnection $connection, Informatieobject $informatieobject): void
+    {
+        // Take the uuid from the url the document was created at, not from the
+        // response body, so this can only ever remove that document.
+        $uuid = basename((string) parse_url($informatieobject->url, PHP_URL_PATH));
+
+        try {
+            $connection->documenten()->enkelvoudiginformatieobjecten()->delete($uuid);
+        } catch (Throwable $deleteError) {
+            Log::warning('UploadDocumentsJob: could not remove a document that was not linked to the zaak', [
+                'zaak_id' => $this->zaak->id,
+                'document_uuid' => $uuid,
+            ]);
+
+            report($deleteError);
         }
     }
 }

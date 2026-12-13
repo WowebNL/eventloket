@@ -2,7 +2,7 @@
 
 namespace App\Policies\Archiving;
 
-use App\Enums\Role;
+use App\Enums\ArchiveRole;
 use App\Models\Archiving\DestructionReport;
 use App\Models\User;
 use App\Models\Users\MunicipalityUser;
@@ -18,7 +18,7 @@ class DestructionReportPolicy
      */
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, [Role::ArchiveCoordinator, Role::ArchiveReviewer]);
+        return $user->hasArchiveRoleInCurrentMunicipality();
     }
 
     /**
@@ -26,9 +26,9 @@ class DestructionReportPolicy
      */
     public function view(User $user, DestructionReport $destructionReport): bool
     {
-        return in_array($user->role, [Role::ArchiveCoordinator, Role::ArchiveReviewer])
-            && $user instanceof MunicipalityUser
-            && $user->canAccessMunicipality($destructionReport->municipality_id);
+        return $user instanceof MunicipalityUser
+            && $user->canAccessMunicipality($destructionReport->municipality_id)
+            && $user->hasArchiveRole(null, $destructionReport->municipality_id);
     }
 
     /**
@@ -48,9 +48,9 @@ class DestructionReportPolicy
      */
     public function regenerate(User $user, DestructionReport $destructionReport): bool
     {
-        return $user->role === Role::ArchiveCoordinator
-            && $user instanceof MunicipalityUser
-            && $user->canAccessMunicipality($destructionReport->municipality_id);
+        return $user instanceof MunicipalityUser
+            && $user->canAccessMunicipality($destructionReport->municipality_id)
+            && $user->archiveRoleIn($destructionReport->municipality_id) === ArchiveRole::Coordinator;
     }
 
     /**

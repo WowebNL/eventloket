@@ -18,13 +18,23 @@ use Illuminate\Support\Facades\Storage;
  */
 class DestructionReportPdf
 {
+    /**
+     * Landscape, because the zaken table of a zaken report has seven columns
+     * and does not fit the width of a portrait page.
+     */
+    public const PAPER = 'a4';
+
+    public const ORIENTATION = 'landscape';
+
     public function store(DestructionReport $report): void
     {
         $path = "archief/rapporten/{$report->batch_number}.pdf";
 
         Storage::disk(config('archiving.report_disk'))->put(
             $path,
-            Pdf::loadView('pdf.destruction-report', ['report' => $report])->output(),
+            Pdf::loadView('pdf.destruction-report', ['report' => $report])
+                ->setPaper(self::PAPER, self::ORIENTATION)
+                ->output(),
         );
 
         $report->update(['pdf_path' => $path]);

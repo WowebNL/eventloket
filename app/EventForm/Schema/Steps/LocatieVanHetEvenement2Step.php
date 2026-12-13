@@ -14,6 +14,7 @@ use App\EventForm\Support\RouteGpxImport;
 use App\Filament\Forms\Components\BasemapMap;
 use App\Models\Organisation;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -27,6 +28,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Str;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use LogicException;
 
 /**
@@ -37,6 +39,37 @@ use LogicException;
 final class LocatieVanHetEvenement2Step
 {
     public const UUID = '2186344f-9821-45d1-bd52-9900ae15fcb6';
+
+    /**
+     * Alpine `x-init` for the GPX upload field: once a file has been uploaded,
+     * take the files that were there before out of the upload widget. The
+     * server already left them out of the state (see
+     * RouteGpxImport::keepNewestUpload). A file the server refused (see
+     * RouteGpxImport::hasTooManyLongLines) is taken out instead, as the state
+     * path below shows it is not there. Files still being read or uploaded
+     * are left alone; status 2 is a stored file, 5 a finished upload
+     * (FilePond's FileStatus). FilePond fires its events on the DOM as
+     * `FilePond:<event>`, with the instance in `detail.pond`.
+     */
+    private const KEEP_NEWEST_FILE_IN_WIDGET = <<<'JS'
+        $el.addEventListener('FilePond:processfile', (event) => {
+            const { pond, file, error } = event.detail ?? {};
+            if (error || ! pond || ! file) {
+                return;
+            }
+            // A file the server refused is not in the state: take it out of the
+            // widget and leave the files that were there before alone.
+            const files = $wire.get('data.gpxBestandVanDeRoute') ?? {};
+            if (! Object.keys(files).includes(file.serverId)) {
+                pond.removeFile(file.id);
+
+                return;
+            }
+            pond.getFiles()
+                .filter((other) => other.id !== file.id && [2, 5].includes(other.status))
+                .forEach((other) => pond.removeFile(other.id));
+        })
+        JS;
 
     /**
      * Tells the organiser which route the municipality determination is based
@@ -180,11 +213,43 @@ final class LocatieVanHetEvenement2Step
                                     ->columnSpanFull()
                                     ->required(),
                             ]),
-                        EventloketFileUpload::make('gpxBestandVanDeRoute', $organisation)
+                        EventloketFileUpload::make(RouteGpxImport::UPLOAD_FIELD, $organisation)
                             ->label('GPX bestand van de route')
                             ->helperText('De route uit het bestand komt op de kaart hierboven te staan en kan daar nog aangepast worden, tenzij de route te veel punten heeft. Pas de route dan aan in je routeprogramma en upload het bestand opnieuw.')
+                            // A second file replaces the first. In single file
+                            // mode the widget removes the first file on the
+                            // server while it reads the second, and the state
+                            // update of that removal drops the second file
+                            // again. Several files avoid that removal; the
+                            // server keeps the newest (see keepNewestUpload)
+                            // and the listener below takes the older one out
+                            // of the widget once the new one is uploaded.
+                            ->multiple()
+                            ->extraAlpineAttributes(['x-init' => self::KEEP_NEWEST_FILE_IN_WIDGET])
+                            ->afterStateHydrated(function (FileUpload $component, Get $get, Set $set): void {
+                                // Filament's own hydration, replaced by this callback.
+                                $component->hydrateFiles();
+                                $set(RouteGpxImport::UPLOAD_NAMES_FIELD, RouteGpxImport::storedNames($component->getRawState(), $get(RouteGpxImport::UPLOAD_NAMES_FIELD)));
+                            })
                             ->live()
-                            ->afterStateUpdated(fn (Set $set, mixed $state, $livewire) => self::importGpxRoute($set, $state, $livewire)),
+                            ->afterStateUpdated(function (FileUpload $component, Get $get, Set $set, $livewire): void {
+                                $file = RouteGpxImport::uploadedFile($component->getRawState());
+                                $mapState = $file !== null ? RouteGpxImport::mapStateFrom($file) : null;
+
+                                // Refused before anything changes, so the file
+                                // and the route that were there stay as they were.
+                                if ($file !== null && $mapState !== null && RouteGpxImport::hasTooManyLongLines($mapState)) {
+                                    RouteGpxImport::dropUpload($component, $file);
+                                    $set(RouteGpxImport::UPLOAD_NAMES_FIELD, RouteGpxImport::storedNames($component->getRawState(), $get(RouteGpxImport::UPLOAD_NAMES_FIELD)));
+                                    self::notifyTooManyLongLines();
+
+                                    return;
+                                }
+
+                                $state = RouteGpxImport::keepNewestUpload($component);
+                                $set(RouteGpxImport::UPLOAD_NAMES_FIELD, RouteGpxImport::storedNames($state, $get(RouteGpxImport::UPLOAD_NAMES_FIELD)));
+                                self::importGpxRoute($set, $file, $mapState, $livewire);
+                            }),
                         TextInput::make('naamVanDeRoute')
                             ->label('Naam van de route')
                             ->required()
@@ -358,6 +423,23 @@ final class LocatieVanHetEvenement2Step
     }
 
     /**
+     * The file holds more long lines than the form can carry (see
+     * RouteGpxImport::hasTooManyLongLines). Nothing was taken from it.
+     */
+    private static function notifyTooManyLongLines(): void
+    {
+        Notification::make()
+            ->title('GPX bestand niet ingeladen')
+            ->body(sprintf(
+                'Dit GPX-bestand bevat meer dan %d lange routes of routedelen en dat kan Eventloket niet in één keer op de kaart zetten. Verdeel de routes over meerdere aanvragen of upload een bestand met minder routes.',
+                RouteGpxImport::maxLongLines(),
+            ))
+            ->danger()
+            ->persistent()
+            ->send();
+    }
+
+    /**
      * Read an uploaded GPX file into the route map field.
      *
      * The parsed track becomes the value of the map field, which is the same
@@ -369,16 +451,14 @@ final class LocatieVanHetEvenement2Step
      * municipality check for this round trip has already run against the state
      * as it was before the file arrived; `refreshLocationCheck()` runs it
      * again against the route that is now there.
+     *
+     * @param  array<string, mixed>|null  $mapState  the file read by RouteGpxImport::mapStateFrom()
      */
-    private static function importGpxRoute(Set $set, mixed $state, mixed $livewire): void
+    private static function importGpxRoute(Set $set, ?TemporaryUploadedFile $file, ?array $mapState, mixed $livewire): void
     {
-        $file = RouteGpxImport::uploadedFile($state);
-
         if ($file === null) {
             return;
         }
-
-        $mapState = RouteGpxImport::mapStateFrom($file);
 
         if ($mapState === null) {
             Notification::make()

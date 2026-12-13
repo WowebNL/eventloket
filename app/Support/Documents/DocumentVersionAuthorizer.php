@@ -24,7 +24,8 @@ use Spatie\Activitylog\Models\Activity;
  *
  * Whether the user may add documents to the zaak at all is decided elsewhere
  * (ZaakPolicy::uploadDocument); this checker adds the per-document group rule
- * on top of that.
+ * on top of that. A closed zaak takes no new versions at all; this checker
+ * enforces that itself, because not every route goes through that policy.
  *
  * Two kinds of document have no group owner and may therefore only be replaced
  * by the platform admin: the system aanvraagformulier PDF, and every document
@@ -40,6 +41,12 @@ class DocumentVersionAuthorizer
 
     public static function canAddVersion(User $user, Zaak $zaak, string $documentUuid): bool
     {
+        // A closed zaak no longer takes new versions of its documents, for any
+        // role. Checked first, so no documents are fetched for a closed zaak.
+        if ($zaak->isClosed()) {
+            return false;
+        }
+
         // A version is only ever added through a zaak, so the document has to
         // belong to that zaak, for every role. The display set is used because
         // this check also runs per row of the documents table, which keeps

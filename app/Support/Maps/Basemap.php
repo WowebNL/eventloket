@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Maps;
 
+use App\Support\UrlOrigin;
+
 /**
  * Accessor for the raster basemap configured in config/maps.php.
  *
@@ -42,20 +44,7 @@ final class Basemap
      */
     public static function origin(): string
     {
-        $url = self::tilesUrl();
-
-        $scheme = parse_url($url, PHP_URL_SCHEME);
-        $host = parse_url($url, PHP_URL_HOST);
-
-        if (! is_string($scheme) || ! is_string($host) || $scheme === '' || $host === '') {
-            return '';
-        }
-
-        $origin = $scheme.'://'.$host;
-
-        $port = parse_url($url, PHP_URL_PORT);
-
-        return is_int($port) ? $origin.':'.$port : $origin;
+        return UrlOrigin::of(self::tilesUrl());
     }
 
     /**

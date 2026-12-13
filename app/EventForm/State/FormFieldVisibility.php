@@ -80,7 +80,7 @@ final class FormFieldVisibility
         'meldingvraag4' => true,
         'meldingvraag5' => true,
         'metWelkeWarmtebronWordtHetEtenTerPlaatseKlaargemaaktOpLocatieEvenementX' => true,
-        'opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2.locatieVanOvernachtenDoorPersoneelOrganisatie1' => true,
+        'opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2' => true,
         'opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPubliekDeelnemers1' => true,
         'organisatieInformatie' => true,
         'overkappingen' => true,
@@ -161,7 +161,7 @@ final class FormFieldVisibility
             'meldingvraag4' => $this->meldingvraag4(),
             'meldingvraag5' => $this->meldingvraag5(),
             'metWelkeWarmtebronWordtHetEtenTerPlaatseKlaargemaaktOpLocatieEvenementX' => $this->metWelkeWarmtebronWordtHetEtenTerPlaatseKlaargemaaktOpLocatieEvenementX(),
-            'opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2.locatieVanOvernachtenDoorPersoneelOrganisatie1' => $this->opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2_locatieVanOvernachtenDoorPersoneelOrganisatie1(),
+            'opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2' => $this->opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2(),
             'opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPubliekDeelnemers1' => $this->opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPubliekDeelnemers1(),
             'organisatieInformatie' => $this->organisatieInformatie(),
             'overkappingen' => $this->overkappingen(),
@@ -916,10 +916,17 @@ final class FormFieldVisibility
     }
 
     /**
-     * `opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2.locatieVanOvernachtenDoorPersoneelOrganisatie1`-veld zichtbaarheid.
+     * `opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2`-veld zichtbaarheid.
      *  - OF-rule 7b13e485-188e-4b37-8a31-c310ed165109 → show wanneer: $s->get('isErSprakeVanOvernachtenDoorPubliekDeelnemers1') === 'Ja'
+     *
+     * The source form put this rule on the map inside the Repeater, while
+     * the Repeater itself was hidden by default and had no rule, so the map
+     * never showed. The rule now shows the Repeater, like the rule for the
+     * Repeater of the overnight stay by the public does. The question
+     * `isErSprakeVanOvernachtenDoorPubliekDeelnemers1` is the one about
+     * staff and organisation, despite its key.
      */
-    public function opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2_locatieVanOvernachtenDoorPersoneelOrganisatie1(): ?bool
+    public function opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2(): ?bool
     {
         $s = $this->state;
         if (($s->get('isErSprakeVanOvernachtenDoorPubliekDeelnemers1') === 'Ja')) {

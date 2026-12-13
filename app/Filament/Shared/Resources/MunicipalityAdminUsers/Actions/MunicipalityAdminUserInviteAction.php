@@ -15,6 +15,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -33,9 +34,18 @@ class MunicipalityAdminUserInviteAction
                     ->email()
                     ->required()
                     ->rules([
-                        fn () => function (string $attribute, $value, Closure $fail) {
+                        fn (Get $get) => function (string $attribute, $value, Closure $fail) use ($get) {
                             if (MunicipalityInvite::whereEmail($value)->exists()) {
                                 $fail(__('municipality/resources/municipality_admin.actions.invite.form.email.validation.already_invited'));
+
+                                return;
+                            }
+
+                            $role = Role::tryFrom((string) $get('role')) ?? Role::MunicipalityAdmin;
+                            $municipalityIds = array_map('intval', (array) $get('municipalities'));
+
+                            if ($reason = MunicipalityInvite::refusalForExistingAccount($value, $role, $municipalityIds)) {
+                                $fail(__("shared/municipality-invite.existing_account.$reason"));
                             }
                         },
                     ])

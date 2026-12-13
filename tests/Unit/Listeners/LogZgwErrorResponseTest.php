@@ -17,7 +17,6 @@ beforeEach(function () {
         'openzaak.documenten_base_url' => null,
         'openzaak.besluiten_base_url' => null,
         'openzaak.catalogi_url' => null,
-        'openzaak.openklant.url' => null,
         'openzaak.objectsapi.url' => null,
         'zgw.connections' => [],
     ]);

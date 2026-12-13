@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\UrlOrigin;
 use App\ValueObjects\Pdok\BagObject;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -39,6 +40,24 @@ class LocatieserverService
         $this->config = config('services.locatieserver');
         $this->connectTimeout = $this->resolveTimeout('connect_timeout', self::DEFAULT_CONNECT_TIMEOUT);
         $this->timeout = $this->resolveTimeout('timeout', self::DEFAULT_TIMEOUT);
+    }
+
+    /**
+     * The free-text search endpoint, for callers that cannot go through this
+     * service: the address search of the map picker runs in the browser.
+     */
+    public static function freeSearchUrl(): string
+    {
+        return rtrim((string) config('services.locatieserver.base_url'), '/').'/search/v3_1/free';
+    }
+
+    /**
+     * The origin of the configured Locatieserver, for the connect-src of the
+     * Content-Security-Policy that the browser search needs.
+     */
+    public static function origin(): string
+    {
+        return UrlOrigin::of((string) config('services.locatieserver.base_url'));
     }
 
     /**

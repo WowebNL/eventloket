@@ -3,6 +3,7 @@
 namespace App\Filament\Shared\Resources\ReviewerUsers\Tables;
 
 use App\Enums\Role;
+use App\Filament\Shared\Tables\ArchiveRoleColumn;
 use App\Models\Users\MunicipalityUser;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
@@ -31,8 +32,6 @@ class ReviewerUsersTable
                         Role::Reviewer->value => Role::Reviewer->getLabel(),
                         Role::Coordinator->value => Role::Coordinator->getLabel(),
                         Role::ReviewerMunicipalityAdmin->value => Role::ReviewerMunicipalityAdmin->getLabel(),
-                        Role::ArchiveCoordinator->value => Role::ArchiveCoordinator->getLabel(),
-                        Role::ArchiveReviewer->value => Role::ArchiveReviewer->getLabel(),
                     ])
                     ->selectablePlaceholder(false)
                     ->afterStateUpdated(function () {
@@ -42,7 +41,9 @@ class ReviewerUsersTable
                             ->send();
                     })
                     ->disabled(fn (): bool => ! in_array(auth()->user()->role, [Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin, Role::Admin])),
-
+                // The archive right is held next to the role above, per
+                // municipality, so granting it keeps the user's role.
+                ArchiveRoleColumn::make(),
             ])
             ->filters([
                 TrashedFilter::make(),

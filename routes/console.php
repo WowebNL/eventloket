@@ -27,6 +27,7 @@ Schedule::job(new CleanupExports)->daily();
 Schedule::job(new CleanupExpiredEventFormDrafts)->daily();
 
 Schedule::command('zgw:prune-request-logs')->daily();
+Schedule::command('integrations:prune-request-logs')->daily();
 
 // Rotate Open Notificaties webhook tokens before they expire
 Schedule::job(new RenewZgwAbonnementen)->daily();

@@ -3,8 +3,10 @@
 namespace App\Filament\Shared\Pages;
 
 use App\Enums\AdvisoryRole;
+use App\Enums\ArchiveRole;
 use App\Enums\Role;
 use App\Models\NotificationPreference;
+use App\Models\User;
 use App\Notifications\AdviceReminder;
 use App\Notifications\AssignedToAdviceThread;
 use App\Notifications\AssignedToZaak;
@@ -74,6 +76,31 @@ class EditProfile extends \Filament\Auth\Pages\EditProfile
     {
         $user = auth()->user();
 
+        return [
+            ...$this->getRoleNotifications($user),
+            ...$this->getArchiveNotifications($user),
+        ];
+    }
+
+    /**
+     * The archive notifications follow the archive rights a user holds in any
+     * of their municipalities, next to the notifications of their role.
+     *
+     * @return array<int, class-string>
+     */
+    protected function getArchiveNotifications(User $user): array
+    {
+        return [
+            ...($user->hasArchiveRole(ArchiveRole::Coordinator) ? [DestructionListReviewed::class] : []),
+            ...($user->hasArchiveRole(ArchiveRole::Reviewer) ? [DestructionListReadyForReview::class] : []),
+        ];
+    }
+
+    /**
+     * @return array<int, class-string>
+     */
+    protected function getRoleNotifications(User $user): array
+    {
         return match ($user->role) {
             Role::Admin => [],
             Role::MunicipalityAdmin, Role::KoppelingBeheerder => [],
@@ -111,12 +138,7 @@ class EditProfile extends \Filament\Auth\Pages\EditProfile
                 NewZaakDocument::class,
                 Result::class,
             ],
-            Role::ArchiveCoordinator => [
-                DestructionListReviewed::class,
-            ],
-            Role::ArchiveReviewer => [
-                DestructionListReadyForReview::class,
-            ],
+            Role::Archivist => [],
         };
     }
 

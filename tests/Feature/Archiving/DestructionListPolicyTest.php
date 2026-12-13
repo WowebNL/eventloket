@@ -1,27 +1,36 @@
 <?php
 
+use App\Enums\ArchiveRole;
 use App\Enums\DestructionListStatus;
 use App\Enums\Role;
 use App\Models\Archiving\DestructionList;
 use App\Models\Archiving\DestructionReport;
 use App\Models\Municipality;
 use App\Models\User;
+use Filament\Facades\Filament;
 
 beforeEach(function () {
     $this->municipality = Municipality::factory()->create();
     $this->otherMunicipality = Municipality::factory()->create();
 
-    $this->coordinator = User::factory()->create(['role' => Role::ArchiveCoordinator]);
-    $this->municipality->users()->attach($this->coordinator);
+    $this->coordinator = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($this->coordinator, ['archive_role' => ArchiveRole::Coordinator->value]);
 
-    $this->archiveReviewer = User::factory()->create(['role' => Role::ArchiveReviewer]);
-    $this->municipality->users()->attach($this->archiveReviewer);
+    $this->archiveReviewer = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($this->archiveReviewer, ['archive_role' => ArchiveRole::Reviewer->value]);
 
     $this->reviewer = User::factory()->create(['role' => Role::Reviewer]);
     $this->municipality->users()->attach($this->reviewer);
 });
 
 test('only the archive coordinator can create destruction lists', function () {
+    // Creating is checked against the right in the current municipality, so
+    // outside a municipality context nobody may create.
+    expect($this->coordinator->can('create', DestructionList::class))->toBeFalse();
+
+    $this->actingAs($this->coordinator);
+    Filament::setTenant($this->municipality);
+
     expect($this->coordinator->can('create', DestructionList::class))->toBeTrue()
         ->and($this->archiveReviewer->can('create', DestructionList::class))->toBeFalse()
         ->and($this->reviewer->can('create', DestructionList::class))->toBeFalse();
@@ -83,4 +92,22 @@ test('destruction reports are read only and scoped to the municipality', functio
         ->and($this->coordinator->can('create', DestructionReport::class))->toBeFalse()
         ->and($this->coordinator->can('update', $ownReport))->toBeFalse()
         ->and($this->coordinator->can('delete', $ownReport))->toBeFalse();
+});
+
+test('the author of a list cannot review it, also not after switching to the reviewer right', function () {
+    $admin = User::factory()->create(['role' => Role::ReviewerMunicipalityAdmin]);
+    $this->municipality->users()->attach($admin, ['archive_role' => ArchiveRole::Coordinator->value]);
+
+    $list = DestructionList::factory()->create([
+        'municipality_id' => $this->municipality->id,
+        'created_by_user_id' => $admin->id,
+        'status' => DestructionListStatus::ReadyToReview,
+    ]);
+
+    // Archive rights can be switched, so the same person could compile a list
+    // as coordinator and then approve it as reviewer.
+    User::find($admin->id)->setArchiveRoleIn($this->municipality->id, ArchiveRole::Reviewer);
+
+    expect(User::find($admin->id)->can('review', $list))->toBeFalse()
+        ->and($this->archiveReviewer->can('review', $list))->toBeTrue();
 });
