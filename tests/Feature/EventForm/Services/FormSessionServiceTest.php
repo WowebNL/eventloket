@@ -20,10 +20,10 @@ test('builds the expected payload shape', function () {
         'phone' => '0612345678',
     ]);
     $user = User::factory()->create([
-        'email' => 'dion@woweb.nl',
+        'email' => 'jane.doe@example.com',
         'phone' => '0687654321',
-        'first_name' => 'Dion',
-        'last_name' => 'Snoeijen',
+        'first_name' => 'Jane',
+        'last_name' => 'Doe',
     ]);
 
     $result = $this->service->buildFor($user, $organisation);
@@ -33,10 +33,10 @@ test('builds the expected payload shape', function () {
         'organisation_name' => 'Woweb Events',
         'organisation_email' => 'events@woweb.nl',
         'organisation_phone' => '0612345678',
-        'user_email' => 'dion@woweb.nl',
+        'user_email' => 'jane.doe@example.com',
         'user_phone' => '0687654321',
-        'user_first_name' => 'Dion',
-        'user_last_name' => 'Snoeijen',
+        'user_first_name' => 'Jane',
+        'user_last_name' => 'Doe',
     ])
         ->and($result['user_uuid'])->toBe($user->uuid)
         ->and($result['organiser_uuid'])->toBe($organisation->uuid);
