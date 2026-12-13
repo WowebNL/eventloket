@@ -65,9 +65,6 @@ OPENZAAK_CATALOGI_URL=http://open-zaak:8000/catalogi/api/v1/catalogussen/  # vul
 OBJECTSAPI_URL=http://objects-api:8000
 OBJECTSAPI_TOKEN=local-token-eventloket
 OBJECTSAPI_OBJECTSTYPE_TAAK_URL=http://objecttypes-api:8000/api/v2/objecttypes/<taak-uuid>  # zie setup output
-
-OPEN_FORMS_BASE_URL=http://open-forms:8000
-OPEN_FORMS_MAIN_FORM_UUID=  # vul in na aanmaken formulier in Open Forms
 ```
 
 ### 3. Stack opstarten
@@ -255,7 +252,6 @@ JWT tokens verlopen na 1 uur. De `woweb/laravel-zgw-client` package genereert au
 
 ### Open Forms toont geen formulieren
 
-- Controleer of `OPEN_FORMS_MAIN_FORM_UUID` ingesteld is
 - Controleer of het formulier gepubliceerd is in Open Forms admin
 
 ### Reset & herstart configuratie

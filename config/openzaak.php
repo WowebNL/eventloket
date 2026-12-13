@@ -31,10 +31,6 @@ return [
     'documenten_base_url' => env('OPENZAAK_DOCUMENTEN_BASE_URL', null),
     'zaken_base_url' => env('OPENZAAK_ZAKEN_BASE_URL', null),
 
-    'openklant' => [
-        'url' => env('OPENKLANT_URL', 'https://openklant.woweb.app/'),
-    ],
-
     /*
     | The Objects API is called directly over HTTP to delete the form
     | submission object of a destroyed zaak, so its token and coordinate
