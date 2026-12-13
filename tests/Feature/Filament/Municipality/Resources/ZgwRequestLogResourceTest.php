@@ -1,12 +1,15 @@
 <?php
 
 use App\Enums\Role;
+use App\Filament\Municipality\Clusters\Settings\Resources\ZgwRequestLogs\Pages\ListZgwRequestLogs;
 use App\Filament\Municipality\Clusters\Settings\Resources\ZgwRequestLogs\ZgwRequestLogResource;
 use App\Models\Municipality;
 use App\Models\User;
 use App\Models\ZgwRequestLog;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+
+use function Pest\Livewire\livewire;
 
 beforeEach(function () {
     Filament::setCurrentPanel(Filament::getPanel('municipality'));
@@ -59,4 +62,20 @@ it('is not accessible to a reviewer', function () {
     $this->actingAs($reviewer);
 
     expect(ZgwRequestLogResource::canAccess())->toBeFalse();
+});
+
+it('shows an own row without a response as a failed connection', function () {
+    $row = ZgwRequestLog::create([
+        'connection' => "gemeente_{$this->municipality->id}",
+        'municipality_id' => $this->municipality->id,
+        'method' => 'GET',
+        'resource' => '/zaken/api/v1/zaken',
+        'status_code' => null,
+        'failed' => true,
+        'created_at' => now(),
+    ]);
+
+    livewire(ListZgwRequestLogs::class)
+        ->assertCanSeeTableRecords([$row])
+        ->assertSee(__('municipality/resources/zgw_request_log.columns.status_code.no_response'));
 });

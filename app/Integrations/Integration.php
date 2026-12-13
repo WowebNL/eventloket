@@ -69,6 +69,19 @@ final readonly class Integration
     }
 
     /**
+     * Whether outgoing calls to this integration are kept in the integration
+     * request log. ZGW has a log of its own, informational entries are not
+     * called over HTTP by the application, and map tiles are too many to log.
+     */
+    public function hasRequestLog(): bool
+    {
+        return $this->category !== IntegrationCategory::Zgw
+            && $this->direction === IntegrationDirection::Outgoing
+            && ! $this->informational
+            && ! $this->mapTiles;
+    }
+
+    /**
      * The version of the standard the code expects. For a ZGW API this follows
      * the ZGW release of the given connection, or of the main connection when
      * no release is given.

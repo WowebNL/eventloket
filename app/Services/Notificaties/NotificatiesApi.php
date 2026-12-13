@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Notificaties;
 
-use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\PendingRequest;
 use Woweb\Zgw\Facades\Zgw;
 
 /**
@@ -35,7 +35,7 @@ final class NotificatiesApi
      */
     public function abonnementen(): array
     {
-        $response = Http::withHeaders($this->headers())->get($this->baseUrl().'abonnement');
+        $response = $this->request()->get($this->baseUrl().'abonnement');
         $response->throw();
 
         $json = $response->json();
@@ -56,7 +56,7 @@ final class NotificatiesApi
     {
         $this->assertUrlAllowed($abonnementUrl);
 
-        $response = Http::withHeaders($this->headers())->get($abonnementUrl);
+        $response = $this->request()->get($abonnementUrl);
         $response->throw();
 
         return $response->json() ?? [];
@@ -72,7 +72,7 @@ final class NotificatiesApi
      */
     public function publish(array $payload): array
     {
-        $response = Http::withHeaders($this->headers())->post($this->baseUrl().'notificaties', $payload);
+        $response = $this->request()->post($this->baseUrl().'notificaties', $payload);
         $response->throw();
 
         return $response->json() ?? [];
@@ -84,7 +84,7 @@ final class NotificatiesApi
      */
     public function createAbonnement(array $payload): array
     {
-        $response = Http::withHeaders($this->headers())->post($this->baseUrl().'abonnement', $payload);
+        $response = $this->request()->post($this->baseUrl().'abonnement', $payload);
         $response->throw();
 
         return $response->json() ?? [];
@@ -98,7 +98,7 @@ final class NotificatiesApi
     {
         $this->assertUrlAllowed($abonnementUrl);
 
-        $response = Http::withHeaders($this->headers())->patch($abonnementUrl, $payload);
+        $response = $this->request()->patch($abonnementUrl, $payload);
         $response->throw();
 
         return $response->json() ?? [];
@@ -108,7 +108,7 @@ final class NotificatiesApi
     {
         $this->assertUrlAllowed($abonnementUrl);
 
-        Http::withHeaders($this->headers())->delete($abonnementUrl)->throw();
+        $this->request()->delete($abonnementUrl)->throw();
     }
 
     /**
@@ -123,10 +123,12 @@ final class NotificatiesApi
     }
 
     /**
-     * @return array<string, string>
+     * A request through the connection's own client, so the call carries the
+     * connection's credentials, timeouts and redirect allowlist, and shows up
+     * in the ZGW request log like every other ZGW call.
      */
-    private function headers(): array
+    private function request(): PendingRequest
     {
-        return Zgw::connection($this->connectionName)->getHeaders();
+        return Zgw::connection($this->connectionName)->request();
     }
 }

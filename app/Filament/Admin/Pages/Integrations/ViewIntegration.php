@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Admin\Pages\Integrations;
 
 use App\Enums\Role;
+use App\Filament\Admin\Resources\IntegrationRequestLogs\IntegrationRequestLogResource;
 use App\Filament\Admin\Resources\ZgwRequestLogs\ZgwRequestLogResource;
 use App\Integrations\DisplayUrl;
 use App\Integrations\Integration;
@@ -12,6 +13,7 @@ use App\Integrations\IntegrationCatalog;
 use App\Integrations\IntegrationCategory;
 use App\Integrations\IntegrationDirection;
 use App\Integrations\IntegrationScope;
+use App\Models\IntegrationRequestLog;
 use App\Models\MunicipalityZgwConnection;
 use App\Services\Zgw\ZgwConnectionResolver;
 use Filament\Actions\Action;
@@ -35,6 +37,9 @@ use Livewire\Attributes\Locked;
  * Detail page of one integration from the {@see IntegrationCatalog}. Only the
  * addresses the catalog marks as showable are rendered; secret config keys
  * are shown as configured or not, never by value.
+ *
+ * The embedded table shows the municipality connections of a ZGW integration,
+ * or the most recent requests of an integration with a request log of its own.
  */
 class ViewIntegration extends Page implements HasTable
 {
@@ -85,9 +90,21 @@ class ViewIntegration extends Page implements HasTable
         ];
     }
 
+    /**
+     * How many recent requests the detail page shows.
+     */
+    public const RECENT_REQUESTS = 10;
+
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('integrationLog')
+                ->label(__('admin/integrations.detail.view_integration_log'))
+                ->icon(Heroicon::OutlinedQueueList)
+                ->url(fn (): string => IntegrationRequestLogResource::getUrl('index', [
+                    'filters' => ['integration' => ['value' => $this->integrationKey]],
+                ], panel: 'admin'))
+                ->visible(fn (): bool => $this->integration()->hasRequestLog()),
             Action::make('zgwLog')
                 ->label(__('admin/integrations.detail.view_zgw_log'))
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
@@ -122,6 +139,10 @@ class ViewIntegration extends Page implements HasTable
                 ->description(__('admin/integrations.detail.municipalities.description'))
                 ->schema([EmbeddedTable::make()])
                 ->visible($integration->scope === IntegrationScope::PerMunicipality),
+            Section::make(__('admin/integrations.detail.sections.recent_requests'))
+                ->description(__('admin/integrations.detail.recent_requests.description', ['count' => self::RECENT_REQUESTS]))
+                ->schema([EmbeddedTable::make()])
+                ->visible($integration->hasRequestLog()),
         ]);
     }
 
@@ -232,6 +253,11 @@ class ViewIntegration extends Page implements HasTable
     public function table(Table $table): Table
     {
         $integration = $this->integration();
+
+        if ($integration->hasRequestLog()) {
+            return $this->recentRequestsTable($table, $integration);
+        }
+
         $urlColumn = $integration->zgwApi !== null ? "{$integration->zgwApi}_url" : null;
 
         return $table
@@ -278,6 +304,21 @@ class ViewIntegration extends Page implements HasTable
                         "gemeente_{$record->municipality_id}",
                     )),
             ]);
+    }
+
+    /**
+     * The most recent rows of the integration request log for this integration.
+     */
+    private function recentRequestsTable(Table $table, Integration $integration): Table
+    {
+        return IntegrationRequestLogResource::logTable($table, withIntegration: false)
+            ->query(fn (): Builder => IntegrationRequestLog::query()
+                ->with(['user', 'municipality'])
+                ->where('integration', $integration->key)
+                ->latest('created_at')
+                ->limit(self::RECENT_REQUESTS))
+            ->paginated(false)
+            ->emptyStateHeading(__('admin/integrations.detail.recent_requests.empty'));
     }
 
     /**

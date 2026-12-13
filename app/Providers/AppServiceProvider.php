@@ -9,6 +9,7 @@ use App\Filament\Admin\Resources\ApplicationResource\Pages\ListApplications;
 use App\Livewire\PersistTableStateHook;
 use App\Models\Export;
 use App\Models\Import;
+use App\Services\Notificaties\WebhookRejectionLog;
 use App\Services\Zgw\ZgwConnectionResolver;
 use App\Support\CarbonBusinessDaysMixin;
 use App\Support\Uploads\DocumentUploadType;
@@ -128,13 +129,15 @@ class AppServiceProvider extends ServiceProvider
         Carbon::mixin(new CarbonBusinessDaysMixin);
 
         // Bounds how often a single client address can reach the public Open
-        // Notificaties webhook, ahead of anything that touches the database. The
-        // limit of 120 calls per minute is an assumption, not a measurement:
-        // legitimate traffic comes in bursts when many objects change at once,
-        // and this is meant to sit well above such a burst. Revisit it once real
-        // delivery volumes are known. A refused call is logged, so a limit that
-        // turns out too low shows up in the application log rather than only at
-        // the sender. Only the address and the path are logged, never a header.
+        // Notificaties webhook, ahead of the authentication and the processing;
+        // a refused call that carries our own credential writes at most one log
+        // row per source per minute. The limit of 120 calls per minute is an
+        // assumption, not a measurement: legitimate traffic comes in bursts when
+        // many objects change at once, and this is meant to sit well above such
+        // a burst. Revisit it once real delivery volumes are known. A refused
+        // call is logged, so a limit that turns out too low shows up in the
+        // application log rather than only at the sender. Only the address and
+        // the path are logged, never a header.
         RateLimiter::for('open-notifications', fn (Request $request): Limit => Limit::perMinute(120)
             ->by($request->ip())
             ->response(function (Request $request, array $headers) {
@@ -143,11 +146,14 @@ class AppServiceProvider extends ServiceProvider
                     'path' => $request->path(),
                 ]);
 
+                WebhookRejectionLog::throttled($request);
+
                 return response()->json(['message' => 'Too Many Attempts.'], 429, $headers);
             }));
 
-        // NotifySlackOfFailedJob, LogZgwRequest and LogZgwErrorResponse are
-        // registered automatically by Laravel's event discovery (they live in
+        // NotifySlackOfFailedJob, LogZgwRequest, LogZgwErrorResponse,
+        // LogZgwConnectionFailure and LogIntegrationRequest are registered
+        // automatically by Laravel's event discovery (they live in
         // app/Listeners and type-hint their event). Registering them manually
         // here as well would fire each listener twice, so we rely on discovery
         // only.

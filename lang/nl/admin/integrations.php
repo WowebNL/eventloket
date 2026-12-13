@@ -49,12 +49,18 @@ return [
 
     'detail' => [
         'view_zgw_log' => 'Bekijk het ZGW-logboek',
+        'view_integration_log' => 'Bekijk het koppelingenlogboek',
         'sections' => [
             'general' => 'Algemeen',
             'exchange' => 'Wat wordt er uitgewisseld',
             'documentation' => 'Documentatie',
             'addresses' => 'Adressen',
             'municipalities' => 'Gekoppelde gemeenten',
+            'recent_requests' => 'Laatste aanvragen',
+        ],
+        'recent_requests' => [
+            'description' => 'De laatste :count aanvragen uit het koppelingenlogboek.',
+            'empty' => 'Nog geen aanvragen gelogd',
         ],
         'fields' => [
             'category' => 'Categorie',
