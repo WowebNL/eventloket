@@ -7,6 +7,11 @@ use Woweb\Zgw\Exceptions\ApiRequestException;
 use Woweb\Zgw\Exceptions\ValidationException;
 use Woweb\Zgw\Facades\Zgw;
 
+// This file lives in the Feature suite, so every test runs inside a database
+// transaction. A call through the ZGW client also runs the listeners that
+// write the request log and the observed API version; outside a transaction
+// those rows would stay in the test database for the rest of the run.
+
 beforeEach(function () {
     // Write to a null handler: the assertions read the MessageLogged events, not a log file.
     config([
