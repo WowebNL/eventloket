@@ -12,6 +12,7 @@ use App\EventForm\Components\JaNeeOptions;
 use App\EventForm\Schema\Hidden;
 use App\EventForm\Schema\Label;
 use App\EventForm\Support\SafeDateTime;
+use App\EventForm\Validation\MapHoldsShape;
 use App\Filament\Forms\Components\BasemapMap;
 use App\Models\Organisation;
 use Filament\Forms\Components\CheckboxList;
@@ -552,7 +553,8 @@ final class VergunningaanvraagVervolgvragenStep
                                     ->extraStyles(['min-height: 25rem', 'border-radius: 0.5rem'])
                                     ->columnSpanFull()
                                     ->showMyLocationButton(false)
-                                    ->required(),
+                                    ->required()
+                                    ->rule(new MapHoldsShape),
                                 TextInput::make('naamVanDeDoorgang')
                                     ->label('Naam van de doorgang')
                                     ->required()

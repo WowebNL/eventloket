@@ -1,6 +1,6 @@
 # Eventloket versie 1.6.0: wat is er nieuw?
 
-**Releasedatum:** nog in te vullen
+**Releasedatum:** 10 december 2026
 
 ---
 
@@ -34,6 +34,12 @@ Per Notificaties API heeft Eventloket voortaan maar één abonnement. Laat je bi
 
 Verwijst het zaaksysteem bij het openen van een document of het maken van een zip door naar een adres dat niet bij de koppeling hoort, dan volgt Eventloket die doorverwijzing niet meer en mislukt het openen.
 
+### Geen nieuwe bestanden meer bij een afgeronde zaak
+
+**Voor wie:** Organisatoren, gemeenten, adviesdiensten, beheerders van Eventloket
+
+Heeft een zaak een resultaat, omdat hij is afgerond of ingetrokken, dan kun je er geen bestanden meer aan toevoegen. Bij de documenten verdwijnen de knoppen **Nieuw bestand toevoegen** en **Nieuwe versie**, en bij een bericht verdwijnt **Bestand bijvoegen**. Dat geldt voor iedereen, ook voor beheerders van Eventloket.
+
 ### Bevestiging bij vernietiging noemt de volgorde
 
 **Voor wie:** Archiefcoördinatoren
@@ -54,12 +60,14 @@ Eens per maand anonimiseert Eventloket organisatoraccounts die geen zaken meer h
 
 **Voor wie:** Gemeenten (archiefcoördinator, archiefbeoordelaar, beheerder)
 
-- Twee nieuwe rollen in het gemeenteportaal: **Archiefcoördinator** en **Archiefbeoordelaar**. De beheerder van de gemeente nodigt ze uit via **Instellingen**.
-- Een nieuw onderdeel **Archief**, alleen voor die twee rollen.
-- De coördinator stelt een vernietigingslijst samen uit zaken die volgens het zaaksysteem vernietigd mogen worden (archiefnominatie "vernietigen" en een verstreken archiefactiedatum) en biedt hem aan ter beoordeling. De beoordelaar geeft akkoord of vraagt om wijzigingen. Daarna bevestigt de coördinator de vernietiging.
+- Twee nieuwe archiefrechten in het gemeenteportaal: **Archiefcoördinator** en **Archiefbeoordelaar**. Een archiefrecht geldt per gemeente en komt naast de eigen rol: een behandelaar of beheerder die archiefcoördinator wordt, blijft ook behandelaar of beheerder. De beheerder van de gemeente nodigt nieuwe en bestaande gebruikers uit via **Instellingen**, of geeft een behandelaar het recht in de lijst met behandelaars. Wie alleen archiefwerk doet, krijgt de rol **Archiefmedewerker**.
+- Een bestaand account kan alleen een archiefrecht krijgen als het al bij deze gemeente hoort of de rol Archiefmedewerker heeft. Een koppeling beheerder krijgt geen archiefrecht; daarvoor is een apart account met de rol Archiefmedewerker nodig.
+- Elke toekenning, wijziging en intrekking van een archiefrecht komt in de activiteitenlog, met wie het deed, bij wie, in welke gemeente en het oude en nieuwe recht.
+- Een nieuw onderdeel **Archief**, alleen voor wie in die gemeente een archiefrecht heeft.
+- De coördinator stelt een vernietigingslijst samen uit zaken die volgens het zaaksysteem vernietigd mogen worden (archiefnominatie "vernietigen" en een verstreken archiefactiedatum) en biedt hem aan ter beoordeling. De beoordelaar geeft akkoord of vraagt om wijzigingen. Wie de lijst heeft gemaakt, kan hem niet zelf beoordelen, ook niet na een wissel naar het recht van beoordelaar. Daarna bevestigt de coördinator de vernietiging.
 - Na de vernietiging volgt een permanent vernietigingsrapport (PDF), met een eigen batchnummer, de datum en wijze van vernietiging, de coördinator en per zaak de grondslag en wat er met het formulierinzending-object is gebeurd.
 - Vernietigen gebeurt alleen voor zaken op het zaaksysteem van Eventloket zelf. Een gemeente met een eigen zaaksysteem ziet wel de rapporten, maar kan geen vernietigingslijst maken; zij vernietigt in haar eigen systeem.
-- Archiefgebruikers zien de inhoud van documenten ten minste tot en met vertrouwelijkheid Confidentieel, ook als de koppeling dat voor andere gemeentegebruikers lager instelt.
+- Archiefmedewerkers zien de inhoud van documenten ten minste tot en met vertrouwelijkheid Confidentieel, ook als de koppeling dat voor andere gemeentegebruikers lager instelt. Een behandelaar of beheerder met een archiefrecht ziet documenten zoals de koppeling dat voor zijn eigen rol instelt.
 
 ### Eventloket ruimt zijn eigen gegevens op na vernietiging
 
@@ -74,6 +82,10 @@ Gemeenten waarvan de meldingen via een gedeelde Notificaties-omgeving binnenkome
 **Voor wie:** Organisatoren
 
 Bij de vraag naar de route kun je een GPX-bestand uploaden. De route verschijnt meteen op de kaart en je hoeft hem niet meer na te tekenen. Op de kaart kun je de route daarna nog aanpassen, tenzij hij te veel punten heeft (meer dan 500). Pas zo'n route aan in je routeprogramma en upload het bestand opnieuw. Verwijderen van de kaart kan altijd, ook bij een lange route. Eventloket bepaalt met die route ook door welke gemeenten het evenement gaat, net als bij een getekende route.
+
+Kies je daarna een ander GPX-bestand, dan vervangt dat het vorige: alleen het nieuwe bestand blijft staan en de route uit dat bestand komt in de plaats van de oude route op de kaart. Het uploadveld spreekt daarbij over bestanden in het meervoud en laat onder je bestand een leeg vak zien. Daar kun je een nieuw bestand in kiezen, maar er blijft altijd maar één bestand bewaard.
+
+Bevat een GPX-bestand meer dan 50 lange routes of routedelen (van elk meer dan 500 punten), dan laadt Eventloket het niet in en zie je een melding. De route en het bestand die er al stonden, blijven dan ongewijzigd. Verdeel de routes over meerdere aanvragen of upload een bestand met minder routes.
 
 ### Indieningstermijn voor een melding
 
@@ -94,5 +106,9 @@ Zet je een vooraankondiging om naar een definitieve aanvraag, dan zijn de antwoo
 - **Kaart in samenvatting en inzendingsbewijs.** Een kaart in de samenvatting of het inzendingsbewijs toont geen half gevulde achtergrondkaart meer: is de kaart niet volledig op te halen, dan verschijnt hij op de effen achtergrond. Reageert de kaartdienst niet, dan laadt de samenvatting nu binnen enkele seconden in plaats van lang te blijven hangen.
 - **Status van een zaak.** Een zaak waarvan het statustype verder in de lijst van het zaaksysteem stond, toont nu wel zijn status (uiterlijk een dag na de uitrol).
 - **Bewaking van notificaties (beheer).** Elke ochtend om 07:00 controleert Eventloket of meldingen uit het zaaksysteem nog binnenkomen en of de abonnementen in orde zijn, en meldt het een probleem. Een koppeling die bewust via de hoofdkoppeling ontvangt, wordt niet als fout gemeld. Het adres waarop het zaaksysteem meldingen aflevert, heeft een limiet per afzender gekregen.
+- **Uitnodiging voor een bestaand account (gemeente).** Nodigt een gemeente een bestaand account uit als behandelaar, coördinator of beheerder, dan krijgt dat account bij het accepteren ook echt die rol. Heeft het account die rol al, dan komt er alleen de gemeente bij, zoals voorheen, ook als het account bij andere gemeenten hoort. Een andere rol kan alleen voor een account dat nog bij geen andere gemeente hoort, omdat de rol in al zijn gemeenten geldt. De uitnodiging weigert anders met een melding, net als een andere rol voor accounts van organisatoren, adviesdiensten, archiefmedewerkers, koppeling beheerders en platformbeheerders. Een archiefrecht blijft staan als de rol verandert, en de rolwijziging komt in de activiteitenlog.
+- **Uitnodiging openen met een bestaand account.** Hoort het uitgenodigde e-mailadres al bij een account, dan vraagt de uitnodigingspagina je om in te loggen in plaats van een nieuw account aan te maken. Ben je ingelogd met een ander account, dan zie je met welk e-mailadres je bent ingelogd en een knop **Uitloggen**, zodat je de uitnodiging daarna met het juiste account kunt accepteren.
 - **Abonnementen per koppeling (beheer).** Twee koppelingen op dezelfde Notificaties API zetten niet langer elkaars sleutel op hetzelfde abonnement, en de verbindingstest meldt het als dat toch zo is vastgelegd.
+- **Meldingen voor de behandelaar van een zaak (gemeente).** Heeft de behandelaar die aan een zaak is toegewezen inmiddels een rol waarin hij geen zaken behandelt, bijvoorbeeld omdat hij alleen nog archiefwerk doet, dan gaan meldingen voor de behandelaar, zoals een nieuw bericht van de organisator, naar de coördinatoren van de gemeente. Heeft de gemeente geen coördinatoren, dan gaan ze naar alle behandelaars. Voorheen gingen ze naar de toegewezen persoon, en kwam zo'n melding bij een account voor alleen archiefwerk nergens aan.
+- **Documenten zonder inhoud.** Een document waar (nog) geen bestand in zit, bijvoorbeeld omdat het bestand nog wordt geüpload, staat nu gewoon in de lijst met documenten. Download je documenten als zip, dan zit het bestand er niet in en staat het document in `ONTBREKENDE-BESTANDEN.txt` onder "Niet opgehaald". De melding over een nieuw of bijgewerkt document wordt voor zo'n document ook verstuurd. Kies je het als bijlage bij het afronden van een zaak, dan wordt de zaak niet afgerond en zie je het document in de melding, net als bij andere bestanden die niet op te halen zijn.
 - Onderliggende onderdelen bijgewerkt.

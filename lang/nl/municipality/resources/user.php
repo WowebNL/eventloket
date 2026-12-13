@@ -51,8 +51,12 @@ return [
                     'label' => 'Naam',
                 ],
 
+                'role' => [
+                    'label' => 'Rol',
+                ],
+
                 'created_at' => [
-                    'label' => 'Aangemaakt op',
+                    'label' => 'Verstuurd op',
                 ],
 
             ],

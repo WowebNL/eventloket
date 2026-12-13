@@ -113,6 +113,20 @@ final class CreateDocumentsZipJob implements ShouldQueue
                 continue;
             }
 
+            if ($document->inhoud === null) {
+                // The Documenten API allows a document without content (no file,
+                // or a file still being uploaded in parts). There is nothing to
+                // download, so it is listed as not retrievable right away.
+                Log::warning('CreateDocumentsZipJob: document has no content to download', [
+                    'zaak_id' => $zaak->id,
+                    'uuid' => $uuid,
+                ]);
+
+                $unretrievable[] = $document->bestandsnaam ?: $document->titel;
+
+                continue;
+            }
+
             try {
                 $content = ZgwResource::downloadByUrl($connectionName, $document->inhoud);
             } catch (\Throwable $e) {

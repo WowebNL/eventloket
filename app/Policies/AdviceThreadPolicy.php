@@ -32,7 +32,7 @@ class AdviceThreadPolicy
         }
 
         if ($user instanceof MunicipalityUser) {
-            return $user->canAccessMunicipality($adviceThread->zaak->zaaktype->municipality_id);
+            return $user->canWorkInMunicipality($adviceThread->zaak->zaaktype->municipality_id);
         }
 
         if ($user instanceof AdvisorUser) {
@@ -69,7 +69,7 @@ class AdviceThreadPolicy
         }
 
         if ($user instanceof MunicipalityUser) {
-            return $user->canAccessMunicipality($thread->zaak->zaaktype->municipality_id);
+            return $user->canWorkInMunicipality($thread->zaak->zaaktype->municipality_id);
         }
 
         return false;

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Users\MunicipalityUser;
 use App\Models\Zaak;
 use App\Services\Zgw\ZgwResource;
+use App\ValueObjects\ZGW\Informatieobject;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification as FilamentNotification;
 use Illuminate\Contracts\Support\Htmlable;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 /**
  * note: municipality users are only informed if organisation withdraws a pending request
@@ -102,7 +104,7 @@ class Result extends BaseNotification
 
         foreach ($this->zaak->documenten->whereIn('url', $this->attachmentUrls) as $document) {
             try {
-                $contents = ZgwResource::downloadByUrl($this->zaak->zgwConnectionName(), $document->inhoud);
+                $contents = ZgwResource::downloadByUrl($this->zaak->zgwConnectionName(), self::contentUrl($document));
             } catch (\Throwable $e) {
                 // Deliberately not turned into a "leave this one out" path. A result mail
                 // whose attachments are incomplete is worse than no mail at all: neither
@@ -161,7 +163,7 @@ class Result extends BaseNotification
 
         foreach ($zaak->documenten->whereIn('url', $attachmentUrls) as $document) {
             try {
-                ZgwResource::downloadByUrl($zaak->zgwConnectionName(), $document->inhoud);
+                ZgwResource::downloadByUrl($zaak->zgwConnectionName(), self::contentUrl($document));
             } catch (\Throwable $e) {
                 Log::error('Result: attachment could not be downloaded, action stopped', [
                     'zaak_id' => $zaak->id,
@@ -174,6 +176,25 @@ class Result extends BaseNotification
         }
 
         return $unretrievable;
+    }
+
+    /**
+     * The url to download the content of a document from.
+     *
+     * The Documenten API allows a document without content (no file, or a file
+     * still being uploaded in parts). Such a document cannot be retrieved, so it
+     * is reported the same way as a failed download, and the rules above for a
+     * document that cannot be retrieved apply to it unchanged.
+     *
+     * @throws RuntimeException when the document has no content
+     */
+    private static function contentUrl(Informatieobject $document): string
+    {
+        if ($document->inhoud === null) {
+            throw new RuntimeException('The document has no content to download.');
+        }
+
+        return $document->inhoud;
     }
 
     public function toDatabase(User $notifiable): array

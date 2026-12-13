@@ -10,6 +10,7 @@ use App\ValueObjects\ZGW\Informatieobject;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Tests\Fakes\ZgwHttpFake;
 
@@ -349,4 +350,50 @@ test('buildZip falls back to a readable description when a gone document has no 
 
     expect($notice)->toContain(__('shared/actions.download_documents.missing.unnamed'))
         ->and($notice)->not->toContain('nameless-doc-uuid');
+});
+
+/**
+ * The Documenten API allows `inhoud` to be null: a document without a file, or
+ * one whose file is still being uploaded in parts. There is nothing to fetch for
+ * it, so no download is attempted and the archive names it as not retrievable.
+ */
+test('buildZip lists a document without content as not retrievable without downloading it', function () {
+    $zgwZaakUrl = ZgwHttpFake::fakeSingleZaak();
+
+    $zaak = Zaak::factory()->create([
+        'zaaktype_id' => $this->zaaktype->id,
+        'zgw_zaak_url' => $zgwZaakUrl,
+    ]);
+
+    $empty = new Informatieobject(...array_merge(
+        zipContentDocument('empty-doc-uuid', 'plattegrond.pdf', 'Plattegrond')->toArray(),
+        ['inhoud' => null],
+    ));
+    $fine = zipContentDocument('fine-doc-uuid', 'draaiboek.pdf', 'Draaiboek');
+
+    Cache::put("zaak.{$zaak->id}.documenten", collect([$empty, $fine]));
+    Log::spy();
+
+    Http::fake([
+        $fine->inhoud.'*' => Http::response('%PDF-1.4 the other document', 200),
+    ]);
+
+    $token = CreateDocumentsZipJob::buildZip($zaak, ['empty-doc-uuid', 'fine-doc-uuid'], $this->user->id);
+
+    [$names, $entry, $notice] = zipEntries($token, 'draaiboek.pdf');
+
+    expect($names)->not->toContain('plattegrond.pdf')
+        ->and($entry)->toBe('%PDF-1.4 the other document')
+        ->and($notice)->toBeString()
+        ->and($notice)->toContain(__('shared/actions.download_documents.missing.unretrievable.heading'))
+        ->and($notice)->toContain('plattegrond.pdf')
+        ->and($notice)->not->toContain(__('shared/actions.download_documents.missing.gone.heading'));
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'empty-doc-uuid'));
+
+    // The missing content is named as the cause, not left to a failed download.
+    Log::shouldHaveReceived('warning')
+        ->with('CreateDocumentsZipJob: document has no content to download', ['zaak_id' => $zaak->id, 'uuid' => 'empty-doc-uuid'])
+        ->once();
+    Log::shouldNotHaveReceived('error');
 });

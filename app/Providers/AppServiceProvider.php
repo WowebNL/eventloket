@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Auth\CaseInsensitiveUserProvider;
+use App\EventForm\Persistence\DraftGeometryStore;
 use App\EventForm\Template\LabelRenderer;
 use App\Filament\Admin\Resources\ApplicationResource\Pages\ListApplications;
 use App\Livewire\PersistTableStateHook;
@@ -66,6 +67,10 @@ class AppServiceProvider extends ServiceProvider
         // per-municipality memo (and, later, runtime connection registration)
         // lives for the whole request/worker.
         $this->app->singleton(ZgwConnectionResolver::class);
+
+        // Holds the geometries it read or wrote during one request, so the
+        // form state and its snapshot share one decoded copy of a route.
+        $this->app->scoped(DraftGeometryStore::class);
 
         // Mirrors the session-persisted table state (filters, sort, search,
         // columns) into the database per user, so it survives a new session.

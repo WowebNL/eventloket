@@ -73,7 +73,7 @@ return [
                 ],
 
                 'created_at' => [
-                    'label' => 'Aangemaakt op',
+                    'label' => 'Verstuurd op',
                 ],
 
             ],
