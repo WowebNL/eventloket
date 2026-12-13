@@ -202,6 +202,17 @@ Objects API :8005
 | Eventloket → Objects API | API Token | `local-token-eventloket` |
 | Objects API → Objecttypes API | API Token | `local-token-obj-to-objt` |
 
+### Inloggen in Eventloket na het seeden
+
+Na `php artisan db:seed` bestaan er twee platformbeheerders, aangemaakt door `UserSeeder`:
+
+| E-mailadres | Wachtwoord | Rol |
+|---|---|---|
+| `admin@example.com` | `password` | Admin |
+| `admin2@example.com` | `password` | Admin |
+
+Het organisatoraccount voor de Playwright-tests komt uit `PlaywrightUserSeeder`.
+
 ---
 
 ## Redis DB-partitionering
