@@ -225,6 +225,11 @@ class EventFormPage extends Page implements HasForms
                 ->persistent()
                 ->send();
 
+            // The attachments of the earlier aanvraag are copied for this one
+            // as for any reuse, so a file that could not be copied is named
+            // here as well.
+            $this->notifyAttachmentsNotCopied($draft);
+
             return;
         }
 

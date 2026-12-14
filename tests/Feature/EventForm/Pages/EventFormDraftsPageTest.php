@@ -22,8 +22,11 @@ use App\Models\User;
 use App\Models\Zaak;
 use App\Models\ZaakRelatie;
 use App\Models\Zaaktype;
+use App\Support\Uploads\FormUploadFiles;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Livewire\Notifications;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -683,4 +686,64 @@ test('een herhaling van de tweede aanvraag draagt de presets niet opnieuw mee', 
     foreach (RouteGrensgemeenteAanvraag::PRESET_KEYS as $key) {
         expect($state->get($key))->toBeNull();
     }
+});
+
+test('de tweede aanvraag krijgt de bijlagen van de bron-zaak net als een herhaling', function () {
+    // The second aanvraag is a prefill of the source zaak like any repeat, so
+    // the attachments come along the same way: as own copies under new
+    // paths, never as the stored paths of the source zaak.
+    Storage::fake('local');
+    $dir = FormUploadFiles::directoryOf($this->organisation);
+    $sourcePath = "{$dir}01JROUTEPLAN.pdf";
+    $content = "%PDF-1.4\n% route\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
+    Storage::disk('local')->put($sourcePath, $content);
+
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation, [
+        'veiligheidsplan' => $sourcePath,
+        'veiligheidsplan_namen' => 'Plan.pdf',
+    ]);
+    $bron->update(['zgw_zaak_url' => null]);
+
+    Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+
+    $state = FormState::fromSnapshot(Draft::ownedBy($this->user, $this->organisation)->sole()->state);
+    $copy = $state->get('veiligheidsplan');
+
+    expect($state->get(RouteGrensgemeenteAanvraag::GEMEENTE_FIELD))->toBe('GM0002')
+        ->and($copy)->toBeString()
+        ->and($copy)->not->toBe($sourcePath)
+        ->and(Storage::disk('local')->get($copy))->toBe($content)
+        ->and($state->get('veiligheidsplan_namen'))->toBe('Plan.pdf');
+});
+
+test('de tweede aanvraag noemt de bijlagen die niet konden worden overgenomen', function () {
+    // The form explains the second aanvraag with its own notification, and
+    // that must not swallow the one that names the attachments to upload
+    // again.
+    Storage::fake('local');
+    $dir = FormUploadFiles::directoryOf($this->organisation);
+
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation, [
+        'veiligheidsplan' => "{$dir}01JROUTEWEG.pdf",
+        'veiligheidsplan_namen' => 'Plan.pdf',
+    ]);
+    $bron->update(['zgw_zaak_url' => null]);
+
+    Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+    $draft = Draft::ownedBy($this->user, $this->organisation)->sole();
+
+    Livewire::withQueryParams(['bron' => EventFormDraftsPage::BRON_ROUTE_GRENSGEMEENTE])
+        ->test(EventFormPage::class, ['draft' => $draft->id]);
+
+    // Read the sent notifications the way the notifications component does.
+    $component = new Notifications;
+    $component->mount();
+    $titles = $component->notifications->map(fn (Notification $notification): ?string => $notification->getTitle())->values()->all();
+    $warning = $component->notifications->first(fn (Notification $notification): bool => $notification->getTitle() === 'Niet alle bijlagen zijn overgenomen');
+
+    expect($titles)->toContain('Tweede aanvraag voor de andere gemeente')
+        ->and($warning)->not->toBeNull()
+        ->and((string) $warning->getBody())->toContain('<li>Plan.pdf</li>');
 });
