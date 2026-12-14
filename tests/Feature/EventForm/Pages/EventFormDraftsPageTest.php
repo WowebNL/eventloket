@@ -23,6 +23,7 @@ use App\Models\ZaakRelatie;
 use App\Models\Zaaktype;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -120,6 +121,23 @@ test('de verwijderen-actie verwijdert het concept', function () {
         ->callAction(TestAction::make('verwijderen')->table($draft));
 
     expect(Draft::whereKey($draft->id)->exists())->toBeFalse();
+});
+
+test('the delete action of the list also removes the uploads of the concept', function () {
+    // The rows of the list are loaded without their state (see
+    // Draft::LIST_COLUMNS), while the upload paths live in that state.
+    Storage::fake('local');
+    $path = "event-form-uploads/{$this->organisation->uuid}/plan.pdf";
+    Storage::disk('local')->put($path, 'plan');
+
+    $draft = maakConcept($this->user, $this->organisation, ['veiligheidsplan' => $path]);
+    maakConcept($this->user, $this->organisation, ['watIsDeNaamVanHetEvenementVergunning' => 'Blijft']);
+
+    Livewire::test(EventFormDraftsPage::class)
+        ->callAction(TestAction::make('verwijderen')->table($draft));
+
+    expect(Draft::whereKey($draft->id)->exists())->toBeFalse()
+        ->and(Storage::disk('local')->exists($path))->toBeFalse();
 });
 
 test('start nieuwe aanvraag maakt een concept aan en stuurt door naar het formulier', function () {

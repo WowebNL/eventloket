@@ -156,11 +156,9 @@ final class FormUploadFiles
     {
         $holding = [];
 
-        $drafts = Draft::query()
-            ->where('organisation_id', $organisationId)
-            ->select(['id', 'state']);
+        $drafts = Draft::query()->where('organisation_id', $organisationId);
 
-        foreach ($drafts->lazyById(100) as $draft) {
+        foreach (Draft::lazyWithState($drafts) as $draft) {
             foreach (array_keys(self::inValues($draft->state['values'] ?? null)) as $path) {
                 $holding[$path][] = (int) $draft->id;
             }

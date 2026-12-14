@@ -12,6 +12,7 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 /*
@@ -116,6 +117,35 @@ test('listFor does not select the state in its sorted query', function () {
 
     $offending = sortedDraftQueriesWithState(function (): void {
         expect(app(DraftStore::class)->listFor($this->user, $this->organisation))->toHaveCount(2);
+    });
+
+    expect($offending)->toBe([]);
+});
+
+test('pruning expired drafts with uploads does not select the state in a sorted query', function () {
+    Storage::fake('local');
+    $path = "event-form-uploads/{$this->organisation->uuid}/expired.pdf";
+    Storage::disk('local')->put($path, 'old');
+
+    $expired = draftWithValues($this->user, $this->organisation, ['veiligheidsplan' => $path]);
+    Draft::query()->whereKey($expired->id)->update(['updated_at' => now()->subMonths(DraftStore::EXPIRY_MONTHS)->subDay()]);
+    draftWithValues($this->user, $this->organisation, ['watIsDeNaamVanHetEvenementVergunning' => 'Open']);
+
+    $offending = sortedDraftQueriesWithState(function (): void {
+        expect(app(DraftStore::class)->listFor($this->user, $this->organisation))->toHaveCount(1);
+    });
+
+    expect($offending)->toBe([])
+        ->and(Draft::whereKey($expired->id)->exists())->toBeFalse()
+        ->and(Storage::disk('local')->exists($path))->toBeFalse();
+});
+
+test('the local file cleanup command does not select the state in a sorted query', function () {
+    Storage::fake('local');
+    draftWithValues($this->user, $this->organisation, ['veiligheidsplan' => "event-form-uploads/{$this->organisation->uuid}/held.pdf"]);
+
+    $offending = sortedDraftQueriesWithState(function (): void {
+        $this->artisan('zaak:prune-local-submission-files')->assertSuccessful();
     });
 
     expect($offending)->toBe([]);

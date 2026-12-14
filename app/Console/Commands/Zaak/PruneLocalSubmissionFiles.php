@@ -261,7 +261,7 @@ class PruneLocalSubmissionFiles extends Command
     private function pathsHeldByDrafts(): array
     {
         $held = [];
-        foreach (Draft::query()->select(['id', 'state'])->lazyById(100) as $draft) {
+        foreach (Draft::lazyWithState(Draft::query()) as $draft) {
             foreach (array_keys(FormUploadFiles::inValues($draft->state['values'] ?? null)) as $path) {
                 $held[$path] = true;
             }

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\LazyCollection;
 
 /**
  * Draft storage for the event form. A user can have several drafts per
@@ -88,6 +89,32 @@ class Draft extends Model
         return $query
             ->where('user_id', $user->id)
             ->where('organisation_id', $organisation->id);
+    }
+
+    /**
+     * The drafts of a query with their full columns, `state` included, read
+     * in chunks.
+     *
+     * The query that walks the drafts in order selects only the ids; the rows
+     * of each chunk are then read by primary key without sorting. A sorted
+     * query must not carry the `state` column, see LIST_COLUMNS. The order of
+     * the drafts within a chunk is not defined.
+     *
+     * @param  Builder<Draft>  $query
+     * @return LazyCollection<int, Draft>
+     */
+    public static function lazyWithState(Builder $query, int $chunkSize = 100): LazyCollection
+    {
+        $ids = (clone $query)->select('id')->toBase()->lazyById($chunkSize, 'id');
+
+        return LazyCollection::make(function () use ($ids, $chunkSize) {
+            foreach ($ids->chunk($chunkSize) as $chunk) {
+                yield from self::query()
+                    ->whereKey($chunk->pluck('id')->all())
+                    ->get()
+                    ->all();
+            }
+        });
     }
 
     public function user(): BelongsTo

@@ -289,6 +289,8 @@ test('a failure while removing uploads is reported and does not stop the delete'
 
     $disk = Mockery::mock(Filesystem::class);
     $disk->shouldReceive('delete')->andThrow(new RuntimeException('disk unavailable'));
+    // The map geometries of the concept are removed from the same disk.
+    $disk->shouldReceive('deleteDirectory')->andReturnTrue();
     Storage::shouldReceive('disk')->with('local')->andReturn($disk);
 
     $this->store->delete($draft);

@@ -157,6 +157,12 @@ class DraftStore
      */
     public function delete(Draft $draft): void
     {
+        // The rows of the drafts list are loaded without `state` (see
+        // Draft::LIST_COLUMNS), and the upload paths are read from it.
+        if (! array_key_exists('state', $draft->getAttributes())) {
+            $draft->refresh();
+        }
+
         $draft->delete();
 
         // The upload cleanup never throws, so it runs first and a failure in
@@ -191,7 +197,7 @@ class DraftStore
         $removed = [];
         $deleted = 0;
 
-        foreach ($query->lazyById(100) as $draft) {
+        foreach (Draft::lazyWithState($query) as $draft) {
             /** @var Draft $draft */
             $draft->delete();
             $removed[(int) $draft->id] = true;
