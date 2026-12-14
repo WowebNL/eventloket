@@ -34,6 +34,8 @@ Dit document is geschreven voor functioneel beheerders. Er is geen technische on
 
 Eventloket maakt van elke ingediende evenementenaanvraag een zaak aan in een zaaksysteem dat de ZGW-API-standaarden ondersteunt. ZGW staat voor "Zaakgericht Werken" en is de Nederlandse standaard waarmee gemeenten hun zaken, documenten, besluiten en notificaties uitwisselen. Bekende implementaties zijn Open Zaak en OneGround van Rx.Mission.
 
+Welke ZGW API's Eventloket gebruikt, welke versie van elke API per ZGW-release verwacht wordt en met welke omgevingsvariabelen de hoofdkoppeling wordt ingesteld, staat in het [overzicht van alle koppelingen](../technisch/koppelingen.md).
+
 Standaard schrijven alle gemeenten naar één gedeelde zaaksysteem-verbinding, in dit document de **hoofdkoppeling** genoemd (intern heet deze `main`). Dit is de gezamenlijke Open Zaak van de veiligheidsregio.
 
 Een gemeente kan er echter voor kiezen om haar eigen zaaksysteem te gebruiken. Daarvoor richt de beheerder een **eigen ZGW-koppeling** in voor die gemeente. Vanaf het moment dat die koppeling actief is, worden alle zaken van die gemeente naar haar eigen zaaksysteem geschreven in plaats van naar de hoofdkoppeling.
