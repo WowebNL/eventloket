@@ -11,6 +11,7 @@ use App\EventForm\Schema\EventFormSchema;
 use App\EventForm\Schema\Steps\TijdenStep;
 use App\EventForm\Schema\Steps\Vragenboom2Step;
 use App\EventForm\State\FormState;
+use App\EventForm\Support\RouteGrensgemeenteAanvraag;
 use App\Filament\Organiser\Pages\EventFormDraftsPage;
 use App\Filament\Organiser\Pages\EventFormPage;
 use App\Models\Municipality;
@@ -21,8 +22,11 @@ use App\Models\User;
 use App\Models\Zaak;
 use App\Models\ZaakRelatie;
 use App\Models\Zaaktype;
+use App\Support\Uploads\FormUploadFiles;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Livewire\Notifications;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -485,4 +489,261 @@ test('een vooraankondiging die al is opgevolgd neemt bij herhalen geen antwoorde
     $state = conceptStateNaPrefill($vooraankondiging, $this->user, $this->organisation);
 
     expect($state->get("extraVraag_{$q['tekst']->id}"))->toBeNull();
+});
+
+/**
+ * Issue #9: "Aanvraag voor de andere gemeente starten" on a route aanvraag
+ * whose route runs between two municipalities. The same prefill flow handles
+ * it, but only when the url carries the conversion marker: the generic repeat
+ * action points at this page with the same source and must keep doing what its
+ * own tooltip promises.
+ */
+function routeZaakMetGrensgemeenteVoor(User $user, Organisation $organisation, array $extraValues = [], string $eigenBrk = 'GM0001'): Zaak
+{
+    $eigen = Municipality::firstOrCreate(
+        ['brk_identification' => $eigenBrk],
+        Municipality::factory()->make(['brk_identification' => $eigenBrk, 'name' => 'Gemeente '.$eigenBrk])->getAttributes(),
+    );
+    foreach (['GM0001', 'GM0002'] as $brk) {
+        Municipality::firstOrCreate(
+            ['brk_identification' => $brk],
+            Municipality::factory()->make(['brk_identification' => $brk, 'name' => 'Gemeente '.$brk])->getAttributes(),
+        );
+    }
+
+    $zaaktype = Zaaktype::factory()->create([
+        'municipality_id' => $eigen->id,
+        'role' => ZaaktypeRole::Vergunning,
+        'triggers_route_check' => true,
+        'is_active' => true,
+    ]);
+
+    return Zaak::factory()->create([
+        'zaaktype_id' => $zaaktype->id,
+        'organisation_id' => $organisation->id,
+        'organiser_user_id' => $user->id,
+        'form_state_snapshot' => ['values' => array_merge([
+            'watIsDeNaamVanHetEvenementVergunning' => 'Wandeltocht 2027',
+            'waarvoorWiltUEventloketGebruiken' => 'evenement',
+            'userSelectGemeente' => $eigenBrk,
+            'inGemeentenResponse' => ['line' => [
+                'start' => ['brk_identification' => 'GM0001', 'name' => 'Startgemeente'],
+                'end' => ['brk_identification' => 'GM0002', 'name' => 'Eindgemeente'],
+                'start_end_equal' => false,
+            ]],
+        ], $extraValues), 'system' => []],
+    ]);
+}
+
+/** @return array<string, string> */
+function metConversieMarker(Zaak $bron): array
+{
+    return [
+        'prefill_from_zaak' => $bron->id,
+        'conversie' => EventFormDraftsPage::CONVERSIE_ROUTE_GRENSGEMEENTE,
+    ];
+}
+
+test('prefill met de conversie-marker zet de grensgemeente-presets in het concept', function () {
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation);
+
+    Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+
+    $draft = Draft::ownedBy($this->user, $this->organisation)->sole();
+    $state = FormState::fromSnapshot($draft->state);
+
+    expect($draft->source_zaak_id)->toBe($bron->id)
+        // The prefill wipes the location-dependent state, the municipality
+        // choice included; the conversion puts the counterpart back so the
+        // second aanvraag lands there instead of with the first one again.
+        ->and($state->get('userSelectGemeente'))->toBe('GM0002')
+        ->and($state->get(RouteGrensgemeenteAanvraag::GEMEENTE_FIELD))->toBe('GM0002')
+        ->and($state->get(RouteGrensgemeenteAanvraag::GEMEENTE_NAAM_FIELD))->toBe('Eindgemeente')
+        ->and($state->get(RouteGrensgemeenteAanvraag::KANT_FIELD))->toBe(RouteGrensgemeenteAanvraag::KANT_EIND)
+        ->and($state->get(RouteGrensgemeenteAanvraag::BRON_ZAAK_FIELD))->toBe($bron->id)
+        ->and($state->get(RouteGrensgemeenteAanvraag::BRON_ZAAKNUMMER_FIELD))->toBe($bron->public_id)
+        // The fetched municipality response belongs to the first location and
+        // is rebuilt by the location gate, so it must not travel along.
+        ->and($state->get('inGemeentenResponse'))->toBeNull();
+});
+
+test('prefill met de conversie-marker wijst in het spiegelgeval naar de startgemeente', function () {
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation, eigenBrk: 'GM0002');
+
+    Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+
+    $state = FormState::fromSnapshot(Draft::ownedBy($this->user, $this->organisation)->sole()->state);
+
+    expect($state->get('userSelectGemeente'))->toBe('GM0001')
+        ->and($state->get(RouteGrensgemeenteAanvraag::GEMEENTE_NAAM_FIELD))->toBe('Startgemeente')
+        ->and($state->get(RouteGrensgemeenteAanvraag::KANT_FIELD))->toBe(RouteGrensgemeenteAanvraag::KANT_START);
+});
+
+test('prefill zonder de conversie-marker zet geen grensgemeente-presets', function () {
+    // This is the generic "start a new aanvraag with these data" button on
+    // exactly the kind of zaak where the follow-up is on offer. That button
+    // promises a plain repeat and has to deliver one.
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation);
+
+    $component = Livewire::withQueryParams(['prefill_from_zaak' => $bron->id])
+        ->test(EventFormDraftsPage::class);
+
+    $draft = Draft::ownedBy($this->user, $this->organisation)->sole();
+    $state = FormState::fromSnapshot($draft->state);
+
+    expect($state->get(RouteGrensgemeenteAanvraag::BRON_ZAAK_FIELD))->toBeNull()
+        ->and($state->get(RouteGrensgemeenteAanvraag::GEMEENTE_FIELD))->toBeNull()
+        ->and($state->get('userSelectGemeente'))->toBeNull();
+
+    $component->assertRedirect(EventFormPage::getUrl(['draft' => $draft, 'bron' => 'hergebruik']));
+});
+
+test('prefill met de conversie-marker stuurt door met bron=route-grensgemeente', function () {
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation);
+
+    $component = Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+
+    $draft = Draft::ownedBy($this->user, $this->organisation)->sole();
+
+    $component->assertRedirect(EventFormPage::getUrl([
+        'draft' => $draft,
+        'bron' => EventFormDraftsPage::BRON_ROUTE_GRENSGEMEENTE,
+    ]));
+});
+
+test('de marker alleen is niet genoeg: een route met gelijk start- en eindpunt krijgt geen presets', function () {
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation, [
+        'inGemeentenResponse' => ['line' => [
+            'start' => ['brk_identification' => 'GM0001', 'name' => 'Startgemeente'],
+            'end' => ['brk_identification' => 'GM0001', 'name' => 'Startgemeente'],
+            'start_end_equal' => true,
+        ]],
+    ]);
+
+    $component = Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+
+    $draft = Draft::ownedBy($this->user, $this->organisation)->sole();
+    $state = FormState::fromSnapshot($draft->state);
+
+    expect($state->get(RouteGrensgemeenteAanvraag::BRON_ZAAK_FIELD))->toBeNull()
+        ->and($state->get('userSelectGemeente'))->toBeNull();
+
+    $component->assertRedirect(EventFormPage::getUrl(['draft' => $draft, 'bron' => 'hergebruik']));
+});
+
+test('de marker alleen is niet genoeg: een al opgevolgde route-aanvraag krijgt geen presets', function () {
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation);
+
+    $vervolg = Zaak::factory()->create([
+        'zaaktype_id' => $bron->zaaktype_id,
+        'organisation_id' => $this->organisation->id,
+    ]);
+    ZaakRelatie::create([
+        'zaak_id' => $vervolg->id,
+        'gerelateerde_zaak_id' => $bron->id,
+        'type' => ZaakRelatieType::VervolgtRouteAanvraag->value,
+    ]);
+
+    Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+
+    $state = FormState::fromSnapshot(Draft::ownedBy($this->user, $this->organisation)->sole()->state);
+
+    expect($state->get(RouteGrensgemeenteAanvraag::BRON_ZAAK_FIELD))->toBeNull();
+});
+
+test('een herhaling van de tweede aanvraag draagt de presets niet opnieuw mee', function () {
+    // The second aanvraag carries the presets in its own snapshot. A repeat of
+    // it must not silently claim to continue the same source a second time.
+    $eind = Municipality::factory()->create(['brk_identification' => 'GM0009', 'name' => 'Eindgemeente']);
+    $tweede = Zaak::factory()->create([
+        'zaaktype_id' => Zaaktype::factory()->create([
+            'municipality_id' => $eind->id,
+            'role' => ZaaktypeRole::Vergunning,
+            'is_active' => true,
+        ])->id,
+        'organisation_id' => $this->organisation->id,
+        'organiser_user_id' => $this->user->id,
+        'form_state_snapshot' => ['values' => [
+            'watIsDeNaamVanHetEvenementVergunning' => 'Wandeltocht 2027',
+            RouteGrensgemeenteAanvraag::BRON_ZAAK_FIELD => '00000000-0000-0000-0000-000000000001',
+            RouteGrensgemeenteAanvraag::BRON_ZAAKNUMMER_FIELD => 'ZAAK-1',
+            RouteGrensgemeenteAanvraag::GEMEENTE_FIELD => 'GM0009',
+            RouteGrensgemeenteAanvraag::GEMEENTE_NAAM_FIELD => 'Eindgemeente',
+            RouteGrensgemeenteAanvraag::KANT_FIELD => RouteGrensgemeenteAanvraag::KANT_EIND,
+        ], 'system' => []],
+    ]);
+
+    Livewire::withQueryParams(['prefill_from_zaak' => $tweede->id])
+        ->test(EventFormDraftsPage::class);
+
+    $state = FormState::fromSnapshot(Draft::ownedBy($this->user, $this->organisation)->sole()->state);
+
+    foreach (RouteGrensgemeenteAanvraag::PRESET_KEYS as $key) {
+        expect($state->get($key))->toBeNull();
+    }
+});
+
+test('de tweede aanvraag krijgt de bijlagen van de bron-zaak net als een herhaling', function () {
+    // The second aanvraag is a prefill of the source zaak like any repeat, so
+    // the attachments come along the same way: as own copies under new
+    // paths, never as the stored paths of the source zaak.
+    Storage::fake('local');
+    $dir = FormUploadFiles::directoryOf($this->organisation);
+    $sourcePath = "{$dir}01JROUTEPLAN.pdf";
+    $content = "%PDF-1.4\n% route\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
+    Storage::disk('local')->put($sourcePath, $content);
+
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation, [
+        'veiligheidsplan' => $sourcePath,
+        'veiligheidsplan_namen' => 'Plan.pdf',
+    ]);
+    $bron->update(['zgw_zaak_url' => null]);
+
+    Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+
+    $state = FormState::fromSnapshot(Draft::ownedBy($this->user, $this->organisation)->sole()->state);
+    $copy = $state->get('veiligheidsplan');
+
+    expect($state->get(RouteGrensgemeenteAanvraag::GEMEENTE_FIELD))->toBe('GM0002')
+        ->and($copy)->toBeString()
+        ->and($copy)->not->toBe($sourcePath)
+        ->and(Storage::disk('local')->get($copy))->toBe($content)
+        ->and($state->get('veiligheidsplan_namen'))->toBe('Plan.pdf');
+});
+
+test('de tweede aanvraag noemt de bijlagen die niet konden worden overgenomen', function () {
+    // The form explains the second aanvraag with its own notification, and
+    // that must not swallow the one that names the attachments to upload
+    // again.
+    Storage::fake('local');
+    $dir = FormUploadFiles::directoryOf($this->organisation);
+
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation, [
+        'veiligheidsplan' => "{$dir}01JROUTEWEG.pdf",
+        'veiligheidsplan_namen' => 'Plan.pdf',
+    ]);
+    $bron->update(['zgw_zaak_url' => null]);
+
+    Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+    $draft = Draft::ownedBy($this->user, $this->organisation)->sole();
+
+    Livewire::withQueryParams(['bron' => EventFormDraftsPage::BRON_ROUTE_GRENSGEMEENTE])
+        ->test(EventFormPage::class, ['draft' => $draft->id]);
+
+    // Read the sent notifications the way the notifications component does.
+    $component = new Notifications;
+    $component->mount();
+    $titles = $component->notifications->map(fn (Notification $notification): ?string => $notification->getTitle())->values()->all();
+    $warning = $component->notifications->first(fn (Notification $notification): bool => $notification->getTitle() === 'Niet alle bijlagen zijn overgenomen');
+
+    expect($titles)->toContain('Tweede aanvraag voor de andere gemeente')
+        ->and($warning)->not->toBeNull()
+        ->and((string) $warning->getBody())->toContain('<li>Plan.pdf</li>');
 });

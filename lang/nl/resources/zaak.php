@@ -110,6 +110,12 @@ return [
         'opgevolgd_door' => [
             'label' => 'Opgevolgd door',
         ],
+        'vervolgt_route_aanvraag' => [
+            'label' => 'Vervolg op aanvraag',
+        ],
+        'route_vervolgd_door' => [
+            'label' => 'Vervolgaanvraag route',
+        ],
     ],
     'documents' => [
         // Shown when the documents API hands over the list of a zaak but does not

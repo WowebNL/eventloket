@@ -9,6 +9,7 @@ use App\EventForm\Persistence\DraftStore;
 use App\EventForm\State\FormState;
 use App\EventForm\Submit\Steps\CreateLocalZaak;
 use App\EventForm\Submit\Steps\CreateZaakInZGW;
+use App\EventForm\Submit\Steps\KoppelRouteGrensgemeenteAanvraag;
 use App\EventForm\Submit\Steps\KoppelVooraankondiging;
 use App\Jobs\Submit\GenerateSubmissionPdf;
 use App\Jobs\Submit\HashIdentifyingAttributes;
@@ -36,6 +37,9 @@ use Illuminate\Support\Facades\Log;
  *   1. Juiste zaaktype resolven (gemeente + aard)
  *   2. ZGW-zaak aanmaken bij OpenZaak
  *   3. Lokale `Zaak`-row aanmaken met reference_data + form_state_snapshot
+ *   3b/3c. Write the zaak relations the form established: the replaced
+ *      vooraankondiging, and the follow-up aanvraag for the other
+ *      municipality of a route
  *   4. Het actieve concept verwijderen (andere concepten blijven staan)
  *   5. Audit-log-entry
  *
@@ -61,6 +65,7 @@ final class SubmitEventForm
         private readonly CreateZaakInZGW $createZaakInZGW,
         private readonly CreateLocalZaak $createLocalZaak,
         private readonly KoppelVooraankondiging $koppelVooraankondiging,
+        private readonly KoppelRouteGrensgemeenteAanvraag $koppelRouteGrensgemeenteAanvraag,
         private readonly DraftStore $draftStore,
     ) {}
 
@@ -90,6 +95,13 @@ final class SubmitEventForm
         //     zaak-relation (issue #10), with server-side re-checks on
         //     ownership and aard inside the step itself.
         $this->koppelVooraankondiging->execute($state, $zaak, $organisation);
+
+        // 3c. Started from an earlier aanvraag because the route runs between
+        //     two municipalities? Write the typed zaak-relation (issue #9),
+        //     again with every condition re-checked inside the step. It runs
+        //     before the async chain, so CreateDoorkomstZaken already sees the
+        //     relation and counts both aanvragen as one event.
+        $this->koppelRouteGrensgemeenteAanvraag->execute($state, $zaak, $organisation);
 
         // 4. Het ingediende concept verwijderen; andere concepten van de
         //    gebruiker (parallelle aanvragen) blijven staan.

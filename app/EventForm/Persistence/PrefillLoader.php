@@ -8,6 +8,7 @@ use App\EventForm\Schema\FileUploadFields;
 use App\EventForm\State\FormState;
 use App\EventForm\Support\DagenRepeater;
 use App\EventForm\Support\ExtraQuestions;
+use App\EventForm\Support\RouteGrensgemeenteAanvraag;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Models\Zaak;
@@ -176,6 +177,15 @@ class PrefillLoader
 
         if (isset($clean['values']) && is_array($clean['values'])) {
             foreach (self::LOCATION_DEPENDENT_KEYS as $key) {
+                unset($clean['values'][$key]);
+            }
+
+            // Presets of an earlier conversion, not answers: they point at the
+            // zaak the source was itself started from. Carrying them into a
+            // fresh concept would let a copy of a second aanvraag claim to
+            // continue the same source again. The conversion that applies to
+            // *this* prefill sets them again, after this runs.
+            foreach (RouteGrensgemeenteAanvraag::PRESET_KEYS as $key) {
                 unset($clean['values'][$key]);
             }
 

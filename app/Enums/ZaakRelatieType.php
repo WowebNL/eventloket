@@ -21,4 +21,23 @@ enum ZaakRelatieType: string
      * by the calendar filter that hides the replaced vooraankondiging.
      */
     case VervangtVooraankondiging = 'vervangt_vooraankondiging';
+
+    /**
+     * The aanvraag the organiser submitted second (`zaak_id`) continues
+     * the one they submitted first (`gerelateerde_zaak_id`), for the same
+     * route event. A route whose start and end municipality differ needs
+     * a permit from both, so the second one is a full aanvraag of its own
+     * instead of a doorkomst deelzaak: both stay open, each with its own
+     * municipality and its own handler. Which of the two boundary
+     * municipalities came first is the organiser's choice and does not
+     * change the direction: first submitted is always the object.
+     *
+     * Written on submit of the second aanvraag, which the organiser
+     * starts from the first one; read on both zaak screens, by the
+     * action that offers the second aanvraag (offered at most once per
+     * aanvraag, and never on an aanvraag that is itself a follow-up) and
+     * by the doorkomst job, which counts the two as one event when it
+     * decides which municipalities already have a deelzaak.
+     */
+    case VervolgtRouteAanvraag = 'vervolgt_route_aanvraag';
 }

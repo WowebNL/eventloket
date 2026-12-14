@@ -15,6 +15,7 @@ use App\EventForm\Schema\EventFormSchema;
 use App\EventForm\Schema\Steps\Vragenboom2Step;
 use App\EventForm\State\FormState;
 use App\EventForm\Support\ExtraQuestions;
+use App\EventForm\Support\RouteGrensgemeenteAanvraag;
 use App\Models\MunicipalityFormQuestion;
 use App\Models\Organisation;
 use App\Models\User;
@@ -46,6 +47,19 @@ class EventFormDraftsPage extends Page implements HasTable
 {
     use InteractsWithTable;
 
+    /**
+     * Marker on the prefill url that asks for the route follow-up conversion
+     * (issue #9). Without it a prefill is the plain "start from these data"
+     * case, so the generic repeat action keeps doing what its tooltip says
+     * even on a zaak where the follow-up is on offer. The marker only switches
+     * the conversion on; whether it is allowed stays
+     * {@see RouteGrensgemeenteAanvraag::isOfferedFor()}'s answer.
+     */
+    public const CONVERSIE_ROUTE_GRENSGEMEENTE = 'route-grensgemeente';
+
+    /** Value of `?bron=` that makes the form explain that follow-up. */
+    public const BRON_ROUTE_GRENSGEMEENTE = 'route-grensgemeente';
+
     protected static ?string $slug = 'aanvraag';
 
     protected static ?int $navigationSort = 1;
@@ -76,11 +90,20 @@ class EventFormDraftsPage extends Page implements HasTable
                 ->where('organisation_id', $tenant->id)
                 ->first();
 
+            // `hergebruik` is the plain "start from these data" case. A
+            // conversion narrows that to a specific follow-up and tells the
+            // form which one, so the organiser reads why this second form is
+            // there instead of thinking the first one got copied by accident.
+            $bron = 'hergebruik';
+
             // No conversion presets for a vooraankondiging that already
             // has a definitive aanvraag (the convert action is hidden
             // then, but the URL can be crafted); plain prefill still works.
             if ($sourceZaak?->isVooraankondiging() && $sourceZaak->opgevolgdDoor()->doesntExist()) {
                 $this->applyVooraankondigingConversion($prefill, $sourceZaak);
+            } elseif ($this->asksForRouteGrensgemeenteConversion() && $sourceZaak instanceof Zaak && RouteGrensgemeenteAanvraag::isOfferedFor($sourceZaak)) {
+                $this->applyRouteGrensgemeenteConversion($prefill, $sourceZaak);
+                $bron = self::BRON_ROUTE_GRENSGEMEENTE;
             }
 
             try {
@@ -97,11 +120,12 @@ class EventFormDraftsPage extends Page implements HasTable
                 $this->copyAttachmentsOfSourceZaak($draft, $prefill, $sourceZaak, $user, $tenant);
             }
 
-            // `bron=hergebruik` makes the form show a matching notification
-            // (data from an earlier aanvraag) instead of the regular
-            // "Concept hervat" one.
+            // `bron` tells the form which notification fits: the data of an
+            // earlier aanvraag, or the second aanvraag for the other
+            // municipality of a route, rather than the plain "Concept hervat"
+            // one.
             $this->redirect(
-                EventFormPage::getUrl(['draft' => $draft, 'bron' => 'hergebruik']),
+                EventFormPage::getUrl(['draft' => $draft, 'bron' => $bron]),
                 navigate: false,
             );
 
@@ -343,6 +367,45 @@ class EventFormDraftsPage extends Page implements HasTable
                 ? (array_values(array_filter($answer, fn (mixed $option): bool => is_string($option) && in_array($option, $options, true))) ?: null)
                 : null,
         };
+    }
+
+    /**
+     * Whether this prefill url carries the route follow-up marker. Read from
+     * the query string rather than inferred from the source zaak: both the
+     * generic repeat action and the follow-up action point at this page with
+     * the same source, and only the marker tells them apart.
+     */
+    private function asksForRouteGrensgemeenteConversion(): bool
+    {
+        return request()->query('conversie') === self::CONVERSIE_ROUTE_GRENSGEMEENTE;
+    }
+
+    /**
+     * "Aanvraag voor de andere gemeente starten" on a route aanvraag whose
+     * route runs between two municipalities (issue #9). The prefill has
+     * already dropped everything that belongs to the first municipality, so
+     * what is preset here is only what makes this the second aanvraag: the
+     * source it continues and the municipality it is meant for.
+     *
+     * `userSelectGemeente` is the seam the form itself uses when a location
+     * spans several municipalities: a set choice wins over the automatic one,
+     * as long as it is among the municipalities found for the location that is
+     * on the form now. The route travels with the prefill, so the counterpart
+     * municipality is by definition among them.
+     */
+    private function applyRouteGrensgemeenteConversion(FormState $prefill, Zaak $bron): void
+    {
+        $grensGemeente = RouteGrensgemeenteAanvraag::counterpartMunicipalityFor($bron);
+        if ($grensGemeente === null) {
+            return;
+        }
+
+        $prefill->setVariable('userSelectGemeente', $grensGemeente['brk_identification']);
+        $prefill->setVariable(RouteGrensgemeenteAanvraag::GEMEENTE_FIELD, $grensGemeente['brk_identification']);
+        $prefill->setVariable(RouteGrensgemeenteAanvraag::GEMEENTE_NAAM_FIELD, $grensGemeente['name']);
+        $prefill->setVariable(RouteGrensgemeenteAanvraag::KANT_FIELD, $grensGemeente['kant']);
+        $prefill->setVariable(RouteGrensgemeenteAanvraag::BRON_ZAAK_FIELD, $bron->id);
+        $prefill->setVariable(RouteGrensgemeenteAanvraag::BRON_ZAAKNUMMER_FIELD, $bron->public_id);
     }
 
     /**
