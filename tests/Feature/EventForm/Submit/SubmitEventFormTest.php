@@ -52,6 +52,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\Fakes\ZgwHttpFake;
 
 uses(RefreshDatabase::class);
@@ -321,4 +322,37 @@ test('legt het aanvraagtype vast op de zaak wanneer aanvraagtypen één zaaktype
     expect($zaak->zaaktype_id)->toBe($sc['zaaktype']->id)
         ->and($zaak->refresh()->role)->toBe(ZaaktypeRole::Vooraankondiging)
         ->and($zaak->isVooraankondiging())->toBeTrue();
+});
+
+test('a concept upload path the filesystem refuses does not break the submission', function () {
+    Storage::fake('local');
+    $sc = scenarioBuurtfeestInHeerlen();
+    fakeOpenzaakZaakCreate();
+
+    // A stored path with a control character: never a real upload, and the
+    // filesystem layer refuses to touch it.
+    $draft = Draft::create([
+        'user_id' => $sc['user']->id,
+        'organisation_id' => $sc['organisation']->id,
+        'state' => ['values' => ['bijlagen1' => ["event-form-uploads/{$sc['organisation']->uuid}/plan\x07.pdf"]], 'system' => []],
+    ]);
+
+    Bus::fake();
+
+    $zaak = app(SubmitEventForm::class)->execute($sc['state'], $sc['user'], $sc['organisation'], $draft);
+
+    expect($zaak)->toBeInstanceOf(Zaak::class)
+        ->and(Draft::whereKey($draft->id)->exists())->toBeFalse();
+    Bus::assertChained([
+        GenerateSubmissionPdf::class,
+        SetInitialStatusZGW::class,
+        AddZaakeigenschappenZGW::class,
+        AddEinddatumZGW::class,
+        UpdateInitiatorZGW::class,
+        AddGeometryZGW::class,
+        AddGlobaleLocatieZGW::class,
+        CreateDoorkomstZaken::class,
+        HashIdentifyingAttributes::class,
+    ]);
+    Bus::assertDispatched(UploadFormBijlagenToZGW::class);
 });

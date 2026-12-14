@@ -10,8 +10,10 @@ use App\Models\Thread;
 use App\Models\Threads\AdviceThread;
 use App\Models\Threads\OrganiserThread;
 use App\Models\Zaak;
+use App\Support\Uploads\FormUploadFiles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Activity;
 use Throwable;
 
@@ -22,8 +24,9 @@ use Throwable;
  * This is the other half of the destruction: the zaakdata lives in ZGW and is
  * destroyed there (by our own archive module on the main connection, or by the
  * municipality in its own instance), while threads, messages, notifications,
- * the activity log, the form submission object and the local zaak row are ours
- * and are destroyed here. Both halves are triggered by the same signal, a ZGW
+ * the activity log, the form submission object, the local zaak row and any
+ * local copy of the application PDF and the form attachments are ours and are
+ * destroyed here. Both halves are triggered by the same signal, a ZGW
  * "destroy" notification, so an external instance and our own behave alike.
  *
  * Writes exactly one {@see ZaakDestructionLog} row per zaak, which is the only
@@ -114,6 +117,16 @@ class EventloketDataDestroyer
     {
         $zaak->clearZgwCache();
 
+        // Read before the zaak row goes: the snapshot is what names the files.
+        // They are only removed once the transaction this runs in commits, so a
+        // rollback leaves the zaak and its files together for the retry.
+        $files = $this->localFilesOf($zaak);
+        DB::afterCommit(function () use ($files): void {
+            $disk = Storage::disk('local');
+            $disk->delete($files['files']);
+            $disk->deleteDirectory($files['directory']);
+        });
+
         DB::transaction(function () use ($zaak) {
             $threadIds = Thread::where('zaak_id', $zaak->id)->toBase()->pluck('id');
             $messageIds = Message::whereIn('thread_id', $threadIds)->toBase()->pluck('id');
@@ -136,6 +149,43 @@ class EventloketDataDestroyer
             $zaak->disableLogging();
             $zaak->forceDelete();
         });
+    }
+
+    /**
+     * The files Eventloket keeps on its own disk for this zaak: the directory
+     * with the generated application PDF, and the attachments from the form.
+     *
+     * Normally both are already gone once they reached the Documenten API, but
+     * a failed or older upload can have left them behind. An attachment stays
+     * when a concept or another zaak of the organisation still holds its path
+     * (a concept copied from this zaak, or a later zaak submitted from such a
+     * copy); a deelzaak of this zaak does not count, as it only holds a copy of
+     * this zaak's snapshot. Only files inside the upload directory of the
+     * zaak's own organisation are considered: the paths come from stored form
+     * state and are not trusted.
+     *
+     * @return array{directory: string, files: list<string>}
+     */
+    private function localFilesOf(Zaak $zaak): array
+    {
+        $directory = sprintf('zaken/%s', $zaak->id);
+
+        $paths = array_keys(FormUploadFiles::inValues($zaak->form_state_snapshot['values'] ?? null));
+        $uploadDirectory = FormUploadFiles::directoryOf($zaak->organisation);
+        $paths = array_values(array_filter($paths, fn (string $path): bool => FormUploadFiles::isInside($path, $uploadDirectory)));
+
+        if ($paths === [] || $zaak->organisation_id === null) {
+            return ['directory' => $directory, 'files' => []];
+        }
+
+        $notCounted = Zaak::withTrashed()->where('hoofdzaak_id', $zaak->id)->pluck('id')->push($zaak->id)->all();
+        $held = FormUploadFiles::heldByDrafts($zaak->organisation_id)
+            + FormUploadFiles::heldByZaken($zaak->organisation_id, $notCounted);
+
+        return [
+            'directory' => $directory,
+            'files' => array_values(array_filter($paths, fn (string $path): bool => ! isset($held[$path]))),
+        ];
     }
 
     private function deleteNotificationsReferencing(Zaak $zaak): void

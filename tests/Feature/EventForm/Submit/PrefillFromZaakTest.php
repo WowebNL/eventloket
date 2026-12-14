@@ -291,3 +291,21 @@ test('velden die niet meer in het schema zitten komen stil mee uit de snapshot',
         ->and($state->get('watIsDeNaamVanHetEvenementVergunning'))->toBe('Huidige veldkey')
         ->and($state->get('dezeVeldKeyBestaatNietMeerInHetSchema'))->toBe('oude waarde'); // komt mee, stil
 });
+
+test('the stored upload paths of the source zaak never reach the new concept', function () {
+    $sc = scenarioZaakMetSnapshot([
+        'watIsDeNaamVanHetEvenementVergunning' => 'Buurtfeest 2027',
+        'veiligheidsplan' => 'event-form-uploads/org/01JPLAN.pdf',
+        'veiligheidsplan_namen' => 'Plan.pdf',
+        'bijlagen1' => ['event-form-uploads/org/01JA.pdf', 'event-form-uploads/org/01JB.pdf'],
+        'bijlagen1_namen' => ['event-form-uploads/org/01JA.pdf' => 'A.pdf', 'event-form-uploads/org/01JB.pdf' => 'B.pdf'],
+    ]);
+
+    $values = $this->loader->load($sc['zaak']->id, $sc['user'], $sc['org'])->toSnapshot()['values'];
+
+    expect($values)->toHaveKey('watIsDeNaamVanHetEvenementVergunning')
+        ->and($values)->not->toHaveKey('veiligheidsplan')
+        ->and($values)->not->toHaveKey('veiligheidsplan_namen')
+        ->and($values)->not->toHaveKey('bijlagen1')
+        ->and($values)->not->toHaveKey('bijlagen1_namen');
+});

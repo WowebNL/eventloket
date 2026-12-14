@@ -10,6 +10,7 @@ use App\EventForm\Persistence\Draft;
 use App\EventForm\Persistence\DraftLimitReached;
 use App\EventForm\Persistence\DraftStore;
 use App\EventForm\Persistence\PrefillLoader;
+use App\EventForm\Persistence\SourceZaakAttachmentCopier;
 use App\EventForm\Schema\EventFormSchema;
 use App\EventForm\Schema\Steps\Vragenboom2Step;
 use App\EventForm\State\FormState;
@@ -17,6 +18,7 @@ use App\EventForm\Support\ExtraQuestions;
 use App\Models\MunicipalityFormQuestion;
 use App\Models\Organisation;
 use App\Models\User;
+use App\Models\Users\OrganiserUser;
 use App\Models\Zaak;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -26,6 +28,8 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Selection screen in front of the event form: shows the autosaved drafts
@@ -87,6 +91,12 @@ class EventFormDraftsPage extends Page implements HasTable
                 return;
             }
 
+            // Only for a concept made just now: create() hands back an existing
+            // empty concept in some cases, and that one gets nothing copied.
+            if ($draft->wasRecentlyCreated && $sourceZaak !== null && $user instanceof OrganiserUser) {
+                $this->copyAttachmentsOfSourceZaak($draft, $prefill, $sourceZaak, $user, $tenant);
+            }
+
             // `bron=hergebruik` makes the form show a matching notification
             // (data from an earlier aanvraag) instead of the regular
             // "Concept hervat" one.
@@ -104,6 +114,60 @@ class EventFormDraftsPage extends Page implements HasTable
             $draft = $store->create($user, $tenant, FormState::empty());
             $this->redirect(EventFormPage::getUrl(['draft' => $draft]), navigate: false);
         }
+    }
+
+    /**
+     * Give the new concept its own copies of the source zaak's attachments, and
+     * keep the names of the files that could not be copied for the form to
+     * show (in the session, not in the url).
+     */
+    private function copyAttachmentsOfSourceZaak(Draft $draft, FormState $state, Zaak $sourceZaak, OrganiserUser $user, Organisation $tenant): void
+    {
+        $result = app(SourceZaakAttachmentCopier::class)->copy($sourceZaak, $user, $tenant);
+        $missing = $result['missing'];
+
+        if ($result['values'] !== []) {
+            foreach ($result['values'] as $key => $value) {
+                $state->setField($key, $value);
+            }
+
+            try {
+                app(DraftStore::class)->save($draft, $state, $draft->current_step_key);
+            } catch (Throwable $exception) {
+                // The concept keeps the rest of the data; the copies it could
+                // not store do not stay behind as orphans.
+                report($exception);
+                Storage::disk('local')->delete($result['written']);
+                $missing = array_values(array_unique(array_merge($missing, $this->namesIn($result['values']))));
+            }
+        }
+
+        if ($missing !== []) {
+            session()->put(EventFormPage::attachmentsNotCopiedSessionKey($draft), $missing);
+        }
+    }
+
+    /**
+     * The original file names in a set of file upload values.
+     *
+     * @param  array<string, mixed>  $values
+     * @return list<string>
+     */
+    private function namesIn(array $values): array
+    {
+        $names = [];
+        foreach ($values as $key => $value) {
+            if (! str_ends_with($key, '_namen')) {
+                continue;
+            }
+            foreach (is_array($value) ? $value : [$value] as $name) {
+                if (is_string($name) && $name !== '') {
+                    $names[] = $name;
+                }
+            }
+        }
+
+        return $names;
     }
 
     public function table(Table $table): Table

@@ -24,6 +24,16 @@ final class SendSubmissionConfirmationEmail implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Building the mail can read the application PDF from the Documenten API
+     * (once the local copy is gone), so a short outage there must not use up
+     * every attempt within seconds and cost the organiser the confirmation.
+     */
+    public int $tries = 4;
+
+    /** @var list<int> seconds to wait before each retry */
+    public array $backoff = [30, 120, 600];
+
     public function __construct(public readonly Zaak $zaak) {}
 
     public function handle(): void
