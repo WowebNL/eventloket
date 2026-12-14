@@ -59,7 +59,7 @@ test('municipality admin can create a reviewer invite', function () {
     });
 });
 
-test('municipality admin can see and delete pending reviewer invites', function () {
+test('municipality admin can see and revoke pending reviewer invites', function () {
     // Arrange
     $this->actingAs($this->municipalityAdmin);
     $inviteeEmail = 'reviewer@example.com';
@@ -96,8 +96,8 @@ test('municipality admin can see and delete pending reviewer invites', function 
         ->assertSee($inviteeEmail)
         ->assertSee($invitee2Email);
 
-    // Test deleting a single record
-    $widget->callTableAction('delete', $invite1->id)
+    // Revoking an invite of only this municipality deletes it
+    $widget->callTableAction('revoke', $invite1->id)
         ->assertCanNotSeeTableRecords([$invite1])
         ->assertCanSeeTableRecords([$invite2]);
 
@@ -141,6 +141,7 @@ test('existing user can accept a reviewer invite', function () {
     // Arrange
     $user = User::factory()->create([
         'email' => 'existinguser@example.com',
+        'role' => Role::Reviewer,
     ]);
 
     $invite = MunicipalityInvite::create([
@@ -335,6 +336,7 @@ test('existing user can accept an invite addressed in different casing', functio
     // Arrange
     $user = User::factory()->create([
         'email' => 'jan.fransen@gemeente.nl',
+        'role' => Role::Reviewer,
     ]);
 
     $invite = MunicipalityInvite::create([

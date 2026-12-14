@@ -8,6 +8,7 @@ use App\Enums\MunicipalityFormQuestionType;
 use App\EventForm\Components\AddressNL;
 use App\EventForm\Components\VerticalWizard;
 use App\EventForm\Persistence\Draft;
+use App\EventForm\Persistence\DraftGeometryStore;
 use App\EventForm\Persistence\DraftStore;
 use App\EventForm\Schema\EventFormSchema;
 use App\EventForm\Services\ServiceFetcher;
@@ -35,6 +36,7 @@ use Filament\Panel;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 
 /**
  * Volledige Filament-variant van het evenementformulier. State-derivatie
@@ -92,6 +94,12 @@ class EventFormPage extends Page implements HasForms
 
     /** Weergavetekst van de laatste autosave, voor de indicator in de wizard. */
     public ?string $lastSavedLabel = null;
+
+    /**
+     * Set once the draft of this page was submitted or removed in the current
+     * request, so the last response stores no geometry for it any more.
+     */
+    private bool $draftRemoved = false;
 
     protected FormState $state;
 
@@ -357,6 +365,10 @@ class EventFormPage extends Page implements HasForms
 
     public function hydrate(): void
     {
+        // Large map geometries travel as references (see dehydrate()); put
+        // them back first, so everything in this request sees the full route.
+        $this->restoreMapGeometry();
+
         // Rehydrate $state op elke Livewire-roundtrip vanuit de snapshot zodat
         // updated() en submit() met de correcte state werken.
         $this->state = FormState::fromSnapshot($this->stateSnapshot);
@@ -369,6 +381,74 @@ class EventFormPage extends Page implements HasForms
         }
         if ($tenant = Filament::getTenant()) {
             $this->state->setSystem('authOrganisation', $tenant);
+        }
+    }
+
+    /**
+     * Keep large map geometries out of the snapshot that goes to the browser.
+     *
+     * Livewire sends the public properties to the browser and back on every
+     * request, and the answers live there twice (`$data` and
+     * `$stateSnapshot`). A route read from a GPX file can have tens of
+     * thousands of positions, which takes every request past the size
+     * Livewire accepts. Each feature above the vertex cap of the map is
+     * stored with the draft and replaced by a reference; hydrate() puts it
+     * back. Livewire calls this after the methods and the render of the
+     * request, so nothing on the server works with the references.
+     */
+    public function dehydrate(): void
+    {
+        if ($this->draftId === null) {
+            return;
+        }
+
+        $store = app(DraftGeometryStore::class);
+        $persist = ! $this->draftRemoved;
+
+        $this->data = $store->toWire($this->data ?? [], $this->draftId, $persist);
+
+        if (is_array($this->stateSnapshot['values'] ?? null)) {
+            $this->stateSnapshot['values'] = $store->toWire($this->stateSnapshot['values'], $this->draftId, $persist);
+        }
+    }
+
+    /**
+     * The geometry behind a reference in the map state, for the map to draw.
+     *
+     * Runs on this page so it has the same login, tenant and draft scope as
+     * the form itself: only a geometry stored for the draft of this page and
+     * owned by the user is ever returned. Anything else gives null.
+     *
+     * @return array<string, mixed>|null
+     */
+    #[Renderless]
+    public function loadMapGeometry(string $ref): ?array
+    {
+        $draft = $this->activeDraft();
+        if ($draft === null) {
+            return null;
+        }
+
+        return app(DraftGeometryStore::class)->load($draft->id, $ref);
+    }
+
+    /**
+     * Replace the references to large map geometries in `$data` and the
+     * state snapshot by the stored geometry. `$data` comes from the browser,
+     * so a reference that does not belong to this draft drops its feature.
+     */
+    private function restoreMapGeometry(): void
+    {
+        if ($this->draftId === null) {
+            return;
+        }
+
+        $store = app(DraftGeometryStore::class);
+
+        $this->data = $store->fromWire($this->data ?? [], $this->draftId);
+
+        if (is_array($this->stateSnapshot['values'] ?? null)) {
+            $this->stateSnapshot['values'] = $store->fromWire($this->stateSnapshot['values'], $this->draftId);
         }
     }
 
@@ -473,6 +553,13 @@ class EventFormPage extends Page implements HasForms
             return;
         }
 
+        // A map writes its state back with the references it received, so
+        // resolve those before anything reads the update. Livewire calls this
+        // hook before the afterStateUpdated hooks of the schema.
+        if ($this->draftId !== null) {
+            $this->data = app(DraftGeometryStore::class)->fromWire($this->data ?? [], $this->draftId);
+        }
+
         $this->runAddressLookupForObjectUpdate($propertyName);
 
         $this->absorbFormData($this->data ?? []);
@@ -490,11 +577,14 @@ class EventFormPage extends Page implements HasForms
 
         $this->stateSnapshot = $this->serializableSnapshot($this->state);
 
-        // Kaart-state moet altijd direct gepersisteerd worden — een tekening
-        // kan niet "later", en Vorige/Volgende komt typisch binnen het
-        // throttle-window na een teken-actie.
+        // Map state is always saved right away: a drawing cannot wait for
+        // the throttle window, and a reload, Previous or Next typically
+        // follows within it. The throttle exists for typed input, which
+        // sends an update per keystroke; a map sends one update per finished
+        // action (placing, erasing or moving a shape).
         $isMapUpdate = str_contains($propertyName, 'locatieSOpKaart')
-            || str_contains($propertyName, 'routesOpKaart');
+            || str_contains($propertyName, 'routesOpKaart')
+            || $this->isMapStatePath($propertyName);
 
         $now = time();
         if (! $isMapUpdate && $now - $this->lastDraftSaveAt < 10) {
@@ -840,6 +930,33 @@ class EventFormPage extends Page implements HasForms
     }
 
     /**
+     * Whether a Livewire property path points into the state of a map field,
+     * at any depth (a point map sits inside a Repeater item, and Livewire
+     * sends a changed map as updates of its nested keys). A map field's state
+     * is the only form state that carries a `geojson` member, so this walks
+     * the already loaded data along the path and needs no schema lookup.
+     */
+    private function isMapStatePath(string $propertyName): bool
+    {
+        if (! str_starts_with($propertyName, 'data.')) {
+            return false;
+        }
+
+        $node = $this->data;
+        foreach (explode('.', substr($propertyName, 5)) as $segment) {
+            if (! is_array($node) || ! array_key_exists($segment, $node)) {
+                return false;
+            }
+            $node = $node[$segment];
+            if (is_array($node) && isset($node['geojson']) && is_array($node['geojson'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Pak de root-veldnaam uit een Livewire-property-pad. Voor
      * `data.locatieSOpKaart.0.naamVanDeLocatieKaart` is dat
      * `locatieSOpKaart`. Geeft null wanneer de input geen `data.`-prefix
@@ -943,6 +1060,9 @@ class EventFormPage extends Page implements HasForms
 
             return;
         }
+
+        // The draft was removed with the submission.
+        $this->draftRemoved = true;
 
         Notification::make()
             ->success()
@@ -1205,6 +1325,7 @@ class EventFormPage extends Page implements HasForms
                     $draft = $this->activeDraft();
                     if ($draft !== null) {
                         app(DraftStore::class)->delete($draft);
+                        $this->draftRemoved = true;
                     }
                     // Volledige page-reload naar het overzicht zodat de
                     // gebruiker daar een schoon concept kan starten of een

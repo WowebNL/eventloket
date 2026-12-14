@@ -8,6 +8,7 @@ use App\EventForm\Components\InfoText;
 use App\EventForm\Components\JaNeeOptions;
 use App\EventForm\Schema\Hidden;
 use App\EventForm\Schema\Label;
+use App\EventForm\Validation\MapHoldsShape;
 use App\Filament\Forms\Components\BasemapMap;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
@@ -215,7 +216,8 @@ final class VergunningsaanvraagVoorzieningenStep
                                     ->columnSpanFull()
                                     ->showMyLocationButton(false)
                                     ->helperText('Klik op het markering-icoontje in de werkbalk en klik vervolgens op de kaart om een pin te plaatsen. Gebruik de prullenbak om een geplaatste markering te verwijderen.')
-                                    ->required(),
+                                    ->required()
+                                    ->rule(new MapHoldsShape),
                             ]),
                     ])
                     ->hidden(Hidden::rule('verzorgingVanKinderenJongerDan12Jaar')),
@@ -259,7 +261,8 @@ final class VergunningsaanvraagVoorzieningenStep
                                     ->columnSpanFull()
                                     ->showMyLocationButton(false)
                                     ->helperText('Klik op het markering-icoontje in de werkbalk en klik vervolgens op de kaart om een pin te plaatsen. Gebruik de prullenbak om een geplaatste markering te verwijderen.')
-                                    ->required(),
+                                    ->required()
+                                    ->rule(new MapHoldsShape),
                             ])
                             ->hidden(Hidden::rule('opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPubliekDeelnemers1')),
                         Radio::make('isErSprakeVanOvernachtenDoorPubliekDeelnemers1')
@@ -296,7 +299,8 @@ final class VergunningsaanvraagVoorzieningenStep
                                     ->columnSpanFull()
                                     ->showMyLocationButton(false)
                                     ->helperText('Klik op het markering-icoontje in de werkbalk en klik vervolgens op de kaart om een pin te plaatsen. Gebruik de prullenbak om een geplaatste markering te verwijderen.')
-                                    ->required(),
+                                    ->required()
+                                    ->rule(new MapHoldsShape),
                             ])
                             ->hidden(Hidden::rule('opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2')),
                     ])

@@ -14,16 +14,37 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Concept-opslag voor het evenementformulier. Een gebruiker kan meerdere
- * concepten per organisatie hebben (gecapt op DraftStore::MAX_DRAFTS);
- * elk concept bevat een FormState-snapshot zodat de gebruiker z'n aanvraag
- * later kan hervatten. Het actieve concept wordt gewist bij submit.
+ * Draft storage for the event form. A user can have several drafts per
+ * organisation (capped at DraftStore::MAX_DRAFTS); each draft holds a
+ * FormState snapshot so the user can resume their aanvraag later. The
+ * active draft is removed on submit.
  *
  * @property string $display_name
  */
 class Draft extends Model
 {
     protected $table = 'event_form_drafts';
+
+    /**
+     * Columns needed to list drafts, i.e. every column except `state`.
+     *
+     * Use this select for any query that sorts drafts. On MySQL 8.0.20 and
+     * later a filesort carries JSON columns in the sort buffer, so a large
+     * `state` value (a long imported route, for example) can exceed
+     * `sort_buffer_size` and make the query fail. Models loaded with this
+     * select have no `state` attribute; load it with a separate query that
+     * does not sort.
+     */
+    public const LIST_COLUMNS = [
+        'id',
+        'user_id',
+        'organisation_id',
+        'source_zaak_id',
+        'name',
+        'current_step_key',
+        'created_at',
+        'updated_at',
+    ];
 
     protected $fillable = [
         'user_id',
@@ -43,8 +64,8 @@ class Draft extends Model
     }
 
     /**
-     * Weergavenaam voor lijsten en meldingen: de evenementnaam zodra die
-     * is ingevuld, anders een herkenbare fallback op aanmaakdatum.
+     * Display name for lists and notifications: the event name once it has
+     * been filled in, otherwise a recognisable fallback on the creation date.
      */
     protected function displayName(): Attribute
     {

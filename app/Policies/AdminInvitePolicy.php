@@ -49,6 +49,15 @@ class AdminInvitePolicy
     }
 
     /**
+     * Determine whether the user can send the invite again: whoever may
+     * withdraw it.
+     */
+    public function resend(User $user, AdminInvite $adminInvite): bool
+    {
+        return $this->delete($user, $adminInvite);
+    }
+
+    /**
      * Determine whether the user can restore the model.
      */
     public function restore(User $user, AdminInvite $adminInvite): bool

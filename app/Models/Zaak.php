@@ -214,6 +214,18 @@ class Zaak extends Model implements Eventable
     }
 
     /**
+     * Whether this zaak is closed: a resultaat has been recorded for it. The
+     * resultaat is mirrored into the reference data when the zaak is synced
+     * from ZGW, and set to a placeholder right away when the zaak is finished
+     * or withdrawn from inside Eventloket, so a zaak counts as closed before
+     * the background jobs that close it in ZGW have run.
+     */
+    public function isClosed(): bool
+    {
+        return ! empty($this->reference_data->resultaat);
+    }
+
+    /**
      * Whether a behandelaar may change the status (and finish) this zaak inside
      * Eventloket. Locked connections let the municipality drive status in its
      * own system; organiser withdrawal stays possible regardless.
@@ -769,10 +781,14 @@ class Zaak extends Model implements Eventable
     /**
      * Returns the municipality-side users to notify for this zaak.
      * Priority: assigned reviewer → coordinators (if present) → all reviewers (fallback).
+     *
+     * The assigned reviewer only counts while that user still holds a reviewer
+     * role. A user whose role changed afterwards (for example to an archive-only
+     * role) no longer handles the zaak, so the fallback applies instead.
      */
     public function getMunicipalityHandlers(): array
     {
-        if ($this->reviewer_user_id) {
+        if ($this->reviewer_user_id && in_array($this->reviewerUser?->role, Role::reviewerRoles(), true)) {
             return [$this->reviewerUser];
         }
 

@@ -234,13 +234,19 @@
                     },
 
                     async requestNextStep() {
-                        // Forceer een synchrone draft-save voordat we doorgaan
-                        // naar de volgende stap. Filament's wizard syncen wel
-                        // de deferred wire:model-velden mee tijdens nextStep,
-                        // maar de updated()-throttle op EventFormPage kan
-                        // binnen 10s skippen — saveDraftNow() omzeilt dat
-                        // zodat de huidige stap-state (incl. kaart-tekening)
-                        // gegarandeerd in de DB staat voor de step-change.
+                        // A map that is still saving a change would leave the
+                        // step to be checked against the shapes from before
+                        // that change, so wait until every map is done.
+                        if (window.mapSaveQueue) {
+                            await window.mapSaveQueue.settled();
+                        }
+                        // Save the draft before moving on. The wizard does
+                        // sync the deferred wire:model fields during nextStep,
+                        // but the updated() throttle on EventFormPage can skip
+                        // a save within 10 seconds; saveDraftNow() bypasses
+                        // that, so the state of the current step (including
+                        // what is drawn on a map) is stored before the step
+                        // changes.
                         if (typeof this.$wire.saveDraftNow === 'function') {
                             await this.$wire.saveDraftNow();
                         }

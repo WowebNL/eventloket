@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ArchiveRole;
 use App\Enums\DestructionReportType;
 use App\Enums\Role;
 use App\Models\Archiving\DestructionReport;
@@ -142,11 +143,11 @@ test('a report whose pdf is missing can be rendered again from its stored row', 
 });
 
 test('the coordinator may repair a missing pdf and nobody may change the report', function () {
-    $coordinator = User::factory()->create(['role' => Role::ArchiveCoordinator]);
-    $this->municipality->users()->attach($coordinator);
+    $coordinator = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($coordinator, ['archive_role' => ArchiveRole::Coordinator->value]);
 
-    $reviewer = User::factory()->create(['role' => Role::ArchiveReviewer]);
-    $this->municipality->users()->attach($reviewer);
+    $reviewer = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($reviewer, ['archive_role' => ArchiveRole::Reviewer->value]);
 
     $report = DestructionReport::factory()->create([
         'municipality_id' => $this->municipality->id,

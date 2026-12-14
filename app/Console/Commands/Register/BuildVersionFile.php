@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Process;
 /**
  * Writes the deploy-time version file that the /__version route reads.
  *
- * Run this during deployment (see deploy-to-staging.yml in the sla-vrzl repo).
+ * Run this during deployment, from the deploy pipeline of the environment.
  * The deploy knows the tag it is releasing, so pass it with --tag; the sha and
  * branch are read from git when not given. Only deploy-time facts live here; the
  * route computes php, framework, app_env, composer.lock hash and OS at request

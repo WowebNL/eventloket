@@ -79,6 +79,10 @@ class ZgwRequestLogResource extends Resource
                     ->searchable(),
                 TextColumn::make('status_code')
                     ->label(__('municipality/resources/zgw_request_log.columns.status_code.label'))
+                    // No status: the backend could not be reached at all.
+                    ->state(fn (ZgwRequestLog $record): string => $record->status_code !== null
+                        ? (string) $record->status_code
+                        : __('municipality/resources/zgw_request_log.columns.status_code.no_response'))
                     ->badge()
                     ->color(fn (ZgwRequestLog $record): string => $record->failed ? 'danger' : 'success'),
                 TextColumn::make('user.name')

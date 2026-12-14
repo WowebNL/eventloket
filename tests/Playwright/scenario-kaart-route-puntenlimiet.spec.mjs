@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { verseStart, stap1Contactgegevens, stap2HetEvenement } from './helpers/wizard-flow.mjs';
 import { endsWithSelector, huidigeStap } from './helpers/form-invullen.mjs';
 import { schrijfGpxMetPunten } from './helpers/gpx-fixture.mjs';
+import { volgLivewire, livewireRustig } from './helpers/livewire.mjs';
 
 /**
  * Regression: a route with many points, typically read from an uploaded GPX
@@ -10,8 +11,11 @@ import { schrijfGpxMetPunten } from './helpers/gpx-fixture.mjs';
  * time in the number of vertices.
  *
  * Above the configured cap (maps.editing.max_points, 500) the route is still
- * drawn, but it is not made editable, the edit mode of the toolbar leaves it
- * alone, and a message under the map says how to change it instead. Below
+ * drawn, but it is not made editable and the edit mode leaves it alone. A
+ * message under the map says how to change it instead, but only once someone
+ * tries to: it shows while a mode that changes existing shapes is on (on the
+ * route map the edit mode is turned on with the adjust button under the map),
+ * not right after an upload, and not for removing or drawing a route. Below
  * the cap nothing changes. Uploading another file crosses the cap either way.
  *
  * The routes are generated per test (see helpers/gpx-fixture.mjs) and the
@@ -96,19 +100,27 @@ function melding(page) {
     return page.locator('[data-map-edit-cap-message]').first();
 }
 
+function uitleg(page) {
+    return page.locator('[data-route-draw-help]').first();
+}
+
 function hoekpunten(kaart) {
     return kaart.locator('.marker-icon:not(.marker-icon-middle)');
 }
 
-/** Toggle the edit mode the way a user does, with the toolbar button. */
+/**
+ * Toggle the edit mode the way a user does, with the adjust button under the
+ * route map (it replaces the edit button of the Geoman toolbar there).
+ */
 async function klikBewerkModus(kaart) {
-    await kaart.locator('a.leaflet-buttons-control-button:has(.leaflet-pm-icon-edit)').first().click();
+    await kaart.page().locator('[data-route-draw-action="edit"]').first().click();
 }
 
-/** Toggle the removal mode (the eraser) with the toolbar button. */
-async function klikGumModus(kaart) {
-    await kaart.locator('a.leaflet-buttons-control-button:has(.leaflet-pm-icon-delete)').first().click();
+/** Turn a Geoman mode on or off through its own API, as its toolbar does. */
+async function zetModus(kaart, methode) {
+    await kaart.evaluate((el, naam) => el.__leafletMap.pm[naam](), methode);
 }
+
 
 /** Number of features in the state of the route map. */
 async function featuresInState(kaart) {
@@ -136,17 +148,55 @@ test('map: a route below the point cap stays editable', { tag: '@smoke' }, async
 test('map: a route above the point cap is drawn but not editable', { tag: '@smoke' }, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
     const fouten = verzamelFouten(page);
+    volgLivewire(page);
     let kaart = await naarRouteKaart(page);
 
     await uploadGpx(page, kaart, schrijfGpxMetPunten(testInfo, BOVEN_LIMIET), BOVEN_LIMIET);
-    await expect(melding(page)).toBeVisible();
-    await expect(melding(page)).toContainText(MELDING);
     await expect(hoekpunten(kaart)).toHaveCount(0);
+    // The upload itself went fine, so no message yet.
+    await page.waitForTimeout(500);
+    await expect(melding(page)).toBeHidden();
+    // The help text under the map does not offer to drag points.
+    await expect(uitleg(page)).toContainText('te veel punten');
+    await expect(uitleg(page)).not.toContainText('verplaatsen');
 
-    // The edit mode of the toolbar must leave the route alone as well.
+    // The edit mode must leave the route alone as well, and that attempt is
+    // when the message shows.
     await klikBewerkModus(kaart);
+    await expect(melding(page)).toBeVisible();
+    await expect(uitleg(page)).toContainText('te veel punten');
+    await expect(uitleg(page)).not.toContainText('Sleep');
+    // Taking the last point off is changing the route, so no button for it.
+    await expect(page.locator('[data-route-draw-action="remove-last-point"]').first()).toBeHidden();
+    await expect(melding(page)).toContainText(MELDING);
+    await expect(melding(page)).toHaveAttribute('role', 'status');
     await page.waitForTimeout(1_000);
     await expect(hoekpunten(kaart)).toHaveCount(0);
+
+    // Turning the edit mode off again hides the message.
+    await klikBewerkModus(kaart);
+    await expect(melding(page)).toBeHidden();
+
+    // The other modes that change an existing shape count as an attempt too.
+    for (const [aan, uit] of [
+        ['enableGlobalDragMode', 'disableGlobalDragMode'],
+        ['enableGlobalRotateMode', 'disableGlobalRotateMode'],
+    ]) {
+        await zetModus(kaart, aan);
+        await expect(melding(page), aan).toBeVisible();
+        await zetModus(kaart, uit);
+        await expect(melding(page), uit).toBeHidden();
+    }
+    await kaart.evaluate((el) => el.__leafletMap.pm.enableDraw('Cut'));
+    await expect(melding(page), 'cut mode').toBeVisible();
+    await kaart.evaluate((el) => el.__leafletMap.pm.disableDraw());
+    await expect(melding(page)).toBeHidden();
+
+    // Drawing a new shape does not change the long route, so no message.
+    await kaart.evaluate((el) => el.__leafletMap.pm.enableDraw('Line'));
+    await page.waitForTimeout(300);
+    await expect(melding(page), 'draw mode').toBeHidden();
+    await kaart.evaluate((el) => el.__leafletMap.pm.disableDraw());
 
     // Loading the stored route again takes the other path: the map draws it
     // from the state when the page opens. Count every vertex marker that is
@@ -158,6 +208,8 @@ test('map: a route above the point cap is drawn but not editable', { tag: '@smok
 
         return state && state.geojson ? state.geojson.features.length : 0;
     }), { timeout: 15_000 }).toBe(1);
+    // The state above is the browser's copy; wait for the server to have it too.
+    await livewireRustig(page);
     await page.addInitScript(() => {
         window.__vertexMarkersAdded = 0;
         new MutationObserver((mutations) => {
@@ -174,9 +226,11 @@ test('map: a route above the point cap is drawn but not editable', { tag: '@smok
     kaart = await wachtOpKaart(page);
     await expect.poll(() => puntenOpKaart(kaart), { timeout: 15_000 }).toBe(BOVEN_LIMIET);
     expect(await page.evaluate(() => window.__vertexMarkersAdded), 'no vertex marker may be created while the page loads').toBe(0);
-    await expect(melding(page)).toBeVisible();
     await expect(hoekpunten(kaart)).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await expect(melding(page), 'no message when a stored route opens again').toBeHidden();
     await klikBewerkModus(kaart);
+    await expect(melding(page)).toBeVisible();
     await page.waitForTimeout(1_000);
     await expect(hoekpunten(kaart)).toHaveCount(0);
 
@@ -188,12 +242,13 @@ test('map: uploading another route crosses the point cap both ways', { tag: '@sm
     const fouten = verzamelFouten(page);
     const kaart = await naarRouteKaart(page);
 
-    // Below the cap, with the edit mode of the toolbar on.
+    // Below the cap, with the edit mode on.
     await uploadGpx(page, kaart, schrijfGpxMetPunten(testInfo, ONDER_LIMIET), ONDER_LIMIET);
     await klikBewerkModus(kaart);
     await expect(hoekpunten(kaart)).toHaveCount(ONDER_LIMIET, { timeout: 15_000 });
 
-    // Above the cap: the vertex markers go and the message shows.
+    // Above the cap: the vertex markers go, and with the edit mode still on
+    // the message shows.
     await uploadGpx(page, kaart, schrijfGpxMetPunten(testInfo, BOVEN_LIMIET), BOVEN_LIMIET);
     await expect(melding(page)).toBeVisible();
     await page.waitForTimeout(1_000);
@@ -218,22 +273,26 @@ test('map: uploading another route crosses the point cap both ways', { tag: '@sm
     expect(fouten, fouten.join('\n')).toEqual([]);
 });
 
-test('map: a route above the point cap can still be removed with the eraser', { tag: '@smoke' }, async ({ page }, testInfo) => {
+test('map: a route above the point cap can still be removed', { tag: '@smoke' }, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
     const fouten = verzamelFouten(page);
     const kaart = await naarRouteKaart(page);
 
     await uploadGpx(page, kaart, schrijfGpxMetPunten(testInfo, BOVEN_LIMIET), BOVEN_LIMIET);
-    await expect(melding(page)).toBeVisible();
     await expect.poll(() => featuresInState(kaart), { timeout: 15_000 }).toBe(1);
+    await expect(melding(page)).toBeHidden();
 
-    // Erase the route the way a user does: eraser on, click the line.
-    await klikGumModus(kaart);
-    await kaart.locator('path.leaflet-interactive').first().click();
+    // Remove the route the way a user does: the remove button under the map
+    // and its confirmation. Removing works above the cap, so it does not show
+    // the message.
+    await page.locator('[data-route-draw-action="remove"]').first().click();
+    const verwijder = page.locator('[data-route-draw-confirm="remove"]');
+    await expect(verwijder).toBeVisible();
+    await expect(melding(page), 'confirmation').toBeHidden();
+    await verwijder.click();
     await expect.poll(() => kaart.evaluate((el) => el.__featureGroup.getLayers().length), { timeout: 10_000 }).toBe(0);
     await expect.poll(() => featuresInState(kaart), { timeout: 15_000 }).toBe(0);
     await expect(melding(page)).toBeHidden();
-    await klikGumModus(kaart);
 
     // The map is editable again: a line drawn now gets its vertex markers.
     await kaart.evaluate((el) => {

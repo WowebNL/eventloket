@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ArchiveRole;
 use App\Enums\DestructionListStatus;
 use App\Enums\DestructionReportType;
 use App\Enums\Role;
@@ -33,11 +34,11 @@ beforeEach(function () {
 
     $this->municipality = Municipality::factory()->create();
 
-    $this->coordinator = User::factory()->create(['role' => Role::ArchiveCoordinator]);
-    $this->municipality->users()->attach($this->coordinator);
+    $this->coordinator = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($this->coordinator, ['archive_role' => ArchiveRole::Coordinator->value]);
 
-    $this->archiveReviewer = User::factory()->create(['role' => Role::ArchiveReviewer]);
-    $this->municipality->users()->attach($this->archiveReviewer);
+    $this->archiveReviewer = User::factory()->create(['role' => Role::Archivist]);
+    $this->municipality->users()->attach($this->archiveReviewer, ['archive_role' => ArchiveRole::Reviewer->value]);
 });
 
 function actAsInMunicipality(User $user, Municipality $municipality): void
@@ -73,6 +74,33 @@ test('destruction lists are scoped to the tenant municipality', function () {
     livewire(ListDestructionLists::class)
         ->assertCanSeeTableRecords([$ownList])
         ->assertCanNotSeeTableRecords([$otherList]);
+});
+
+test('submitting for review notifies whoever holds the archive reviewer right, whatever their role', function () {
+    Notification::fake();
+    Queue::fake();
+
+    $reviewerWithRight = User::factory()->create(['role' => Role::Reviewer]);
+    $this->municipality->users()->attach($reviewerWithRight, ['archive_role' => ArchiveRole::Reviewer->value]);
+
+    $plainReviewer = User::factory()->create(['role' => Role::Reviewer]);
+    $this->municipality->users()->attach($plainReviewer);
+
+    $list = DestructionList::factory()->create([
+        'municipality_id' => $this->municipality->id,
+        'created_by_user_id' => $this->coordinator->id,
+    ]);
+
+    DestructionListItem::factory()->create(['destruction_list_id' => $list->id]);
+
+    actAsInMunicipality($this->coordinator, $this->municipality);
+
+    livewire(EditDestructionList::class, ['record' => $list->getRouteKey()])
+        ->callAction('submit_for_review')
+        ->assertHasNoActionErrors();
+
+    Notification::assertSentTo([$this->archiveReviewer, $reviewerWithRight], DestructionListReadyForReview::class);
+    Notification::assertNotSentTo([$plainReviewer, $this->coordinator], DestructionListReadyForReview::class);
 });
 
 test('the full review workflow: submit, approve and confirm', function () {
@@ -297,8 +325,8 @@ test('a coordinator of a municipality on its own zgw instance sees reports but c
         'connection' => 'gemeente_'.$ownInstanceMunicipality->id,
     ]);
 
-    $coordinator = User::factory()->create(['role' => Role::ArchiveCoordinator]);
-    $ownInstanceMunicipality->users()->attach($coordinator);
+    $coordinator = User::factory()->create(['role' => Role::Archivist]);
+    $ownInstanceMunicipality->users()->attach($coordinator, ['archive_role' => ArchiveRole::Coordinator->value]);
 
     $report = DestructionReport::factory()->create([
         'municipality_id' => $ownInstanceMunicipality->id,
@@ -340,8 +368,8 @@ test('a coordinator of an own instance municipality can still start a destructio
         'connection' => 'main',
     ]);
 
-    $coordinator = User::factory()->create(['role' => Role::ArchiveCoordinator]);
-    $municipality->users()->attach($coordinator);
+    $coordinator = User::factory()->create(['role' => Role::Archivist]);
+    $municipality->users()->attach($coordinator, ['archive_role' => ArchiveRole::Coordinator->value]);
 
     actAsInMunicipality($coordinator, $municipality);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Services\LocatieserverService;
 use App\Support\Maps\Basemap;
 use Closure;
 use Illuminate\Http\Request;
@@ -37,10 +38,10 @@ class SecurityHeaders
 
     private function buildCsp(): string
     {
-        // In local dev, assets (JS modules + CSS) are served by the Vite dev
-        // server on a separate origin, so it must be whitelisted for script-src,
-        // style-src and connect-src (the latter also for the HMR WebSocket).
-        $connectSrc = "'self' https://api.pdok.nl";
+        // The address search of the map picker calls the configured
+        // Locatieserver from the browser, so its origin follows the config.
+        $locatieserverOrigin = LocatieserverService::origin();
+        $connectSrc = "'self'".($locatieserverOrigin === '' ? '' : ' '.$locatieserverOrigin);
 
         // Basemap tiles are fetched from whatever host config/maps.php points
         // at. An unparsable tile URL yields an empty origin, which widens
@@ -48,6 +49,9 @@ class SecurityHeaders
         $basemapOrigin = Basemap::origin();
         $imgSrc = $basemapOrigin === '' ? '' : ' '.$basemapOrigin;
 
+        // In local dev, assets (JS modules + CSS) are served by the Vite dev
+        // server on a separate origin, so it must be whitelisted for script-src,
+        // style-src and connect-src (the latter also for the HMR WebSocket).
         $viteScriptSrc = '';
         $viteStyleSrc = '';
         if (config('app.debug')) {
