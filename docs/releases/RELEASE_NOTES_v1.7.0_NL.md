@@ -104,7 +104,7 @@ Bekend punt: wie met het toetsenbord werkt en tijdens het aanpassen op **Laatste
 
 In het beheerpaneel staat een nieuw onderdeel **Koppelingen**. Daar zie je in één overzicht met welke systemen Eventloket gegevens uitwisselt: de naam, de categorie (ZGW, PDOK en Kadaster, overig), de standaard en versie die Eventloket verwacht, het bereik en het adres. Voor de ZGW-koppelingen zie je de hoofdverbinding en het aantal actieve gemeentekoppelingen.
 
-Per koppeling is er een detailpagina met uitleg over wat er wordt uitgewisseld, links naar de documentatie en de adressen. Bij de ZGW-koppelingen staan ook de gemeentekoppelingen met hun eigen adres, release en status, met een link naar het ZGW-logboek voor die koppeling. Sleutels, en adressen waarin een sleutel zit, worden niet getoond; daarvan zie je alleen of ze zijn ingesteld. Mail en foutmeldingen staan er alleen ter informatie bij.
+Per koppeling is er een detailpagina met uitleg over wat er wordt uitgewisseld, links naar de documentatie en de adressen. Bij de ZGW-koppelingen staan ook de gemeentekoppelingen met hun eigen adres, release en status, met een link naar het ZGW-logboek voor die koppeling. De adressen van de chatmelding en de foutmeldingen worden niet getoond, omdat daar een sleutel in zit; daarvan zie je alleen of ze zijn ingesteld. Van de andere adressen toont Eventloket alleen het adres zelf, zonder inloggegevens en zonder het deel na het vraagteken. Mail en foutmeldingen staan er alleen ter informatie bij.
 
 ### Koppelingenlogboek
 
