@@ -329,11 +329,14 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
      * uploaded for this zaak, read from the activity log.
      *
      * Earlier versions of this job recorded only the file name of an upload,
-     * not its storage path. A document activity without a storage path
-     * therefore marks every file with that original name as uploaded, so a
-     * retry of a job that failed under such a version does not add those
-     * files again. Two different files with the same name in one application
-     * are indistinguishable in those records; the second one is skipped.
+     * not its storage path. Such a record therefore marks every file with that
+     * original name as uploaded, so a retry of a job that failed under such a
+     * version does not add those files again. Two different files with the
+     * same name in one application are indistinguishable in those records; the
+     * second one is skipped. Only records written by those versions count:
+     * the application PDF and documents uploaded by hand on the zaak are
+     * recorded in the same log, and a form attachment that shares their name
+     * is still uploaded.
      *
      * @param  array<string, string>  $aanwezig  path => original name
      * @return array<string, bool>
@@ -358,6 +361,10 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
                 continue;
             }
 
+            if (! self::isLegacyFormUploadRecord($activity)) {
+                continue;
+            }
+
             $naam = data_get($activity->properties, 'filename');
             if (is_string($naam) && $naam !== '') {
                 $legacyNames[$naam] = true;
@@ -371,6 +378,25 @@ final class UploadFormBijlagenToZGW implements ShouldQueue
         }
 
         return $uploaded;
+    }
+
+    /**
+     * Whether a document record without a storage path was written by an
+     * earlier version of this job.
+     *
+     * Those versions stored the original file name as both the title and the
+     * file name, and nothing that marks another source: a document uploaded
+     * by hand carries its vertrouwelijkheidaanduiding, the application PDF
+     * has a title of its own, and a record that names its source is not one
+     * of them.
+     */
+    private static function isLegacyFormUploadRecord(Activity $activity): bool
+    {
+        $properties = $activity->properties;
+
+        return ! $properties->has('source')
+            && ! $properties->has('vertrouwelijkheidaanduiding')
+            && $properties->get('titel') === $properties->get('filename');
     }
 
     /**
