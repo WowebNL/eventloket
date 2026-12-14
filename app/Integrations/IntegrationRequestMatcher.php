@@ -106,6 +106,24 @@ final class IntegrationRequestMatcher
     }
 
     /**
+     * Whether the URL sits under the base URL: equal scheme, host and port, and
+     * a path on or below the base path on a segment boundary. Returns the
+     * length of the base path on a match (a longer base is a closer match), or
+     * null when the URL is not under the base.
+     */
+    public static function depthUnder(string $baseUrl, string $url): ?int
+    {
+        $base = self::parts($baseUrl);
+        $request = self::parts($url);
+
+        if ($base === null || $request === null || ! self::matches($base, $request)) {
+            return null;
+        }
+
+        return strlen($base['path']);
+    }
+
+    /**
      * @return list<array{kind: string, base: array{scheme: string, host: string, port: int, path: string}, integration: string|null, secret: bool}>
      */
     private function candidates(): array

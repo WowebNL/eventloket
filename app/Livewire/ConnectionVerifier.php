@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Enums\Role;
+use App\Integrations\ConnectionTestLimiter;
 use App\Models\MunicipalityZgwConnection;
 use App\Services\Notificaties\AbonnementCheckResult;
 use App\Services\Notificaties\AbonnementCheckStatus;
@@ -24,11 +26,26 @@ use Woweb\Zgw\Facades\Zgw;
  * connection and verifies (and optionally registers) the notification
  * abonnement. On a fully successful run it stamps the connection's
  * last_verified_at.
+ *
+ * Mounted without a connection it checks the main connection from the config
+ * instead, for platform administrators only. That run is read-only: the
+ * endpoint coherence step does not apply (the main connection inherits
+ * nothing), no abonnement is registered and nothing is stamped. It is rate
+ * limited per user, because it can be started from a page that any platform
+ * administrator can open.
  */
 class ConnectionVerifier extends Component
 {
     #[Locked]
-    public int $connectionId;
+    public ?int $connectionId = null;
+
+    /**
+     * Whether this run checks the main connection from the config.
+     */
+    #[Locked]
+    public bool $main = false;
+
+    public bool $rateLimited = false;
 
     /**
      * Per-step state. status: pending | running | success | warning | fail | skipped | action.
@@ -67,8 +84,16 @@ class ConnectionVerifier extends Component
 
     public bool $success = false;
 
-    public function mount(MunicipalityZgwConnection $connection): void
+    public function mount(?MunicipalityZgwConnection $connection = null): void
     {
+        if (! $connection instanceof MunicipalityZgwConnection) {
+            $this->authorizeMain();
+            $this->main = true;
+            unset($this->steps['urls']);
+
+            return;
+        }
+
         $this->authorize('verify', $connection);
 
         $this->connectionId = $connection->getKey();
@@ -79,12 +104,23 @@ class ConnectionVerifier extends Component
      */
     public function start(): void
     {
-        $this->runUrlsStep();
+        if ($this->main) {
+            $this->authorizeMain();
 
-        if ($this->steps['urls']['status'] !== 'success') {
-            $this->finish(false);
+            if (! ConnectionTestLimiter::attempt(ZgwConnectionResolver::DEFAULT_CONNECTION)) {
+                $this->rateLimited = true;
+                $this->finish(false);
 
-            return;
+                return;
+            }
+        } else {
+            $this->runUrlsStep();
+
+            if ($this->steps['urls']['status'] !== 'success') {
+                $this->finish(false);
+
+                return;
+            }
         }
 
         $this->runConnectionStep();
@@ -108,6 +144,11 @@ class ConnectionVerifier extends Component
 
     public function register(): void
     {
+        // The main connection's abonnement is not registered from this flow.
+        if ($this->main) {
+            return;
+        }
+
         $this->needsRegister = false;
         $this->steps['abonnement'] = ['status' => 'running', 'message' => ''];
 
@@ -356,6 +397,13 @@ class ConnectionVerifier extends Component
 
     private function abonnementNeedsRegister(): void
     {
+        if ($this->main) {
+            $this->steps['abonnement'] = ['status' => 'fail', 'message' => $this->trans('abonnement.needs_register_main')];
+            $this->finish(false);
+
+            return;
+        }
+
         $this->steps['abonnement'] = ['status' => 'action', 'message' => $this->trans('abonnement.needs_register')];
         $this->needsRegister = true;
     }
@@ -375,6 +423,10 @@ class ConnectionVerifier extends Component
             return;
         }
 
+        if ($this->main) {
+            return;
+        }
+
         // Stamp the verification without firing the model observer (which would
         // needlessly restart Horizon on every successful check).
         $this->connection()->updateQuietly(['last_verified_at' => now()]);
@@ -387,13 +439,30 @@ class ConnectionVerifier extends Component
 
     private function name(): string
     {
+        if ($this->main) {
+            return ZgwConnectionResolver::DEFAULT_CONNECTION;
+        }
+
         return 'gemeente_'.$this->connection()->municipality_id;
     }
 
     private function registerConfig(): void
     {
+        // The main connection lives in the config already.
+        if ($this->main) {
+            return;
+        }
+
         $connection = $this->connection();
         Config::set("zgw.connections.gemeente_{$connection->municipality_id}", $connection->buildConfig());
+    }
+
+    /**
+     * Only a platform administrator checks the main connection.
+     */
+    private function authorizeMain(): void
+    {
+        abort_unless(auth()->user()?->role === Role::Admin, 403);
     }
 
     private function trans(string $key): string
@@ -409,6 +478,7 @@ class ConnectionVerifier extends Component
     {
         Log::warning("ConnectionVerifier: {$context}", [
             'connection_id' => $this->connectionId,
+            'main' => $this->main,
             'exception' => $e->getMessage(),
         ]);
     }

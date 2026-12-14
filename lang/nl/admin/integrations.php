@@ -33,6 +33,49 @@ return [
         'standard' => 'Standaard',
         'address' => 'Adres',
         'scope' => 'Bereik',
+        'observed_version' => 'Waargenomen versie',
+        'status' => 'Status (24 uur)',
+    ],
+
+    'health' => [
+        'not_logged' => 'Niet gelogd',
+        'no_traffic' => 'Geen verkeer',
+        'healthy' => 'In orde',
+        'degraded' => 'Deels mislukt',
+        'failing' => 'Mislukt',
+    ],
+
+    'status' => [
+        'error_rate' => ':rate% mislukt (:failures van :requests)',
+        'error_rate_short' => ':rate% mislukt (:failures/:requests)',
+        'last_success' => 'laatst geslaagd :time',
+        'no_success' => 'geen geslaagde aanvraag in de afgelopen :days dagen',
+    ],
+
+    'version' => [
+        'differs' => 'Wijkt af van de verwachte versie :expected',
+        'differs_somewhere' => 'Wijkt af bij een of meer verbindingen',
+        'not_observed' => 'Nog niet waargenomen',
+        'expected' => 'verwacht :version',
+        'not_applicable' => 'Niet van toepassing',
+        'observed_at' => 'gezien :time',
+    ],
+
+    'connection_test' => [
+        'label' => 'Verbinding testen',
+        'modal_heading' => 'Hoofdverbinding controleren',
+        'close' => 'Sluiten',
+        'success_title' => 'Verbinding geslaagd',
+        'failure_title' => 'Verbinding mislukt',
+        'rate_limited' => 'Te veel verbindingstesten achter elkaar. Probeer het over :seconds seconden opnieuw.',
+        'outcomes' => [
+            'reachable' => 'De koppeling antwoordde met HTTP :status in :duration ms.',
+            'refused' => 'De koppeling is bereikbaar, maar weigerde de toegang (HTTP :status). Controleer de sleutel.',
+            'http_error' => 'De koppeling antwoordde met HTTP :status.',
+            'unreachable' => 'Geen verbinding: de koppeling is onbereikbaar of antwoordde niet op tijd.',
+            'error' => 'De test kon niet worden uitgevoerd. Zie het applicatielog.',
+            'not_configured' => 'Er is geen adres ingesteld, dus er is niets getest.',
+        ],
     ],
 
     'badges' => [
@@ -57,6 +100,11 @@ return [
             'addresses' => 'Adressen',
             'municipalities' => 'Gekoppelde gemeenten',
             'recent_requests' => 'Laatste aanvragen',
+            'status' => 'Status en versie',
+        ],
+        'status' => [
+            'description' => 'Uit het logboek van deze koppeling. De waargenomen versie komt uit de API-version-header van de antwoorden.',
+            'not_logged' => 'Voor deze koppeling is er geen logboek, dus geen status.',
         ],
         'recent_requests' => [
             'description' => 'De laatste :count aanvragen uit het koppelingenlogboek.',
@@ -67,6 +115,11 @@ return [
             'standard' => 'Standaard',
             'expected_version' => 'Verwachte versie',
             'zgw_release' => 'ZGW-release van de hoofdverbinding',
+            'observed_version' => 'Waargenomen versie (hoofdverbinding)',
+            'health' => 'Status over de laatste 24 uur',
+            'last_success' => 'Laatste geslaagde aanvraag',
+            'error_rate' => 'Foutpercentage over de laatste 24 uur',
+            'other_client_errors' => 'Overige 4xx-antwoorden (24 uur)',
             'direction' => 'Richting',
             'scope' => 'Bereik',
             'notes' => 'Bijzonderheden',
@@ -103,6 +156,8 @@ return [
                 'connection' => 'Verbinding',
                 'address' => 'Adres',
                 'version' => 'ZGW-release',
+                'observed_version' => 'Waargenomen versie',
+                'health' => 'Verkeer (24 uur)',
                 'status' => 'Status',
             ],
             'address_inherited' => 'Gelijk aan de hoofdverbinding',

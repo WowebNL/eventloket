@@ -189,6 +189,7 @@ return [
                 'healthy' => 'Het abonnement is geregistreerd en werkt.',
                 'expiring_soon' => 'Het abonnement werkt. Het token verloopt binnenkort en wordt automatisch vernieuwd.',
                 'needs_register' => 'Er is nog geen geldig abonnement geregistreerd.',
+                'needs_register_main' => 'Er is nog geen geldig abonnement geregistreerd voor de hoofdverbinding. Het abonnement van de hoofdverbinding wordt niet vanuit dit scherm geregistreerd.',
                 'no_notificaties_url' => 'Deze koppeling heeft geen Notificaties API-URL, dus er kan geen abonnement geregistreerd worden.',
                 'notificaties_url_inherited' => 'Deze koppeling heeft geen eigen Notificaties API-URL en gebruikt die van de hoofdkoppeling, waar het abonnement van de hoofdkoppeling staat. Per Notificaties API kan maar één koppeling een abonnement hebben, dus voor deze koppeling wordt geen eigen abonnement geregistreerd en komen meldingen binnen via dat van de hoofdkoppeling. Heeft deze koppeling een eigen Notificaties API, vul dan die URL in.',
                 'notificaties_instance_in_use' => 'Op de Notificaties API van deze koppeling staat al het abonnement van :owner. Per Notificaties API kan maar één koppeling een abonnement hebben, dus voor deze koppeling wordt geen eigen abonnement geregistreerd en komen meldingen binnen via dat van :owner.',
@@ -203,6 +204,7 @@ return [
             'result' => [
                 'success' => 'De verbinding is volledig gecontroleerd en werkt.',
                 'fail' => 'De controle is niet volledig geslaagd. Zie de stappen hierboven.',
+                'rate_limited' => 'Er zijn te veel verbindingstesten achter elkaar gestart. Probeer het over een minuut opnieuw.',
             ],
         ],
         'activate' => [

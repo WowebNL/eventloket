@@ -10,4 +10,12 @@ return [
     */
     'request_log_retention_days' => (int) env('INTEGRATION_LOG_RETENTION_DAYS', 14),
 
+    /*
+    | Failure share (in percent of the requests in the last 24 hours) from which
+    | an integration is shown as partly failing on the Koppelingen pages. A
+    | failure is a connection failure, a 5xx, or a 401, 403 or 429; other 4xx
+    | answers do not count. A single connection failure also marks it.
+    */
+    'status_degraded_percentage' => (float) env('INTEGRATION_STATUS_DEGRADED_PERCENTAGE', 5),
+
 ];

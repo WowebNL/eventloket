@@ -8,8 +8,12 @@ use App\Enums\Role;
 use App\Integrations\Integration;
 use App\Integrations\IntegrationCatalog;
 use App\Integrations\IntegrationScope;
+use App\Integrations\IntegrationStatusReader;
+use App\Integrations\ObservedVersions;
 use App\Models\MunicipalityZgwConnection;
+use App\Services\Zgw\ZgwConnectionResolver;
 use BackedEnum;
+use Carbon\CarbonInterface;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
@@ -23,6 +27,11 @@ use Filament\Tables\Table;
  * Overview of every integration in the {@see IntegrationCatalog}, for
  * platform administrators. Secrets are never part of a row: an integration
  * whose only addresses are secret shows whether they are configured.
+ *
+ * Per integration the overview also shows the version a ZGW API reported on
+ * the main connection, with a warning when it, or the API on any municipality
+ * connection, differs in major or minor version from the expected one, and the
+ * status over the last 24 hours from the log that belongs to the integration.
  */
 class ListIntegrations extends Page implements HasTable
 {
@@ -79,6 +88,20 @@ class ListIntegrations extends Page implements HasTable
                     ->label(__('admin/integrations.columns.standard'))
                     ->placeholder('—')
                     ->description(fn (array $record): ?string => $record['version']),
+                TextColumn::make('observed_version')
+                    ->label(__('admin/integrations.columns.observed_version'))
+                    ->placeholder('—')
+                    ->color(fn (array $record): ?string => $record['main_version_differs'] ? 'warning' : null)
+                    ->icon(fn (array $record): ?Heroicon => $record['version_differs'] ? Heroicon::OutlinedExclamationTriangle : null)
+                    ->iconColor('warning')
+                    ->description(fn (array $record): ?string => $record['version_note'])
+                    ->wrap(),
+                TextColumn::make('health')
+                    ->label(__('admin/integrations.columns.status'))
+                    ->badge()
+                    ->color(fn (array $record): string => $record['health_color'])
+                    ->description(fn (array $record): ?string => $record['error_rate'])
+                    ->tooltip(fn (array $record): ?string => $record['status_summary']),
                 TextColumn::make('scope')
                     ->label(__('admin/integrations.columns.scope')),
                 TextColumn::make('address')
@@ -91,15 +114,23 @@ class ListIntegrations extends Page implements HasTable
     }
 
     /**
-     * @return array<string, array<string, string|null>>
+     * @return array<string, array<string, string|bool|null>>
      */
     private function rows(): array
     {
         $municipalityCount = MunicipalityZgwConnection::query()->active()->count();
+        $statusReader = app(IntegrationStatusReader::class);
+        $observedVersions = app(ObservedVersions::class);
 
         $rows = [];
 
         foreach (app(IntegrationCatalog::class)->all() as $key => $integration) {
+            $status = $statusReader->status($integration);
+            $health = $status->health();
+            $versions = $observedVersions->forIntegration($integration);
+            $main = $versions[ZgwConnectionResolver::DEFAULT_CONNECTION] ?? null;
+            $differs = in_array(true, array_column($versions, 'differs'), true);
+
             $rows[$key] = [
                 'key' => $key,
                 'name' => $integration->name(),
@@ -111,10 +142,40 @@ class ListIntegrations extends Page implements HasTable
                 'scope' => $integration->scope === IntegrationScope::PerMunicipality
                     ? trans_choice('admin/integrations.scope_summary.per_municipality', $municipalityCount, ['count' => $municipalityCount])
                     : __('admin/integrations.scope_summary.global'),
+                'observed_version' => $main === null
+                    ? null
+                    : ($main['observed'] ?? __('admin/integrations.version.not_observed')),
+                'version_differs' => $differs,
+                'main_version_differs' => $main['differs'] ?? false,
+                'version_note' => self::versionNote($main, $differs),
+                'health' => $health->getLabel(),
+                'health_color' => $health->getColor(),
+                'status_summary' => $status->summary(),
+                'error_rate' => $status->shortSummary(),
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  array{expected: string|null, observed: string|null, observed_at: CarbonInterface|null, differs: bool}|null  $main
+     */
+    private static function versionNote(?array $main, bool $differs): ?string
+    {
+        if ($main === null) {
+            return null;
+        }
+
+        if ($main['differs']) {
+            return __('admin/integrations.version.differs', ['expected' => $main['expected']]);
+        }
+
+        if ($differs) {
+            return __('admin/integrations.version.differs_somewhere');
+        }
+
+        return null;
     }
 
     private static function address(Integration $integration): ?string
