@@ -247,6 +247,52 @@ test('the mail goes without an attachment when the zaak holds no PDF at all', fu
     Mail::assertSent(SubmissionConfirmation::class, fn (SubmissionConfirmation $mail) => $mail->attachments() === []);
 });
 
+test('the mail goes without an attachment when the uploaded PDF has no content', function () {
+    // The Documenten API allows a document without content. The mail must not
+    // fail on it, and there is nothing to download.
+    Mail::fake();
+    Storage::fake('local');
+    Http::preventStrayRequests();
+
+    $zaak = zaakMetOrganisator();
+    $zaak->forceFill(['zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/zaak-zonder-inhoud'])->save();
+    $zaak = $zaak->fresh();
+
+    $documentUrl = ZgwHttpFake::documentUrl('pdf-1');
+    Http::fake(function (HttpRequest $request) use ($documentUrl, $zaak) {
+        $url = $request->url();
+
+        if (str_contains($url, '/zaken/api/v1/zaakinformatieobjecten')) {
+            return Http::response(ZgwHttpFake::envelope([[
+                'url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaakinformatieobjecten/zio-1',
+                'zaak' => $zaak->zgw_zaak_url,
+                'informatieobject' => $documentUrl,
+            ]]));
+        }
+        if ($url === $documentUrl) {
+            return Http::response(ZgwHttpFake::documentBody('pdf-1', [
+                'bestandsnaam' => 'aanvraagformulier.pdf',
+                'inhoud' => null,
+            ]));
+        }
+
+        return Http::response(['detail' => 'unexpected request'], 500);
+    });
+
+    activity('document')
+        ->event('created')
+        ->causedBy($zaak->organiserUser)
+        ->performedOn($zaak)
+        ->withProperties(['document_uuid' => 'pdf-1', 'filename' => 'aanvraagformulier.pdf', 'titel' => 'Aanvraagformulier', 'source' => 'application_pdf'])
+        ->log('created');
+
+    (new SendSubmissionConfirmationEmail($zaak))->handle();
+
+    Mail::assertSent(SubmissionConfirmation::class, fn (SubmissionConfirmation $mail) => $mail->attachments() === []);
+    Http::assertNotSent(fn (HttpRequest $request): bool => ! str_contains($request->url(), '/zaken/api/v1/zaakinformatieobjecten')
+        && $request->url() !== $documentUrl);
+});
+
 /**
  * A zaak whose local PDF is gone, with two documents named like the
  * application PDF in the Documenten API. Returns the zaak.

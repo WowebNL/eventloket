@@ -15,6 +15,7 @@ use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Activity;
 
@@ -82,7 +83,8 @@ class SubmissionConfirmation extends Mailable
     }
 
     /**
-     * The uploaded application PDF of the zaak, or null when the zaak holds none.
+     * The uploaded application PDF of the zaak, or null when the zaak holds none
+     * or the document has no content.
      *
      * The document is picked by the uuid that {@see UploadSubmissionPdfToZGW}
      * logged for it, never by its file name: another document on the zaak can
@@ -110,6 +112,19 @@ class SubmissionConfirmation extends Mailable
             ->first(fn (Informatieobject $document): bool => $document->uuid === $uuid);
 
         if ($document === null) {
+            return null;
+        }
+
+        if ($document->inhoud === null) {
+            // The Documenten API allows a document without content (no file, or
+            // a file still being uploaded in parts). There is nothing to
+            // download, so the mail goes without the PDF, as when the zaak
+            // holds none, instead of failing on every retry.
+            Log::warning('SubmissionConfirmation: application PDF has no content to download', [
+                'zaak_id' => $this->zaak->id,
+                'uuid' => $uuid,
+            ]);
+
             return null;
         }
 
