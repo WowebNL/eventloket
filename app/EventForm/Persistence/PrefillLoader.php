@@ -9,6 +9,7 @@ use App\EventForm\State\FormState;
 use App\EventForm\Support\DagenRepeater;
 use App\EventForm\Support\ExtraQuestions;
 use App\EventForm\Support\RouteGrensgemeenteAanvraag;
+use App\EventForm\Support\Tussenstops;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Models\Zaak;
@@ -161,6 +162,11 @@ class PrefillLoader
         'gemeenteVariabelen',
         'evenementenInDeGemeente',
         'evenementInGemeente',
+        // The municipalities of the intermediate stops as determined at the
+        // source's submission. The stops themselves are answers and travel
+        // with the copy; their municipalities are determined again when the
+        // copy is submitted.
+        Tussenstops::BEPAALD_VARIABLE,
     ];
 
     /**

@@ -116,6 +116,13 @@ return [
         'route_vervolgd_door' => [
             'label' => 'Vervolgaanvraag route',
         ],
+        'tussenstops' => [
+            'label' => 'Tussenstops',
+            'doorkomst_label' => 'Tussenstops in deze gemeente',
+            'naam' => 'Naam',
+            'gemeente' => 'Gemeente',
+            'omschrijving' => 'Omschrijving',
+        ],
     ],
     'documents' => [
         // Shown when the documents API hands over the list of a zaak but does not

@@ -5,7 +5,9 @@ namespace App\Filament\Shared\Resources\Zaken\Schemas;
 use App\Enums\AdviceStatus;
 use App\Enums\Role;
 use App\Enums\ZaaktypeRole;
+use App\EventForm\State\FormState;
 use App\EventForm\Support\DagenRepeater;
+use App\EventForm\Support\Tussenstops;
 use App\Filament\Shared\Resources\Zaken\Pages\ViewZaak;
 use App\Filament\Shared\Resources\Zaken\Schemas\Components\LocationsTab;
 use App\Filament\Shared\Resources\Zaken\ZaakResource\RelationManagers\AdviceThreadRelationManager;
@@ -28,6 +30,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\KeyValueEntry;
+use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
@@ -138,6 +141,27 @@ class ZaakInfolist
             TextEntry::make('reference_data.locaties_evenement')
                 ->label(__('resources/zaak.columns.locaties_evenement.label'))
                 ->visible(fn ($state) => ! empty($state)),
+            // Intermediate stops on the route. A doorkomst zaak shows only the
+            // stops in its own municipality: that is what it was sent for.
+            RepeatableEntry::make('tussenstops')
+                ->label(fn (Zaak $record): string => $record->isDoorkomst()
+                    ? __('resources/zaak.columns.tussenstops.doorkomst_label')
+                    : __('resources/zaak.columns.tussenstops.label'))
+                ->state(fn (Zaak $record): array => self::tussenstopsFor($record))
+                ->schema([
+                    TextEntry::make('naam')
+                        ->label(__('resources/zaak.columns.tussenstops.naam')),
+                    TextEntry::make('gemeente')
+                        ->label(__('resources/zaak.columns.tussenstops.gemeente')),
+                    TextEntry::make('omschrijving')
+                        ->label(__('resources/zaak.columns.tussenstops.omschrijving'))
+                        // Keep the organiser's line breaks; the text itself is escaped.
+                        ->formatStateUsing(fn (string $state): HtmlString => new HtmlString(nl2br(e($state), false)))
+                        ->columnSpanFull(),
+                ])
+                ->columns(2)
+                ->columnSpanFull()
+                ->visible(fn ($state): bool => is_array($state) && $state !== []),
             TextEntry::make('openzaak.zaakAddresses')
                 ->label(__('municipality/resources/zaak.columns.adres_evenement.label'))
                 ->listWithLineBreaks()
@@ -266,6 +290,33 @@ class ZaakInfolist
                     return in_array($user->role, [Role::MunicipalityAdmin, Role::ReviewerMunicipalityAdmin, Role::Coordinator, Role::Reviewer, Role::Advisor, Role::Admin]);
                 }),
         ];
+    }
+
+    /**
+     * The intermediate stops of a zaak as submitted, ready for display. A
+     * doorkomst zaak carries the snapshot of its hoofdzaak and shows only the
+     * stops that lie in its own municipality.
+     *
+     * @return list<array{naam: string, gemeente: string, omschrijving: string}>
+     */
+    public static function tussenstopsFor(Zaak $record): array
+    {
+        $snapshot = $record->form_state_snapshot;
+        if (! is_array($snapshot) || $snapshot === []) {
+            return [];
+        }
+
+        $stops = Tussenstops::submitted(FormState::fromSnapshot($snapshot));
+
+        if ($record->isDoorkomst()) {
+            $stops = Tussenstops::inMunicipality($stops, $record->municipality?->brk_identification);
+        }
+
+        return array_map(static fn (array $stop): array => [
+            'naam' => $stop['naam'],
+            'gemeente' => Tussenstops::gemeenteNamen($stop),
+            'omschrijving' => $stop['omschrijving'],
+        ], $stops);
     }
 
     /**

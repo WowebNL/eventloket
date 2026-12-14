@@ -11,6 +11,7 @@ use App\EventForm\Submit\Steps\CreateLocalZaak;
 use App\EventForm\Submit\Steps\CreateZaakInZGW;
 use App\EventForm\Submit\Steps\KoppelRouteGrensgemeenteAanvraag;
 use App\EventForm\Submit\Steps\KoppelVooraankondiging;
+use App\EventForm\Support\Tussenstops;
 use App\Jobs\Submit\GenerateSubmissionPdf;
 use App\Jobs\Submit\HashIdentifyingAttributes;
 use App\Jobs\Submit\UploadFormBijlagenToZGW;
@@ -71,6 +72,12 @@ final class SubmitEventForm
 
     public function execute(FormState $state, OrganiserUser $user, Organisation $organisation, ?Draft $draft = null): Zaak
     {
+        // 0. Determine the municipality of every intermediate stop on the
+        //    route from its point, so the snapshot of the zaak carries the
+        //    outcome and the PDF, the zaak view and the doorkomst deelzaken
+        //    all read the same answer. Overwrites whatever the state held.
+        Tussenstops::storeDetermined($state);
+
         // 1. Zaaktype bepalen op basis van gemeente + aard.
         $zaaktype = $this->resolveZaaktype->forState($state);
 
