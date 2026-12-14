@@ -72,7 +72,7 @@ Trek je het archiefrecht in van een archiefmedewerker, dan wordt die net als voo
 
 **Voor wie:** Gemeentebeheerders
 
-In de lijst met archiefgebruikers staat naast **Bewerken** nu per regel één menuknop (**Meer acties**). Daarin staat **Archiefrecht intrekken**, samen met de nieuwe acties **Archiefrecht geven** en **Andere rol geven** waar die van toepassing zijn. Bij een archiefmedewerker zonder archiefrecht in je gemeente heet het intrekken **Uit gemeente verwijderen**.
+In de lijst met archiefgebruikers staat naast **Bewerken** nu per regel één menuknop met drie puntjes (**Meer acties**). Daarin staat **Archiefrecht intrekken**, samen met de nieuwe acties **Archiefrecht geven** en **Andere rol geven** waar die van toepassing zijn. Bij een archiefmedewerker zonder archiefrecht in je gemeente heet het intrekken **Uit gemeente verwijderen**.
 
 ---
 
@@ -87,14 +87,14 @@ Onder de routekaart staan nu knoppen waarmee je de route tekent:
 - **Route tekenen** begint een lijn. Staat er al een route, dan heet de knop **Nog een route tekenen**.
 - **Route afronden** rondt de lijn af zodra die twee punten heeft.
 - **Laatste punt verwijderen** haalt tijdens het tekenen het laatste punt weg.
-- **Stoppen met tekenen** stopt het tekenen. Heeft de lijn al twee punten of meer, dan heet de knop **Route verwijderen** en vraagt hij eerst om bevestiging.
+- **Stoppen met tekenen** stopt het tekenen. Zodra er een punt staat, heet de knop **Route verwijderen**. Heeft de lijn twee punten of meer, dan vraagt hij eerst om bevestiging.
 - **Route aanpassen** en **Klaar met aanpassen** zetten het verslepen van punten aan en uit. Een route die je net hebt afgerond, kun je meteen aanpassen.
 - Tijdens het aanpassen haalt **Laatste punt verwijderen** het laatste punt van de route weg. Een route houdt altijd minstens twee punten.
 - **Route verwijderen** haalt de route weg, na een bevestiging. Staan er meer routes op de kaart, dan krijgt elke route een eigen regel onder de kaart met een eigen knop. Wijs je een regel aan, dan licht die route op de kaart op.
 
 Onder de kaart staat een korte tekst die meeloopt met wat je doet: nog geen punt, één punt, aan het tekenen, afgerond of aan het aanpassen. Dubbelklikken op het eindpunt, of nog een keer klikken op het laatste punt, rondt een lijn nog steeds af. Tijdens het tekenen zoomt een dubbelklik niet meer in; inzoomen met de knoppen, het scrollwiel of twee vingers werkt gewoon. Een route die eindigt op een punt van een andere route, rond je nu ook gewoon af.
 
-Heeft een route te veel punten om op de kaart aan te passen (meer dan 500), dan staat er dat de route te veel punten heeft om aan te passen en dat je hem wel kunt verwijderen.
+Hebben de routes op de kaart samen meer dan 500 punten, dan kun je ze op de kaart niet aanpassen. Onder de kaart staat dan dat er te veel punten zijn om aan te passen en dat je de route wel kunt verwijderen.
 
 Bekend punt: wie met het toetsenbord werkt en tijdens het aanpassen op **Laatste punt verwijderen** drukt, raakt de focus kwijt en moet opnieuw naar de knoppen tabben. Dat lossen we in een volgende versie op.
 
@@ -104,7 +104,7 @@ Bekend punt: wie met het toetsenbord werkt en tijdens het aanpassen op **Laatste
 
 In het beheerpaneel staat een nieuw onderdeel **Koppelingen**. Daar zie je in één overzicht met welke systemen Eventloket gegevens uitwisselt: de naam, de categorie (ZGW, PDOK en Kadaster, overig), de standaard en versie die Eventloket verwacht, het bereik en het adres. Voor de ZGW-koppelingen zie je de hoofdverbinding en het aantal actieve gemeentekoppelingen.
 
-Per koppeling is er een detailpagina met uitleg over wat er wordt uitgewisseld, links naar de documentatie en de adressen. Bij de ZGW-koppelingen staan ook de gemeentekoppelingen met hun eigen adres, release en status, met een link naar het ZGW-logboek voor die koppeling. Gevoelige waarden, zoals sleutels en adressen waarin een sleutel zit, staan nooit op deze pagina's; daarvan zie je alleen of ze zijn ingesteld. Mail en foutmeldingen staan er alleen ter informatie bij.
+Per koppeling is er een detailpagina met uitleg over wat er wordt uitgewisseld, links naar de documentatie en de adressen. Bij de ZGW-koppelingen staan ook de gemeentekoppelingen met hun eigen adres, release en status, met een link naar het ZGW-logboek voor die koppeling. Sleutels, en adressen waarin een sleutel zit, worden niet getoond; daarvan zie je alleen of ze zijn ingesteld. Mail en foutmeldingen staan er alleen ter informatie bij.
 
 ### Koppelingenlogboek
 
