@@ -612,6 +612,34 @@ class Zaak extends Model implements Eventable
     }
 
     /**
+     * The aanvraag this one continues: read on the second aanvraag of a route
+     * event, the one for the other boundary municipality of the route.
+     * Functionally one-to-one, modelled through the generic relation table.
+     *
+     * @return BelongsToMany<Zaak, $this>
+     */
+    public function vervolgtRouteAanvraag(): BelongsToMany
+    {
+        return $this->belongsToMany(Zaak::class, 'zaak_relaties', 'zaak_id', 'gerelateerde_zaak_id')
+            ->wherePivot('type', ZaakRelatieType::VervolgtRouteAanvraag->value);
+    }
+
+    /**
+     * The second aanvraag of a route event, for the other boundary
+     * municipality, read on the aanvraag the organiser filed first. The
+     * related model carries SoftDeletes, so a soft-deleted follow-up is
+     * excluded automatically and the action offering it becomes available
+     * again.
+     *
+     * @return BelongsToMany<Zaak, $this>
+     */
+    public function routeVervolgdDoor(): BelongsToMany
+    {
+        return $this->belongsToMany(Zaak::class, 'zaak_relaties', 'gerelateerde_zaak_id', 'zaak_id')
+            ->wherePivot('type', ZaakRelatieType::VervolgtRouteAanvraag->value);
+    }
+
+    /**
      * The Eventloket role of this zaak. Recorded when the zaak is created,
      * because several roles may share one zaaktype. A zaak without a stored
      * role (imported or recovered) derives it from its zaaktype, as before.

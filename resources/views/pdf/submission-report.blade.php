@@ -38,6 +38,9 @@
         @if (! empty($vervangtVooraankondiging))
             <div><strong>Vervangt vooraankondiging:</strong> {{ $vervangtVooraankondiging }}</div>
         @endif
+        @if (! empty($vervolgtRouteAanvraag))
+            <div><strong>Vervolg op aanvraag:</strong> {{ $vervolgtRouteAanvraag }}</div>
+        @endif
         @if (! empty($risicoClassificatie))
             <div><strong>Risicoclassificatie:</strong> {{ $risicoClassificatie }}</div>
         @endif

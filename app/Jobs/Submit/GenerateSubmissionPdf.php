@@ -59,6 +59,11 @@ final class GenerateSubmissionPdf implements ShouldQueue
         // job is dispatched, so it is available here.
         $vervangtVooraankondiging = $this->zaak->vervangtVooraankondiging()->first()?->public_id;
 
+        // Issue #9: the same for the aanvraag this one continues, when the
+        // route runs between two municipalities. Written synchronously during
+        // submit as well, so it is available here.
+        $vervolgtRouteAanvraag = $this->zaak->vervolgtRouteAanvraag()->first()?->public_id;
+
         // Een aanvraag op persoonlijke titel hangt aan een organisatie met
         // de placeholder-naam "Mijn omgeving". Er is dan geen organisator
         // om te tonen — de aanvrager staat al op de regel eronder — dus
@@ -71,6 +76,7 @@ final class GenerateSubmissionPdf implements ShouldQueue
         $pdf = Pdf::loadView('pdf.submission-report', [
             'zaak' => $this->zaak,
             'vervangtVooraankondiging' => $vervangtVooraankondiging,
+            'vervolgtRouteAanvraag' => $vervolgtRouteAanvraag,
             'organisatorNaam' => $organisatorNaam,
             'state' => $state,
             'sections' => $sections,

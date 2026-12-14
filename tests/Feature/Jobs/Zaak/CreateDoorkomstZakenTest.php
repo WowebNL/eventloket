@@ -1,7 +1,10 @@
 <?php
 
+use App\Actions\Geospatial\CheckIntersects;
 use App\Enums\Role;
+use App\Enums\ZaakRelatieType;
 use App\Enums\ZaaktypeRole;
+use App\EventForm\State\FormState;
 use App\EventForm\Submit\ZaakeigenschappenMap;
 use App\Exceptions\DoorkomstDeelzaakIncompleteException;
 use App\Exceptions\DoorkomstZaakeigenschapRejectedException;
@@ -17,8 +20,10 @@ use App\Models\Organisation;
 use App\Models\Threads\AdviceThread;
 use App\Models\User;
 use App\Models\Zaak;
+use App\Models\ZaakRelatie;
 use App\Models\Zaaktype;
 use App\ValueObjects\ModelAttributes\ZaakReferenceData;
+use Brick\Geo\Engine\PdoEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -1688,6 +1693,314 @@ test('excludes the municipality a route ends in, even when it has a doorkomst za
 
     expect($created)->not->toContain(doorkomstZaaktypeUrl('dk-eind'))
         ->and($created)->toBe([doorkomstZaaktypeUrl('dk-m')]);
+});
+
+test('resolves the start and end municipalities of a route separately', function () {
+    // Both are excluded from the deelzaken, but for different reasons: the
+    // start is where the aanvraag itself is filed, the end gets a full second
+    // aanvraag of its own (issue #9). One flat exclusion list cannot tell the
+    // two apart, so the boundaries are resolved per kind.
+    $hoofdzaak = multiRouteHoofdZaak([lineGeometry([[0.5, 0.5], [3.5, 3.5]])]);
+
+    $job = new CreateDoorkomstZaken($hoofdzaak);
+
+    $lines = (new ReflectionMethod($job, 'extractLines'))->invoke(
+        $job,
+        app(ZaakeigenschappenMap::class)->buildEventLocation(
+            FormState::fromSnapshot($hoofdzaak->form_state_snapshot)
+        ),
+    );
+
+    $boundaries = (new ReflectionMethod($job, 'boundaryMunicipalities'))->invoke(
+        $job,
+        $lines,
+        new CheckIntersects(new PdoEngine(DB::connection()->getPdo())),
+    );
+
+    $hoofd = Municipality::where('name', 'Hoofdgemeente')->firstOrFail();
+    $eind = Municipality::where('name', 'Eindgemeente')->firstOrFail();
+
+    expect($boundaries['start'])->toBe([$hoofd->brk_identification])
+        ->and($boundaries['end'])->toBe([$eind->brk_identification]);
+});
+
+/**
+ * Same as fakeDoorkomstZgwOnMain(), but with a second hoofdzaak url so both
+ * aanvragen of one route event can be read back (issue #9).
+ */
+function fakeDoorkomstZgwOnMainVoorTweeAanvragen(): void
+{
+    $created = 0;
+
+    $hoofdResponse = static fn (string $slug) => Http::response([
+        'url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/'.$slug,
+        'zaaktype' => ZgwHttpFake::$baseUrl.'/catalogi/api/v1/zaaktypen/hoofd',
+        'identificatie' => strtoupper($slug),
+        'bronorganisatie' => '123456789',
+        'startdatum' => '2026-07-01',
+        'omschrijving' => 'Hoofdzaak',
+    ], 200);
+
+    Http::fake([
+        ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/hoofd-1*' => $hoofdResponse('hoofd-1'),
+        ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/hoofd-2*' => $hoofdResponse('hoofd-2'),
+        ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaakinformatieobjecten*' => Http::response(ZgwHttpFake::envelope([]), 200),
+        ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken*' => function ($request) use (&$created) {
+            if ($request->method() === 'POST') {
+                $created++;
+
+                return Http::response(['url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/deel-'.$created], 201);
+            }
+
+            $slug = basename((string) parse_url($request->url(), PHP_URL_PATH));
+
+            return Http::response(array_merge(deelZaakReadResponse(), [
+                'url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/'.$slug,
+                'identificatie' => strtoupper($slug),
+            ]), 200);
+        },
+        '*/catalogi/api/v1/*' => Http::response(ZgwHttpFake::envelope([]), 200),
+        '*' => Http::response([], 200),
+    ]);
+}
+
+test('creates no second deelzaak for a municipality the aanvraag it continues already served', function () {
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+
+    // The second aanvraag of one route event (issue #9) describes the same
+    // event, so a municipality that already has a deelzaak must not get one
+    // from this aanvraag as well. Idempotency is tracked per hoofdzaak and the
+    // hoofdzaak differs, so the two aanvragen have to be deduplicated against
+    // each other.
+    $eerste = multiRouteHoofdZaak([lineGeometry([[0.5, 0.5], [3.5, 3.5]])]);
+    CreateDoorkomstZaken::dispatchSync($eerste);
+    expect(createdDeelzaakZaaktypen())->toBe([doorkomstZaaktypeUrl('dk-m')]);
+
+    $vervolg = Zaak::factory()->create([
+        'zaaktype_id' => $eerste->zaaktype_id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/hoofd-2',
+        'form_state_snapshot' => $eerste->form_state_snapshot,
+    ]);
+    ZaakRelatie::create([
+        'zaak_id' => $vervolg->id,
+        'gerelateerde_zaak_id' => $eerste->id,
+        'type' => ZaakRelatieType::VervolgtRouteAanvraag->value,
+    ]);
+
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+    CreateDoorkomstZaken::dispatchSync($vervolg);
+
+    expect(createdDeelzaakZaaktypen())->toBe([]);
+});
+
+test('still creates a deelzaak for a municipality only the second route reaches', function () {
+    // The route travels with the prefill and stays editable, so the second
+    // aanvraag can carry a longer route. The municipalities that route newly
+    // crosses have heard nothing yet and must get their deelzaak.
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+    secondPassingMunicipality();
+
+    $eerste = multiRouteHoofdZaak([lineGeometry([[0.5, 0.5], [3.5, 3.5]])]);
+    CreateDoorkomstZaken::dispatchSync($eerste);
+    expect(createdDeelzaakZaaktypen())->toBe([doorkomstZaaktypeUrl('dk-m')]);
+
+    $vervolg = Zaak::factory()->create([
+        'zaaktype_id' => $eerste->zaaktype_id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/hoofd-2',
+        // Same start and end, but now also running south through the second
+        // doorkomst municipality.
+        'form_state_snapshot' => routeMapSnapshot([
+            lineGeometry([[0.5, 0.5], [3.5, 3.5]]),
+            lineGeometry([[0.5, -2.0], [3.5, -2.0]]),
+        ]),
+    ]);
+    ZaakRelatie::create([
+        'zaak_id' => $vervolg->id,
+        'gerelateerde_zaak_id' => $eerste->id,
+        'type' => ZaakRelatieType::VervolgtRouteAanvraag->value,
+    ]);
+
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+    CreateDoorkomstZaken::dispatchSync($vervolg);
+
+    // Only the newly reached municipality: the first one already has its
+    // deelzaak from the aanvraag this one continues.
+    expect(createdDeelzaakZaaktypen())->toBe([doorkomstZaaktypeUrl('dk-m2')]);
+});
+
+test('a rerun on the first aanvraag does not duplicate what the second one already created', function () {
+    // The follow-up can reach a municipality before the aanvraag it continues
+    // does: the first job may have failed, or the operator runs
+    // `zaak:create-doorkomst-zaken` on the first aanvraag afterwards. The
+    // deelzaak then hangs under the follow-up, so reading the relation in only
+    // one direction ("this zaak and the one it continues") would find nothing
+    // here -- the first aanvraag continues no one -- and create a second
+    // deelzaak for a municipality that already has one.
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+
+    $eerste = multiRouteHoofdZaak([lineGeometry([[0.5, 0.5], [3.5, 3.5]])]);
+
+    $vervolgZaaktype = Zaaktype::factory()->create([
+        'municipality_id' => Municipality::where('name', 'Eindgemeente')->firstOrFail()->id,
+        'role' => ZaaktypeRole::Vergunning,
+        'triggers_route_check' => true,
+        'connection' => 'main',
+        'is_active' => true,
+    ]);
+    $vervolg = Zaak::factory()->create([
+        'zaaktype_id' => $vervolgZaaktype->id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/hoofd-2',
+        'form_state_snapshot' => $eerste->form_state_snapshot,
+    ]);
+    ZaakRelatie::create([
+        'zaak_id' => $vervolg->id,
+        'gerelateerde_zaak_id' => $eerste->id,
+        'type' => ZaakRelatieType::VervolgtRouteAanvraag->value,
+    ]);
+
+    // The follow-up runs first and serves the municipality in between.
+    CreateDoorkomstZaken::dispatchSync($vervolg);
+    expect(createdDeelzaakZaaktypen())->toBe([doorkomstZaaktypeUrl('dk-m')]);
+
+    $doorkomstZaaktypeId = Zaaktype::where('zgw_zaaktype_url', doorkomstZaaktypeUrl('dk-m'))->sole()->id;
+    expect(Zaak::where('zaaktype_id', $doorkomstZaaktypeId)->count())->toBe(1)
+        ->and(Zaak::where('zaaktype_id', $doorkomstZaaktypeId)->sole()->hoofdzaak_id)->toBe($vervolg->id);
+
+    // Now the rerun on the first aanvraag.
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+    CreateDoorkomstZaken::dispatchSync($eerste);
+
+    expect(createdDeelzaakZaaktypen())->toBe([])
+        ->and(Zaak::where('zaaktype_id', $doorkomstZaaktypeId)->count())->toBe(1);
+});
+
+test('leaves an unfinished deelzaak of the other aanvraag to a run on that aanvraag', function () {
+    // An interrupted attempt on the first aanvraag registered its deelzaak but
+    // never read it back. A run on the second aanvraag must neither create a
+    // second deelzaak for that municipality nor complete this one: completing
+    // fills the deelzaak from the reference data of the hoofdzaak, and the
+    // second aanvraag is not its hoofdzaak.
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+
+    $eerste = multiRouteHoofdZaak([lineGeometry([[0.5, 0.5], [3.5, 3.5]])]);
+    $doorkomstZaaktype = Zaaktype::where('zgw_zaaktype_url', doorkomstZaaktypeUrl('dk-m'))->sole();
+    $onafgemaakt = Zaak::withoutEvents(fn () => Zaak::factory()->create([
+        'public_id' => null,
+        'zgw_connection' => 'main',
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/deel-onafgemaakt',
+        'zaaktype_id' => $doorkomstZaaktype->id,
+        'role' => ZaaktypeRole::Doorkomst,
+        'hoofdzaak_id' => $eerste->id,
+    ]));
+
+    $vervolg = Zaak::factory()->create([
+        'zaaktype_id' => $eerste->zaaktype_id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/hoofd-2',
+        'form_state_snapshot' => $eerste->form_state_snapshot,
+    ]);
+    ZaakRelatie::create([
+        'zaak_id' => $vervolg->id,
+        'gerelateerde_zaak_id' => $eerste->id,
+        'type' => ZaakRelatieType::VervolgtRouteAanvraag->value,
+    ]);
+
+    CreateDoorkomstZaken::dispatchSync($vervolg);
+
+    $readBackOfUnfinished = fn ($request) => $request->method() === 'GET'
+        && str_starts_with($request->url(), ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/deel-onafgemaakt');
+
+    expect(createdDeelzaakZaaktypen())->toBe([])
+        ->and($onafgemaakt->fresh()->public_id)->toBeNull()
+        ->and(Zaak::where('zaaktype_id', $doorkomstZaaktype->id)->count())->toBe(1);
+    Http::assertNotSent($readBackOfUnfinished);
+
+    // A run on its own hoofdzaak still completes it.
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+    CreateDoorkomstZaken::dispatchSync($eerste);
+
+    expect(createdDeelzaakZaaktypen())->toBe([])
+        ->and($onafgemaakt->fresh()->public_id)->toBe('DEEL-ONAFGEMAAKT');
+    Http::assertSent($readBackOfUnfinished);
+});
+
+test('a deelzaak the second aanvraag creates is a doorkomst zaak without the risico classificatie', function () {
+    // The deelzaak hangs under the second aanvraag, which is a regular
+    // aanvraag itself. The role recorded on the deelzaak, not its hoofdzaak,
+    // decides that the risico classificatie does not apply to it.
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+
+    $eerste = multiRouteHoofdZaak([lineGeometry([[0.5, 0.5], [3.5, 3.5]])]);
+    $vervolg = Zaak::factory()->create([
+        'zaaktype_id' => $eerste->zaaktype_id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/hoofd-2',
+        'form_state_snapshot' => $eerste->form_state_snapshot,
+    ]);
+    ZaakRelatie::create([
+        'zaak_id' => $vervolg->id,
+        'gerelateerde_zaak_id' => $eerste->id,
+        'type' => ZaakRelatieType::VervolgtRouteAanvraag->value,
+    ]);
+
+    CreateDoorkomstZaken::dispatchSync($vervolg);
+
+    $deelzaak = Zaak::where('hoofdzaak_id', $vervolg->id)->sole();
+    expect($deelzaak->role)->toBe(ZaaktypeRole::Doorkomst)
+        ->and($deelzaak->hasRisicoClassificatie())->toBeFalse()
+        ->and($vervolg->fresh()->hasRisicoClassificatie())->toBeTrue();
+});
+
+test('creates the doorkomst zaken from the second aanvraag when the first one never ran the route check', function () {
+    // Two municipalities can differ over whether the route check applies. Is it
+    // off at the one the organiser filed with first, then the doorkomst
+    // municipalities depend entirely on the second aanvraag.
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+
+    $eerste = multiRouteHoofdZaak([lineGeometry([[0.5, 0.5], [3.5, 3.5]])]);
+    $eerste->zaaktype->update(['triggers_route_check' => false]);
+    CreateDoorkomstZaken::dispatchSync($eerste);
+    expect(createdDeelzaakZaaktypen())->toBe([]);
+
+    $vervolgZaaktype = Zaaktype::factory()->create([
+        'municipality_id' => Municipality::where('name', 'Eindgemeente')->firstOrFail()->id,
+        'role' => ZaaktypeRole::Vergunning,
+        'triggers_route_check' => true,
+        'connection' => 'main',
+        'is_active' => true,
+    ]);
+    $vervolg = Zaak::factory()->create([
+        'zaaktype_id' => $vervolgZaaktype->id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/hoofd-2',
+        'form_state_snapshot' => $eerste->form_state_snapshot,
+    ]);
+    ZaakRelatie::create([
+        'zaak_id' => $vervolg->id,
+        'gerelateerde_zaak_id' => $eerste->id,
+        'type' => ZaakRelatieType::VervolgtRouteAanvraag->value,
+    ]);
+
+    fakeDoorkomstZgwOnMainVoorTweeAanvragen();
+    CreateDoorkomstZaken::dispatchSync($vervolg);
+
+    expect(createdDeelzaakZaaktypen())->toBe([doorkomstZaaktypeUrl('dk-m')]);
+});
+
+test('still creates the doorkomst zaken for an aanvraag that only replaces a vooraankondiging', function () {
+    // A different relation type on the same zaak must not narrow the
+    // deduplication: only the aanvragen of the same route event count.
+    fakeDoorkomstZgwOnMain();
+
+    $hoofdzaak = multiRouteHoofdZaak([lineGeometry([[0.5, 0.5], [3.5, 3.5]])]);
+
+    $vooraankondiging = Zaak::factory()->create(['zaaktype_id' => $hoofdzaak->zaaktype_id]);
+    ZaakRelatie::create([
+        'zaak_id' => $hoofdzaak->id,
+        'gerelateerde_zaak_id' => $vooraankondiging->id,
+        'type' => ZaakRelatieType::VervangtVooraankondiging->value,
+    ]);
+
+    CreateDoorkomstZaken::dispatchSync($hoofdzaak);
+
+    expect(createdDeelzaakZaaktypen())->toBe([doorkomstZaaktypeUrl('dk-m')]);
 });
 
 test('reads every route from an old repeater draft state', function () {

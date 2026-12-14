@@ -214,6 +214,24 @@ class ZaakInfolist
                 ->color('primary')
                 ->icon('heroicon-o-link')
                 ->visible(fn (Zaak $record): bool => $record->opgevolgdDoor->isNotEmpty()),
+            // Issue #9: show the route follow-up link in both directions. On
+            // the aanvraag submitted second: which one it continues; on the
+            // one submitted first: which aanvraag covers the other
+            // municipality of the route.
+            TextEntry::make('vervolgt_route_aanvraag')
+                ->label(__('resources/zaak.columns.vervolgt_route_aanvraag.label'))
+                ->state(fn (Zaak $record): ?string => $record->vervolgtRouteAanvraag->first()?->public_id)
+                ->url(fn (Zaak $record): ?string => self::zaakViewUrl($record->vervolgtRouteAanvraag->first()))
+                ->color('primary')
+                ->icon('heroicon-o-link')
+                ->visible(fn (Zaak $record): bool => $record->vervolgtRouteAanvraag->isNotEmpty()),
+            TextEntry::make('route_vervolgd_door')
+                ->label(__('resources/zaak.columns.route_vervolgd_door.label'))
+                ->state(fn (Zaak $record): ?string => $record->routeVervolgdDoor->first()?->public_id)
+                ->url(fn (Zaak $record): ?string => self::zaakViewUrl($record->routeVervolgdDoor->first()))
+                ->color('primary')
+                ->icon('heroicon-o-link')
+                ->visible(fn (Zaak $record): bool => $record->routeVervolgdDoor->isNotEmpty()),
             TextEntry::make('reference_data.risico_classificatie')
                 ->label(__('resources/zaak.columns.risico_classificatie.label'))
                 ->formatStateUsing(fn (?string $state) => RisicoClassificatie::label($state))

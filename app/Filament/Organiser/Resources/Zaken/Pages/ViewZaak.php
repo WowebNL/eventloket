@@ -2,6 +2,7 @@
 
 namespace App\Filament\Organiser\Resources\Zaken\Pages;
 
+use App\EventForm\Support\RouteGrensgemeenteAanvraag;
 use App\Filament\Organiser\Pages\EventFormDraftsPage;
 use App\Filament\Organiser\Resources\Zaken\ZaakResource;
 use App\Jobs\Zaak\AddFinalStatusZGW;
@@ -59,6 +60,46 @@ class ViewZaak extends ViewRecord
                     $this->redirect(EventFormDraftsPage::getUrl([
                         'tenant' => Filament::getTenant(),
                         'prefill_from_zaak' => $record->id,
+                    ]));
+                }),
+            // Start the second aanvraag for the other municipality of the route
+            // (issue #9). A route that starts in one municipality and ends in
+            // another needs a permit from both, and that second permit is a
+            // full aanvraag rather than a doorkomst deelzaak, so it is the
+            // organiser who starts it: only they can answer that
+            // municipality's own questions and run its risicoscan. Which of
+            // the two this aanvraag covers does not matter; the offer points
+            // at the other one either way. Same prefill path as the two
+            // actions above, with an explicit marker so the generic repeat
+            // action above keeps doing what its own tooltip promises. The
+            // marker only switches the conversion on -- whether it is allowed
+            // stays RouteGrensgemeenteAanvraag's answer, on both ends.
+            Action::make('start_route_grensgemeente_aanvraag')
+                ->label('Aanvraag voor de andere gemeente starten')
+                ->icon('heroicon-o-map-pin')
+                // Filament renders a tooltip as a plain-text attribute value
+                // and escapes it itself, so the municipality name goes in
+                // unescaped here while the HTML blocks in the form run it
+                // through e(). Same value, different kind of sink.
+                ->tooltip(function (Zaak $record): string {
+                    $grensGemeente = RouteGrensgemeenteAanvraag::counterpartMunicipalityFor($record);
+
+                    if ($grensGemeente === null) {
+                        return 'Start de tweede aanvraag voor de andere gemeente op uw route, met de gegevens van deze aanvraag alvast ingevuld.';
+                    }
+
+                    return sprintf(
+                        'Uw route %s in de gemeente %s, en die gemeente moet uw evenement ook beoordelen. Start hier de tweede aanvraag voor die gemeente, met de gegevens van deze aanvraag alvast ingevuld. U vult alleen opnieuw in wat per gemeente verschilt.',
+                        $grensGemeente['kant'] === RouteGrensgemeenteAanvraag::KANT_EIND ? 'eindigt' : 'start',
+                        $grensGemeente['name'],
+                    );
+                })
+                ->visible(fn (Zaak $record): bool => RouteGrensgemeenteAanvraag::isOfferedFor($record))
+                ->action(function (Zaak $record) {
+                    $this->redirect(EventFormDraftsPage::getUrl([
+                        'tenant' => Filament::getTenant(),
+                        'prefill_from_zaak' => $record->id,
+                        'conversie' => EventFormDraftsPage::CONVERSIE_ROUTE_GRENSGEMEENTE,
                     ]));
                 }),
             Action::make('withdraw')

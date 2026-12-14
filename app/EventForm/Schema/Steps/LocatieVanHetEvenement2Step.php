@@ -11,6 +11,7 @@ use App\EventForm\Schema\Hidden;
 use App\EventForm\Schema\Label;
 use App\EventForm\State\FormState;
 use App\EventForm\Support\RouteGpxImport;
+use App\EventForm\Support\RouteGrensgemeenteAanvraag;
 use App\Filament\Forms\Components\BasemapMap;
 use App\Models\Organisation;
 use Filament\Forms\Components\CheckboxList;
@@ -122,6 +123,15 @@ final class LocatieVanHetEvenement2Step
                 }
             })
             ->schema([
+                // Second aanvraag for the other municipality of a route (issue
+                // #9). The prefill drops everything that is tied to the first
+                // municipality, so this step is where the organiser notices
+                // that they are filling something in again. Saying up front
+                // that this is the second aanvraag, for which municipality,
+                // and which parts still need answering is the difference
+                // between "I am repeating myself" and "I am finishing this".
+                InfoText::info('routeGrensgemeenteAanvraagContext', fn (FormState $state) => self::renderRouteGrensgemeenteContext($state))
+                    ->hidden(fn ($livewire): bool => ! is_string($livewire->state()->get(RouteGrensgemeenteAanvraag::BRON_ZAAK_FIELD))),
                 CheckboxList::make('waarVindtHetEvenementPlaats')
                     ->label(Label::render('Waar vindt het evenement {{ watIsDeNaamVanHetEvenementVergunning }} plaats?'))
                     ->options([
@@ -412,13 +422,18 @@ final class LocatieVanHetEvenement2Step
                 .self::ROUTE_SOURCE_NOTE;
         }
 
+        // Deliberately municipality-neutral about the second aanvraag: at the
+        // moment this renders, the organiser has not yet chosen which of the
+        // two they are filing with, so naming one of them here would be a
+        // guess.
         return '<p>De route start in de gemeente <strong>'.e($startNaam).'</strong> '
-            .'en eindigt in de gemeente <strong>'.e($eindNaam).'</strong>, '
-            .'hierdoor kan het zijn dat u bij beide gemeenten een vergunningaanvraag moet doen. '
-            .'U vult dit formulier helemaal in voor 1 gemeente; als u de aanvraag vervolgens '
-            .'heeft gedaan kunt u binnen de aanvraag in Eventloket de knop "Nieuwe aanvraag" '
-            .'gebruiken om een nieuwe aanvraag te starten waarbij (een deel van) het formulier '
-            .'al vooraf ingevuld is.</p>'
+            .'en eindigt in de gemeente <strong>'.e($eindNaam).'</strong>. '
+            .'Beide gemeenten moeten uw evenement beoordelen, dus er zijn twee aanvragen nodig. '
+            .'U vult dit formulier in voor één van beide gemeenten. Zodra u deze aanvraag heeft '
+            .'ingediend, staat in Eventloket bij de aanvraag de knop "Aanvraag voor de andere '
+            .'gemeente starten" klaar. Daarmee begint de tweede aanvraag met uw antwoorden al '
+            .'ingevuld en de andere gemeente al gekozen; u vult dan alleen opnieuw in wat per '
+            .'gemeente verschilt.</p>'
             .self::ROUTE_SOURCE_NOTE;
     }
 
@@ -437,6 +452,44 @@ final class LocatieVanHetEvenement2Step
             ->danger()
             ->persistent()
             ->send();
+    }
+
+    /**
+     * Context block at the top of this step in the second aanvraag: which
+     * aanvraag this one continues, which municipality it is for and which end
+     * of the route that municipality sits at, plus what is left to answer. The
+     * municipality name and zaaknummer are presets written by the conversion,
+     * so they are escaped here rather than trusted.
+     */
+    private static function renderRouteGrensgemeenteContext(FormState $state): string
+    {
+        $gemeente = $state->get(RouteGrensgemeenteAanvraag::GEMEENTE_NAAM_FIELD);
+        $zaaknummer = $state->get(RouteGrensgemeenteAanvraag::BRON_ZAAKNUMMER_FIELD);
+        $kant = $state->get(RouteGrensgemeenteAanvraag::KANT_FIELD);
+
+        $kantZin = match ($kant) {
+            RouteGrensgemeenteAanvraag::KANT_START => ', waar uw route start',
+            RouteGrensgemeenteAanvraag::KANT_EIND => ', waar uw route eindigt',
+            default => '',
+        };
+
+        $gemeenteZin = is_string($gemeente) && $gemeente !== ''
+            ? 'de gemeente <strong>'.e($gemeente).'</strong>'.$kantZin
+            : 'de andere gemeente op uw route';
+
+        $bronZin = is_string($zaaknummer) && $zaaknummer !== ''
+            ? ' Uw antwoorden uit aanvraag <strong>'.e($zaaknummer).'</strong> zijn overgenomen.'
+            : ' Uw antwoorden uit uw eerdere aanvraag zijn overgenomen.';
+
+        return '<p>Dit is de tweede aanvraag voor uw route-evenement, voor '.$gemeenteZin.'.'
+            .$bronZin.' U herhaalt uw eerste aanvraag dus niet: u vult alleen opnieuw in '
+            .'wat per gemeente verschilt.</p>'
+            .'<ul>'
+            .'<li>de locatiegegevens op deze pagina</li>'
+            .'<li>de vragen die deze gemeente zelf stelt</li>'
+            .'<li>de risicoscan en de indieningstermijn van deze gemeente</li>'
+            .'</ul>'
+            .'<p>Uw eerste aanvraag blijft gewoon open bij de andere gemeente op de route.</p>';
     }
 
     /**

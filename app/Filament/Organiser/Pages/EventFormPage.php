@@ -198,10 +198,15 @@ class EventFormPage extends Page implements HasForms
      * bewerkingsmoment, en een initiële waarde voor de autosave-
      * indicator. Een vers (leeg) concept krijgt geen melding.
      *
-     * Komt de gebruiker via "Nieuwe aanvraag met deze gegevens"
-     * (`?bron=hergebruik`, gezet door EventFormDraftsPage), dan is het
-     * concept weliswaar gevuld maar gloednieuw — de melding benoemt dan
-     * het hergebruik van een eerdere aanvraag i.p.v. "Concept hervat".
+     * When the user arrives through "Nieuwe aanvraag met deze gegevens"
+     * (`?bron=hergebruik`, set by EventFormDraftsPage), the concept is filled
+     * but brand new, so the notification names the reuse of an earlier
+     * aanvraag instead of saying "concept resumed".
+     *
+     * `?bron=route-grensgemeente` is that same reuse with a reason: the second
+     * aanvraag for the other municipality of a route. That one stays until the
+     * user dismisses it, because it explains why they are looking at this form
+     * for the second time.
      */
     private function notifyResumedDraft(Draft $draft): void
     {
@@ -211,6 +216,17 @@ class EventFormPage extends Page implements HasForms
         }
 
         $this->lastSavedLabel = $this->formatSavedAt($draft->updated_at ?? now());
+
+        if (request()->query('bron') === EventFormDraftsPage::BRON_ROUTE_GRENSGEMEENTE) {
+            Notification::make()
+                ->info()
+                ->title('Tweede aanvraag voor de andere gemeente')
+                ->body('Uw route start en eindigt in verschillende gemeenten, en beide moeten uw evenement beoordelen. Dit formulier is de tweede aanvraag: uw antwoorden zijn overgenomen en de juiste gemeente is al gekozen. U vult alleen opnieuw in wat per gemeente verschilt, zoals de locatiegegevens, de vragen van deze gemeente en de risicoscan.')
+                ->persistent()
+                ->send();
+
+            return;
+        }
 
         if (request()->query('bron') === 'hergebruik') {
             Notification::make()

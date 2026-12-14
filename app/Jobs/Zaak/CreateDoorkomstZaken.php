@@ -57,6 +57,17 @@ use Woweb\Zgw\Facades\Zgw;
  * one route drawn on the map, so all of them are read and the result is the
  * union of the municipalities they cross, minus the start and end
  * municipalities of all routes together.
+ *
+ * Start and end are resolved separately ({@see self::boundaryMunicipalities()})
+ * because they mean different things, even though both are excluded here. A
+ * boundary municipality is not skipped for lack of interest: it needs a permit
+ * of its own, and it either has the aanvraag already or the organiser gets a
+ * second, full aanvraag for it (issue #9). Such an aanvraag is not a deelzaak
+ * and is therefore not created here.
+ *
+ * Both aanvragen of one route event run this job, and they are deduplicated
+ * against each other rather than one of them being skipped: see
+ * {@see self::routeAanvraagIds()}.
  */
 class CreateDoorkomstZaken implements ShouldQueue
 {
@@ -85,6 +96,14 @@ class CreateDoorkomstZaken implements ShouldQueue
      */
     private const RESPONSE_TEXT_MAX = 300;
 
+    /**
+     * Memoized ids of the aanvragen whose deelzaken count as already created
+     * for this event ({@see self::routeAanvraagIds()}).
+     *
+     * @var list<string>|null
+     */
+    private ?array $routeAanvraagIds = null;
+
     public function __construct(public readonly Zaak $zaak) {}
 
     public function handle(ZaakeigenschappenMap $map): void
@@ -95,7 +114,6 @@ class CreateDoorkomstZaken implements ShouldQueue
         if (! $this->zaak->triggersRouteCheck()) {
             return;
         }
-
         $state = FormState::fromSnapshot($this->zaak->form_state_snapshot ?? []);
         $lines = $this->extractLines($map->buildEventLocation($state));
         if ($lines === []) {
@@ -294,6 +312,26 @@ class CreateDoorkomstZaken implements ShouldQueue
     }
 
     /**
+     * This zaak plus the aanvragen of the same route event: the one it
+     * continues and the one that continues it (issue #9). Either direction is
+     * read, so a rerun of this job on the first aanvraag -- after a retry or
+     * from the console command -- does not duplicate what the second one
+     * already created.
+     *
+     * Memoized: this runs once per candidate municipality otherwise.
+     *
+     * @return list<string>
+     */
+    private function routeAanvraagIds(): array
+    {
+        return $this->routeAanvraagIds ??= array_values(array_unique(array_merge(
+            [$this->zaak->id],
+            $this->zaak->vervolgtRouteAanvraag()->pluck('zaken.id')->all(),
+            $this->zaak->routeVervolgdDoor()->pluck('zaken.id')->all(),
+        )));
+    }
+
+    /**
      * The union of the municipalities the routes pass through, minus the start
      * and end municipalities of ALL routes. The exclusion is deliberately global
      * and not per route: a municipality where any route begins or ends is a
@@ -305,16 +343,11 @@ class CreateDoorkomstZaken implements ShouldQueue
      */
     private function passingMunicipalities(array $lines, CheckIntersects $checkIntersects): Collection
     {
-        $excluded = [];
+        $boundaries = $this->boundaryMunicipalities($lines, $checkIntersects);
+        $excluded = array_merge($boundaries['start'], $boundaries['end']);
+
         $passing = new Collection;
-
         foreach ($lines as $line) {
-            foreach ($this->boundaryPoints($line) as $point) {
-                foreach ($checkIntersects->checkIntersectsWithModels($point) as $municipality) {
-                    $excluded[] = $municipality->brk_identification;
-                }
-            }
-
             $passing = $passing->merge($checkIntersects->checkIntersectsWithModels($line));
         }
 
@@ -325,29 +358,80 @@ class CreateDoorkomstZaken implements ShouldQueue
     }
 
     /**
-     * Start and end points of a route. A route drawn as a MultiLineString has no
-     * start point of its own, so its parts are walked instead.
+     * The municipalities the routes begin and end in, kept apart. Both are
+     * excluded from the doorkomst deelzaken, but for different reasons: the
+     * start municipality is where the aanvraag itself is filed, while the end
+     * municipality needs a permit of its own and gets a second, full aanvraag
+     * instead (issue #9). Keeping them apart means the two reasons can be read
+     * and tested separately instead of being inferred from one flat list.
      *
-     * @return list<Point>
+     * A municipality that is both (one route starts there, another ends there)
+     * appears in both lists; the union is what the exclusion uses, so the
+     * outcome does not depend on the order.
+     *
+     * @param  list<Geometry>  $lines
+     * @return array{start: list<string>, end: list<string>}
+     */
+    private function boundaryMunicipalities(array $lines, CheckIntersects $checkIntersects): array
+    {
+        $start = [];
+        $end = [];
+
+        foreach ($lines as $line) {
+            $points = $this->boundaryPoints($line);
+
+            foreach ($points['start'] as $point) {
+                foreach ($checkIntersects->checkIntersectsWithModels($point) as $municipality) {
+                    $start[] = $municipality->brk_identification;
+                }
+            }
+
+            foreach ($points['end'] as $point) {
+                foreach ($checkIntersects->checkIntersectsWithModels($point) as $municipality) {
+                    $end[] = $municipality->brk_identification;
+                }
+            }
+        }
+
+        return [
+            'start' => array_values(array_unique($start)),
+            'end' => array_values(array_unique($end)),
+        ];
+    }
+
+    /**
+     * Start and end points of a route, kept apart. A route drawn as a
+     * MultiLineString has no start point of its own, so its parts are walked
+     * instead and every part contributes its own pair — unchanged from when
+     * both ends went into one flat list, only sorted by which end they are.
+     *
+     * @return array{start: list<Point>, end: list<Point>}
      */
     private function boundaryPoints(Geometry $geometry): array
     {
         if ($geometry instanceof Curve) {
-            return $geometry->isEmpty() ? [] : [$geometry->startPoint(), $geometry->endPoint()];
+            return $geometry->isEmpty()
+                ? ['start' => [], 'end' => []]
+                : ['start' => [$geometry->startPoint()], 'end' => [$geometry->endPoint()]];
         }
 
         if ($geometry instanceof GeometryCollection) {
-            $points = [];
+            $start = [];
+            $end = [];
             foreach ($geometry->geometries() as $part) {
-                foreach ($this->boundaryPoints($part) as $point) {
-                    $points[] = $point;
+                $partPoints = $this->boundaryPoints($part);
+                foreach ($partPoints['start'] as $point) {
+                    $start[] = $point;
+                }
+                foreach ($partPoints['end'] as $point) {
+                    $end[] = $point;
                 }
             }
 
-            return $points;
+            return ['start' => $start, 'end' => $end];
         }
 
-        return [];
+        return ['start' => [], 'end' => []];
     }
 
     /**
@@ -412,14 +496,29 @@ class CreateDoorkomstZaken implements ShouldQueue
         // Idempotency: never create a second doorkomst zaak for the same
         // (hoofdzaak × zaaktype). Tracked locally because the ZGW hoofdzaak/deelzaak
         // relationship does not exist for cross-instance doorkomst zaken.
-        $existing = Zaak::query()
-            ->where('hoofdzaak_id', $this->zaak->id)
+        //
+        // The two aanvragen of one route event count as one hoofdzaak here
+        // (issue #9). They describe the same event, so a municipality that
+        // already has a deelzaak from either of them must not get a second one,
+        // while a municipality that only the second route reaches still gets
+        // its own. Skipping the whole job for the second aanvraag would be
+        // wrong: the organiser may edit the route in that second form, and the
+        // two municipalities may differ over whether the route check runs at
+        // all.
+        $existingForEvent = Zaak::query()
+            ->whereIn('hoofdzaak_id', $this->routeAanvraagIds())
             ->where('zaaktype_id', $doorkomstZaaktype->id)
-            ->first();
-        if ($existing) {
+            ->get();
+        if ($existingForEvent->isNotEmpty()) {
             // A deelzaak that an earlier attempt created and registered, but
             // never got to read back, is completed now instead of created again.
-            if ($existing->public_id === null && filled($existing->zgw_zaak_url)) {
+            // Only one of this zaak's own: completing reads the reference data
+            // of the hoofdzaak, so a deelzaak of the other aanvraag is left to
+            // a run on that aanvraag, which knows its own hoofdzaak.
+            $existing = $existingForEvent->first(
+                fn (Zaak $deelzaak): bool => (string) $deelzaak->hoofdzaak_id === (string) $this->zaak->id,
+            );
+            if ($existing !== null && $existing->public_id === null && filled($existing->zgw_zaak_url)) {
                 // Read it back from the connection it was created on, which the
                 // registration recorded; the zaaktype may resolve elsewhere by now.
                 // A municipality's own connection is only defined once the
