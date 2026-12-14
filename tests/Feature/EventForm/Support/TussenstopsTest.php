@@ -177,6 +177,33 @@ test('only the stops in a municipality are selected for it', function () {
         ->and(Tussenstops::inMunicipality($stops, null))->toBe([]);
 });
 
+test('a state with more stops than the form allows is cut off at the maximum', function () {
+    $stops = array_fill(0, Tussenstops::MAX + 5, ['Rustpunt', null, 'Water.']);
+
+    expect(Tussenstops::rows(tussenstopsState($stops)))->toHaveCount(Tussenstops::MAX);
+});
+
+test('the toelichting keeps the name of a stop on one line', function () {
+    $toelichting = Tussenstops::toelichting([
+        ['naam' => "Rustpunt\nbij de   molen ", 'omschrijving' => "Water\r\nen fruit.", 'lng' => 0.5, 'lat' => 0.5, 'gemeenten' => []],
+    ]);
+
+    expect($toelichting)->toBe("Tussenstops van de route in deze gemeente:\n- Rustpunt bij de molen: Water en fruit.");
+});
+
+test('a point that the map cannot show gives no coordinates', function (mixed $coordinates) {
+    $kaart = ['geojson' => ['type' => 'FeatureCollection', 'features' => [
+        ['type' => 'Feature', 'properties' => [], 'geometry' => ['type' => 'Point', 'coordinates' => $coordinates]],
+    ]]];
+
+    expect(Tussenstops::point($kaart))->toBeNull();
+})->with([
+    'no coordinates' => [null],
+    'text instead of numbers' => [['0.5', '0.5']],
+    'longitude beyond 180' => [[181.0, 0.5]],
+    'latitude of a pole' => [[0.5, -90.0]],
+]);
+
 test('the toelichting lists the stops and stays within the ZGW limit', function () {
     $stop = fn (string $naam, string $omschrijving): array => ['naam' => $naam, 'omschrijving' => $omschrijving, 'lng' => 1.0, 'lat' => 1.0, 'gemeenten' => []];
 

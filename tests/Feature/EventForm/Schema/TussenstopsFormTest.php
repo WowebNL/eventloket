@@ -159,6 +159,29 @@ test('a stop holds one point, not several', function () {
         ->toBe(['Zet precies één punt op de kaart. Voegt u meer plaatsen toe, maak dan voor elke plaats een eigen tussenstop.']);
 });
 
+test('a stop whose point has no usable coordinates is refused', function (mixed $coordinates) {
+    $errors = tussenstopsFouten([
+        'waarVindtHetEvenementPlaats' => ['route'],
+        Tussenstops::FIELD => [TUSSENSTOP_ITEM => [
+            Tussenstops::NAAM_FIELD => 'Rustpunt',
+            Tussenstops::LOCATIE_FIELD => tussenstopKaart([
+                ['type' => 'Feature', 'properties' => [], 'geometry' => ['type' => 'Point', 'coordinates' => $coordinates]],
+            ]),
+            Tussenstops::OMSCHRIJVING_FIELD => 'Water en fruit.',
+        ]],
+    ]);
+
+    expect(tussenstopFoutenVoor($errors, Tussenstops::LOCATIE_FIELD))
+        ->toBe(['De plek op de kaart is niet geldig. Zet het punt opnieuw op de kaart.']);
+})->with([
+    'no coordinates' => [null],
+    'one number' => [[5.69]],
+    'text instead of numbers' => [['5.69', '50.85']],
+    'longitude beyond 180' => [[200.0, 50.85]],
+    'latitude of a pole' => [[5.69, 90.0]],
+    'latitude beyond the map' => [[5.69, -86.0]],
+]);
+
 test('a complete stop passes', function () {
     $errors = tussenstopsFouten([
         'waarVindtHetEvenementPlaats' => ['route'],
@@ -202,5 +225,24 @@ test('the help text of the description names what decides between a melding and 
         ->assertSee('van hoe laat tot hoe laat de tussenstop duurt')
         ->assertSee('of er muziek of ander geluid is')
         ->assertSee('tent, podium of springkussen')
-        ->assertSee('of dat er een weg wordt afgesloten');
+        ->assertSee('of dat er een weg wordt afgesloten')
+        ->assertSee('en of er eten of drinken (zeker alcohol) wordt bereid of verkocht');
+});
+
+test('a route holds at most twenty stops', function () {
+    $stop = [
+        Tussenstops::NAAM_FIELD => 'Rustpunt',
+        Tussenstops::LOCATIE_FIELD => tussenstopKaart([tussenstopPuntFeature(5.69, 50.85)]),
+        Tussenstops::OMSCHRIJVING_FIELD => 'Water en fruit.',
+    ];
+    $rijen = fn (int $aantal): array => array_combine(
+        array_map(fn (int $i): string => "stop-{$i}", range(1, $aantal)),
+        array_fill(0, $aantal, $stop),
+    );
+
+    $teVeel = tussenstopsFouten(['waarVindtHetEvenementPlaats' => ['route'], Tussenstops::FIELD => $rijen(21)]);
+    $precies = tussenstopsFouten(['waarVindtHetEvenementPlaats' => ['route'], Tussenstops::FIELD => $rijen(20)]);
+
+    expect($teVeel)->toHaveKey('data.'.Tussenstops::FIELD)
+        ->and($precies)->toBe([]);
 });

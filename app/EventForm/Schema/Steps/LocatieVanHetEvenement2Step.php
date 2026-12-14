@@ -401,6 +401,8 @@ final class LocatieVanHetEvenement2Step
             ->helperText('Stopt uw evenement onderweg op een vaste plek, bijvoorbeeld voor een rustpunt of een verzorgingspost? Voeg dan elke tussenstop toe. De gemeente waar de tussenstop ligt, krijgt deze informatie en kan zelf bepalen of er voor die plek een melding of vergunning nodig is. Heeft uw route geen tussenstops, dan hoeft u hier niets in te vullen.')
             ->addActionLabel('Tussenstop toevoegen')
             ->defaultItems(0)
+            // Also a server-side rule (max:20) on submit and on every step.
+            ->maxItems(Tussenstops::MAX)
             ->columnSpanFull()
             ->schema([
                 TextInput::make(Tussenstops::NAAM_FIELD)
@@ -437,7 +439,7 @@ final class LocatieVanHetEvenement2Step
                     ->rule(new MapHoldsOnePoint),
                 Textarea::make(Tussenstops::OMSCHRIJVING_FIELD)
                     ->label('Omschrijving van de tussenstop')
-                    ->helperText('Beschrijf wat er bij deze tussenstop gebeurt. Noem in ieder geval: hoeveel mensen er ongeveer tegelijk zijn, van hoe laat tot hoe laat de tussenstop duurt, of er muziek of ander geluid is (en tot hoe laat en hoe hard), of er iets wordt neergezet zoals een tent, podium of springkussen (hoeveel en hoe groot), en of de tussenstop op de rijbaan, een fietspad of een parkeerplaats ligt, het verkeer of de hulpdiensten hindert of dat er een weg wordt afgesloten. Vermeld ook alles wat de gemeente verder moet weten.')
+                    ->helperText('Beschrijf wat er bij deze tussenstop gebeurt. Noem in ieder geval: hoeveel mensen er ongeveer tegelijk zijn, van hoe laat tot hoe laat de tussenstop duurt, of er muziek of ander geluid is (en tot hoe laat en hoe hard), of er iets wordt neergezet zoals een tent, podium of springkussen (hoeveel en hoe groot), of de tussenstop op de rijbaan, een fietspad of een parkeerplaats ligt, het verkeer of de hulpdiensten hindert of dat er een weg wordt afgesloten, en of er eten of drinken (zeker alcohol) wordt bereid of verkocht. Vermeld ook alles wat de gemeente verder moet weten.')
                     ->required()
                     ->rows(5)
                     ->maxLength(10000),

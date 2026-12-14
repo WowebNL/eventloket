@@ -105,6 +105,17 @@ test('the summary leaves the stops out once the event is no longer on a route', 
     expect(tussenstopRapportRijen($state))->toBe([]);
 });
 
+test('a stop whose point the map cannot show still reports, without a broken map', function () {
+    $waarden = tussenstopRapportWaarden();
+    $waarden[Tussenstops::FIELD]['a1'][Tussenstops::LOCATIE_FIELD]['geojson']['features'][0]['geometry']['coordinates'] = [0.5, 90.0];
+    $waarden[Tussenstops::FIELD]['a2'][Tussenstops::LOCATIE_FIELD]['geojson']['features'][0]['geometry']['coordinates'] = [2.5];
+
+    $rijen = tussenstopRapportRijen(new FormState(values: $waarden));
+
+    expect(array_column($rijen, 'label'))->toBe(['Tussenstops — tussenstop 1', 'Tussenstops — tussenstop 2'])
+        ->and(collect($rijen[0]['sub'])->pluck('value', 'label')->get('Naam van de tussenstop'))->toBe('Rustpunt Molenweg');
+});
+
 test('the submission PDF shows the stops with the municipality stored at submission', function () {
     Bus::fake();
     Storage::fake('local');

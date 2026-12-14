@@ -52,6 +52,12 @@ final class Tussenstops
     public const TOELICHTING_MAX = 1000;
 
     /**
+     * The most stops one aanvraag can hold. Enforced in the form and again
+     * here, so a state that bypassed the form never costs more lookups.
+     */
+    public const MAX = 20;
+
+    /**
      * The stops entered in the form, in the order of the form. A stop whose
      * kind of location (route) is no longer ticked is leftover state and
      * yields nothing, the same way the other route fields are left out.
@@ -73,6 +79,10 @@ final class Tussenstops
         foreach ($rows as $row) {
             if (! is_array($row)) {
                 continue;
+            }
+            // The form refuses more; a state that got past it is cut off.
+            if (count($stops) === self::MAX) {
+                break;
             }
 
             $point = self::point($row[self::LOCATIE_FIELD] ?? null);
@@ -197,8 +207,9 @@ final class Tussenstops
 
         $lines = ['Tussenstops van de route in deze gemeente:'];
         foreach ($stops as $stop) {
-            $omschrijving = (string) preg_replace('/\s+/u', ' ', $stop['omschrijving']);
-            $lines[] = '- '.$stop['naam'].($omschrijving !== '' ? ': '.$omschrijving : '');
+            $naam = self::singleLine($stop['naam']);
+            $omschrijving = self::singleLine($stop['omschrijving']);
+            $lines[] = '- '.$naam.($omschrijving !== '' ? ': '.$omschrijving : '');
         }
 
         $text = implode("\n", $lines);
@@ -209,6 +220,15 @@ final class Tussenstops
         $suffix = ' ... (ingekort, zie de aanvraag voor de volledige omschrijving)';
 
         return rtrim(mb_substr($text, 0, self::TOELICHTING_MAX - mb_strlen($suffix))).$suffix;
+    }
+
+    /**
+     * Text on one line: line breaks and runs of whitespace become one space,
+     * so a value cannot break the list in the plain-text toelichting.
+     */
+    private static function singleLine(string $text): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
     }
 
     /**
@@ -250,9 +270,9 @@ final class Tussenstops
                 continue;
             }
 
-            $coordinates = $geometry['coordinates'] ?? null;
-            if (is_array($coordinates) && is_numeric($coordinates[0] ?? null) && is_numeric($coordinates[1] ?? null)) {
-                return [(float) $coordinates[0], (float) $coordinates[1]];
+            $coordinates = MapPosition::from($geometry['coordinates'] ?? null);
+            if ($coordinates !== null) {
+                return $coordinates;
             }
         }
 

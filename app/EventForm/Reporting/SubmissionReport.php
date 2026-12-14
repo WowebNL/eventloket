@@ -13,6 +13,7 @@ use App\EventForm\Schema\Steps\Vragenboom2Step;
 use App\EventForm\State\FormState;
 use App\EventForm\Support\ExtraQuestions;
 use App\EventForm\Support\LocationKinds;
+use App\EventForm\Support\MapPosition;
 use App\EventForm\Support\TijdenOverzicht;
 use App\EventForm\Support\Tussenstops;
 use App\Support\Maps\Basemap;
@@ -682,6 +683,11 @@ final class SubmissionReport
             if (! is_string($type) || ! is_array($coords)) {
                 continue;
             }
+            // A shape with a position the basemap cannot show is left out:
+            // projecting it would fail (a pole divides by zero).
+            if (! $this->hasDrawablePositions($type, $coords)) {
+                continue;
+            }
             $shapes[] = ['type' => $type, 'coords' => $coords];
             $this->collectCoords($type, $coords, $allCoords);
         }
@@ -898,6 +904,43 @@ final class SubmissionReport
         $sinLat = sin($latRad);
 
         return 256 * (1 << $zoom) * (0.5 - log((1 + $sinLat) / (1 - $sinLat)) / (4 * M_PI));
+    }
+
+    /**
+     * Whether every position of a shape can be placed on the basemap. Types
+     * this renderer does not draw pass, as they add nothing to the map.
+     *
+     * @param  array<mixed>  $coordinates
+     */
+    private function hasDrawablePositions(string $type, array $coordinates): bool
+    {
+        $positions = match ($type) {
+            'Point' => [$coordinates],
+            'LineString' => $coordinates,
+            'Polygon' => array_merge(...array_map(fn (mixed $ring): array => (array) $ring, array_values($coordinates))),
+            'MultiPolygon' => array_merge([], ...array_map(
+                fn (mixed $polygon): array => array_merge([], ...array_map(fn (mixed $ring): array => (array) $ring, array_values((array) $polygon))),
+                array_values($coordinates),
+            )),
+            default => null,
+        };
+
+        if ($positions === null) {
+            return true;
+        }
+
+        foreach ($positions as $position) {
+            // The renderer has always cast numeric text, so a stored map with
+            // text numbers keeps rendering; only the range is new.
+            if (is_array($position)) {
+                $position = array_map(fn (mixed $value): mixed => is_string($value) && is_numeric($value) ? (float) $value : $value, $position);
+            }
+            if (MapPosition::from($position) === null) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
