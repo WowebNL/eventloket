@@ -292,6 +292,13 @@ final class SourceZaakAttachmentCopier
             return null;
         }
 
+        // The Documenten API allows a document without content (no file, or a
+        // file still being uploaded in parts). There is nothing to download, so
+        // the file is named as not copied, without an error to report.
+        if ($document->inhoud === null) {
+            return null;
+        }
+
         try {
             $content = ZgwResource::downloadByUrl($zaak->zgwConnectionName(), $document->inhoud);
         } catch (Throwable $exception) {
