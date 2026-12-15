@@ -5,6 +5,7 @@ use App\Models\MunicipalityZgwConnection;
 use App\Models\ZgwAbonnement;
 use App\Services\Notificaties\StaticWebhookTokenIssuer;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -459,4 +460,29 @@ test('a burst of notifications writes the stamp once per window', function () {
     ])->assertStatus(200);
 
     expect($sender->fresh()->last_notification_at?->toIso8601String())->toBe(now()->toIso8601String());
+});
+
+test('a database error while stamping does not break the webhook', function () {
+    Queue::fake();
+    Log::spy();
+
+    ZgwAbonnement::factory()->create(['connection' => 'main', 'client_id' => $this->clientId]);
+
+    // Fails the stamp before it reaches the database, so the test transaction
+    // stays intact while the controller sees the same exception a real failure
+    // would raise.
+    DB::connection()->beforeExecuting(function (string $query): void {
+        if (str_contains($query, 'last_notification_at') && str_starts_with(strtolower(ltrim($query)), 'update')) {
+            throw new RuntimeException('simulated stamp failure');
+        }
+    });
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$this->access_token,
+    ])->assertStatus(200);
+
+    Queue::assertPushed(ProcessOpenNotification::class);
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message): bool => str_contains($message, 'abonnement of its connection'))
+        ->once();
 });
