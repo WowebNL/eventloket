@@ -407,6 +407,30 @@ describe('the upload job', function () {
         Storage::assertMissing('documents/file.pdf');
     });
 
+    test('stops without a retry but keeps the stored upload when the refusal is about the connection or the address', function (int $status) {
+        Exceptions::fake();
+        ZgwHttpFake::fakeSingleZaak();
+        Http::fake([
+            ZgwHttpFake::$baseUrl.'/documenten/api/v1/enkelvoudiginformatieobjecten*' => Http::response(['code' => 'refused'], $status),
+        ]);
+
+        $job = (new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $this->files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        ))->withFakeQueueInteractions();
+
+        $job->handle();
+
+        expect(documentCreatesSent())->toBe(1);
+        $job->assertFailed();
+        Exceptions::assertReported(fn (ApiRequestException $e): bool => $e->getResponse()->status() === $status);
+        // The files themselves were not refused: once the connection is
+        // fixed they can still be sent.
+        Storage::assertExists('documents/file.pdf');
+    })->with([401, 404]);
+
     test('leaves a documents API that is down to the retries', function () {
         ZgwHttpFake::fakeSingleZaak();
         Http::fake([

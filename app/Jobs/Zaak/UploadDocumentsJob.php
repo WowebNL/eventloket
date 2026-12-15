@@ -25,6 +25,14 @@ final class UploadDocumentsJob implements ShouldQueue
     use Queueable;
 
     /**
+     * Refusals of the content itself (bad request, permission denied on the
+     * zaak, conflict, too large, unsupported type, unprocessable), after which
+     * the stored uploads are removed. 401 and 404 are not in here: they point
+     * at the connection or the address, not at the files.
+     */
+    private const CONTENT_REFUSAL_STATUSES = [400, 403, 409, 413, 415, 422];
+
+    /**
      * @param  array<int, array{path: string, titel: string, original_name: string, informatieobjecttype: string}>  $files
      */
     public function __construct(
@@ -174,17 +182,25 @@ final class UploadDocumentsJob implements ShouldQueue
      * Stop for good after the Documenten or Zaken API refused a document or
      * its link. Retrying gets the same answer, and every attempt would create
      * a new document before it is refused again. So the job fails without
-     * retries, and the stored uploads that were not sent go: nothing will
-     * send them any more. Documents uploaded before the refusal stay.
+     * retries. Documents uploaded before the refusal stay.
+     *
+     * The stored uploads that were not sent only go when the API refused the
+     * content itself: nothing will send them any more. On any other 4xx, such
+     * as a 401 from a misconfigured connection or a 404, they stay, so they
+     * can still be sent once that is fixed.
      *
      * @param  list<Informatieobject>  $uploaded
      */
     private function giveUp(Throwable $refusal, int $fromIndex, array $uploaded): void
     {
-        foreach (array_slice(array_values($this->files), $fromIndex) as $file) {
-            $path = (string) ($file['path'] ?? '');
-            if ($path !== '') {
-                Storage::delete($path);
+        $removeFiles = self::isContentRefusal($refusal);
+
+        if ($removeFiles) {
+            foreach (array_slice(array_values($this->files), $fromIndex) as $file) {
+                $path = (string) ($file['path'] ?? '');
+                if ($path !== '') {
+                    Storage::delete($path);
+                }
             }
         }
 
@@ -196,10 +212,22 @@ final class UploadDocumentsJob implements ShouldQueue
             'zaak_id' => $this->zaak->id,
             'count' => count($this->files),
             'uploaded' => count($uploaded),
+            'files_removed' => $removeFiles,
         ]);
 
         report($refusal);
         $this->fail($refusal);
+    }
+
+    /**
+     * Whether the API refused the document or the link for what it holds, as
+     * opposed to who sends it or where it is sent. Only then is sending the
+     * same files again pointless.
+     */
+    private static function isContentRefusal(Throwable $e): bool
+    {
+        return $e instanceof ApiRequestException
+            && in_array($e->getResponse()->status(), self::CONTENT_REFUSAL_STATUSES, true);
     }
 
     /**
