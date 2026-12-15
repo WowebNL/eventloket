@@ -95,18 +95,6 @@ return [
                 'intro' => 'Deze bestanden konden zojuist niet worden opgehaald, dus de e-mail zou onvolledig bij de organisator aankomen:',
                 'outro' => 'Er is niets verstuurd en de zaak is niet afgerond. Probeer het later opnieuw of kies andere bijlagen.',
             ],
-            // Shown when the zaak was finished or withdrawn from another tab or
-            // request after this page was loaded. Nothing is started twice.
-            'refused' => [
-                'in_progress' => [
-                    'title' => 'Deze zaak wordt al afgerond',
-                    'body' => 'De zaak wordt op dit moment al afgerond of ingetrokken. Er is niets opnieuw verstuurd.',
-                ],
-                'already_closed' => [
-                    'title' => 'Deze zaak is al afgerond',
-                    'body' => 'De zaak is inmiddels afgerond of ingetrokken. Er is niets opnieuw verstuurd.',
-                ],
-            ],
             'steps' => [
                 'result' => [
                     'label' => 'Resultaat',

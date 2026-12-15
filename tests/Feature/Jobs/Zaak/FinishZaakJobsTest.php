@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Tests\Fakes\ClosingZaaksysteem;
 use Tests\Fakes\ZgwHttpFake;
 use Woweb\Zgw\Exceptions\ValidationException;
 
@@ -28,91 +29,14 @@ use Woweb\Zgw\Exceptions\ValidationException;
  * so a second chain for the same zaak, or a zaak that was closed in the
  * zaaksysteem itself, does not end in a refused write and three retries.
  */
-const FINISH_REQUESTED_TYPE = 'https://zgw.example.com/catalogi/api/v1/resultaattypen/1';
-const FINISH_OTHER_TYPE = 'https://zgw.example.com/catalogi/api/v1/resultaattypen/2';
-const FINISH_EIND_STATUSTYPE = 'https://zgw.example.com/catalogi/api/v1/statustypen/3';
-const FINISH_OPEN_STATUSTYPE = 'https://zgw.example.com/catalogi/api/v1/statustypen/2';
+const FINISH_REQUESTED_TYPE = ClosingZaaksysteem::REQUESTED_TYPE;
+const FINISH_OTHER_TYPE = ClosingZaaksysteem::OTHER_TYPE;
+const FINISH_EIND_STATUSTYPE = ClosingZaaksysteem::EIND_STATUSTYPE;
+const FINISH_OPEN_STATUSTYPE = ClosingZaaksysteem::OPEN_STATUSTYPE;
 
-/**
- * A zaaksysteem whose answers the test sets per field. `resultaattype` is the
- * type of the resultaat the zaak has (null for none), `expand` whether the
- * zaak read expands its resultaat and status, `einddatum` and `statustype`
- * describe the current status. `resultaatAfterPost` is the resultaattype the
- * zaak has once a POST of a resultaat was answered (a race), and
- * `resultaatPost` and `statusPost` are the answers to those writes.
- */
 function fakeClosingZaaksysteem(object $zgw): void
 {
-    Http::fake(function (Request $request) use ($zgw) {
-        $base = ZgwHttpFake::$baseUrl;
-        $path = (string) parse_url($request->url(), PHP_URL_PATH);
-
-        if ($path === '/zaken/api/v1/zaken/1' && $request->method() === 'GET') {
-            $resultaatUrl = $zgw->resultaattype !== null ? $base.'/zaken/api/v1/resultaten/1' : null;
-            $expand = [];
-
-            if ($zgw->expand) {
-                $expand['status'] = ['url' => $base.'/zaken/api/v1/statussen/1', 'statustype' => $zgw->statustype];
-
-                if ($zgw->resultaattype !== null) {
-                    $expand['resultaat'] = [
-                        'url' => $resultaatUrl,
-                        'resultaattype' => $zgw->resultaattype,
-                        '_expand' => ['resultaattype' => ['url' => $zgw->resultaattype, 'omschrijving' => $zgw->omschrijvingen[$zgw->resultaattype] ?? 'Onbekend']],
-                    ];
-                }
-            }
-
-            return Http::response([
-                'url' => $base.'/zaken/api/v1/zaken/1',
-                'identificatie' => 'ZAAK-TEST-1',
-                'omschrijving' => 'Testzaak',
-                'zaaktype' => $base.'/catalogi/api/v1/zaaktypen/1',
-                'status' => $base.'/zaken/api/v1/statussen/1',
-                'startdatum' => '2026-01-01',
-                'registratiedatum' => '2026-01-01',
-                'einddatum' => $zgw->einddatum,
-                'resultaat' => $resultaatUrl,
-                'bronorganisatie' => '123456789',
-                '_expand' => $expand,
-            ], 200);
-        }
-
-        if ($path === '/zaken/api/v1/resultaten/1' && $request->method() === 'GET') {
-            return Http::response(['url' => $base.'/zaken/api/v1/resultaten/1', 'resultaattype' => $zgw->resultaattype], 200);
-        }
-
-        if ($path === '/zaken/api/v1/statussen/1' && $request->method() === 'GET') {
-            return Http::response(['url' => $base.'/zaken/api/v1/statussen/1', 'statustype' => $zgw->statustype], 200);
-        }
-
-        if ($path === '/zaken/api/v1/resultaten' && $request->method() === 'POST') {
-            if ($zgw->resultaatAfterPost !== null) {
-                $zgw->resultaattype = $zgw->resultaatAfterPost;
-            }
-
-            return $zgw->resultaatPost;
-        }
-
-        if ($path === '/zaken/api/v1/statussen' && $request->method() === 'POST') {
-            return $zgw->statusPost;
-        }
-
-        if (str_starts_with($path, '/catalogi/api/v1/resultaattypen/')) {
-            $url = $base.$path;
-
-            return Http::response(['url' => $url, 'omschrijving' => $zgw->omschrijvingen[$url] ?? 'Onbekend'], 200);
-        }
-
-        if ($path === '/catalogi/api/v1/statustypen') {
-            return Http::response(ZgwHttpFake::envelope([
-                ['url' => FINISH_OPEN_STATUSTYPE, 'zaaktype' => $base.'/catalogi/api/v1/zaaktypen/1', 'omschrijving' => 'In behandeling', 'volgnummer' => 2, 'isEindstatus' => false],
-                ['url' => FINISH_EIND_STATUSTYPE, 'zaaktype' => $base.'/catalogi/api/v1/zaaktypen/1', 'omschrijving' => 'Afgehandeld', 'volgnummer' => 3, 'isEindstatus' => true],
-            ]), 200);
-        }
-
-        return Http::response([], 200);
-    });
+    ClosingZaaksysteem::fake($zgw);
 }
 
 function finishResultaatPostsSent(): int

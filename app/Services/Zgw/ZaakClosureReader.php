@@ -40,14 +40,15 @@ class ZaakClosureReader
         }
 
         $connection = $zaak->zgwConnectionName();
-        $data = ZgwResource::byUrl($connection, $zaakUrl.'?expand=status,resultaat,resultaat.resultaattype');
+        // The resync completes a resultaat the zaaksysteem did not expand in
+        // the same way, so both read a closed zaak alike.
+        $data = ZaakResultaatExpansion::complete(
+            $connection,
+            ZgwResource::byUrl($connection, $zaakUrl.'?expand=status,resultaat,resultaat.resultaattype'),
+        );
 
         $resultaatUrl = self::url($data['resultaat'] ?? null);
         $resultaat = Arr::get($data, '_expand.resultaat');
-
-        if (! is_array($resultaat) && $resultaatUrl !== null) {
-            $resultaat = ZgwResource::byUrl($connection, $resultaatUrl);
-        }
 
         $resultaattypeUrl = is_array($resultaat) ? self::url($resultaat['resultaattype'] ?? null) : null;
         $resultaattypeOmschrijving = is_array($resultaat)
@@ -68,6 +69,23 @@ class ZaakClosureReader
             einddatum: self::text($data['einddatum'] ?? null),
             statustypeUrl: is_array($status) ? self::url($status['statustype'] ?? null) : null,
         );
+    }
+
+    /**
+     * The einddatum of the zaak in its zaaksysteem, read live. Set once the
+     * zaak got its final status there, so from then on it is closed.
+     *
+     * @phpstan-impure
+     */
+    public function einddatum(Zaak $zaak): ?string
+    {
+        $zaakUrl = $zaak->zgw_zaak_url;
+
+        if (! $zaakUrl) {
+            throw new RuntimeException(sprintf('Zaak %s has no zaak in a zaaksysteem to read.', $zaak->id));
+        }
+
+        return self::text(ZgwResource::byUrl($zaak->zgwConnectionName(), $zaakUrl)['einddatum'] ?? null);
     }
 
     /**

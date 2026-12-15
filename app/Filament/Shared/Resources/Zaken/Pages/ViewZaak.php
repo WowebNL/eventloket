@@ -3,7 +3,7 @@
 namespace App\Filament\Shared\Resources\Zaken\Pages;
 
 use App\Actions\FinishZaak;
-use App\Enums\FinishZaakRefusal;
+use App\Enums\FinishZaakKind;
 use App\Enums\Role;
 use App\Filament\Shared\Resources\Zaken\Widgets\ActivityLogWidget;
 use App\Filament\Shared\Resources\Zaken\ZaakResource;
@@ -502,7 +502,7 @@ class ViewZaak extends ViewRecord
                     // The button is only checked when the page is rendered, so a
                     // second tab or a second request could start another chain
                     // for the same zaak. The claim lets one of them through.
-                    $refusal = FinishZaak::start($record, function () use ($record, $data) {
+                    $refused = FinishZaak::start($record, $data['result_type'] ?? null, function () use ($record, $data) {
                         /** @var MunicipalityUser $user */
                         $user = auth()->user();
                         $finishZaakObject = new FinishZaakObject(
@@ -557,18 +557,8 @@ class ViewZaak extends ViewRecord
                         $record->save();
                     });
 
-                    if ($refusal !== null) {
-                        $reason = match ($refusal) {
-                            FinishZaakRefusal::InProgress => 'in_progress',
-                            FinishZaakRefusal::AlreadyClosed => 'already_closed',
-                        };
-
-                        Notification::make()
-                            ->title(__("municipality/resources/zaak.header_actions.finish_zaak.refused.{$reason}.title"))
-                            ->body(__("municipality/resources/zaak.header_actions.finish_zaak.refused.{$reason}.body"))
-                            ->warning()
-                            ->persistent()
-                            ->send();
+                    if ($refused !== null) {
+                        $refused->notification(FinishZaakKind::Finish)->send();
 
                         $this->sessionFormData = [];
                         $this->activeStep = 1;

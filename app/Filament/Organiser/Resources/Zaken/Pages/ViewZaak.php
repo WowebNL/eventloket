@@ -3,7 +3,7 @@
 namespace App\Filament\Organiser\Resources\Zaken\Pages;
 
 use App\Actions\FinishZaak;
-use App\Enums\FinishZaakRefusal;
+use App\Enums\FinishZaakKind;
 use App\EventForm\Support\RouteGrensgemeenteAanvraag;
 use App\Filament\Organiser\Pages\EventFormDraftsPage;
 use App\Filament\Organiser\Resources\Zaken\ZaakResource;
@@ -117,7 +117,7 @@ class ViewZaak extends ViewRecord
                 ->action(function (Zaak $record, Action $action) {
                     // A second tab or a second request could otherwise start
                     // another chain for the same zaak before this one marked it.
-                    $refusal = FinishZaak::start($record, function () use ($record) {
+                    $refused = FinishZaak::start($record, $record->intrekkenResultaatType['url'] ?? null, function () use ($record) {
                         /** @var OrganiserUser $user */
                         $user = auth()->user();
                         $finishZaakObject = new FinishZaakObject(
@@ -177,15 +177,8 @@ class ViewZaak extends ViewRecord
                         $record->clearZgwCache();
                     });
 
-                    if ($refusal !== null) {
-                        Notification::make()
-                            ->warning()
-                            ->title(match ($refusal) {
-                                FinishZaakRefusal::InProgress => __('Uw aanvraag wordt al ingetrokken'),
-                                FinishZaakRefusal::AlreadyClosed => __('Deze aanvraag is al afgehandeld'),
-                            })
-                            ->body(__('Er is niets opnieuw verstuurd.'))
-                            ->send();
+                    if ($refused !== null) {
+                        $refused->notification(FinishZaakKind::Withdraw)->send();
 
                         $action->cancel();
                     }
