@@ -152,9 +152,16 @@ class CheckZgwNotificatiesHealth extends Command
         try {
             $result = $silence->run($abonnement);
         } catch (Throwable $exception) {
+            // The exception text stays out of the message: for a query error it
+            // holds the SQL with its timestamps, which would leak schema detail
+            // and open a new issue every day.
             $this->reportProblem(
-                "[{$connectionName}] Controle op ontvangen notificaties mislukt: {$exception->getMessage()}",
-                ['connection' => $connectionName],
+                "[{$connectionName}] Controle op ontvangen notificaties mislukt",
+                [
+                    'connection' => $connectionName,
+                    'exception_class' => $exception::class,
+                    'exception' => $exception->getMessage(),
+                ],
             );
 
             return 1;

@@ -8,10 +8,13 @@ use App\Models\ZgwAbonnement;
 use App\Models\ZgwRequestLog;
 use App\Models\ZgwWebhookIngressState;
 use App\Services\Notificaties\AbonnementRegistrar;
+use App\Services\Notificaties\ConnectionSilenceCheck;
+use App\Services\Notificaties\ConnectionSilenceResult;
 use App\Services\Notificaties\WebhookIngressHealthCheck;
 use App\Services\Notificaties\WebhookTokenIssuer;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Passport\Token;
 
@@ -273,4 +276,29 @@ it('does not raise an alarm for a connection whose token cannot be traced back t
         ->assertSuccessful();
 
     Exceptions::assertNothingReported();
+});
+
+it('reports a failing silence check with a fixed message and the exception in the context', function () {
+    registeredAbonnement();
+    fakeNotificatiesRemote();
+    Log::spy();
+
+    app()->instance(ConnectionSilenceCheck::class, new class extends ConnectionSilenceCheck
+    {
+        public function run(ZgwAbonnement $abonnement): ConnectionSilenceResult
+        {
+            throw new RuntimeException('query failed at 2026-01-02 03:04:05');
+        }
+    });
+
+    $this->artisan('app:check-zgw-notificaties')->assertFailed();
+
+    Exceptions::assertReported(
+        fn (NotificatiesHealthException $e): bool => $e->getMessage() === '[main] Controle op ontvangen notificaties mislukt',
+    );
+    Log::shouldHaveReceived('error')->withArgs(
+        fn (string $message, array $context = []): bool => $message === '[main] Controle op ontvangen notificaties mislukt'
+            && ($context['exception_class'] ?? null) === RuntimeException::class
+            && ($context['exception'] ?? null) === 'query failed at 2026-01-02 03:04:05',
+    )->once();
 });
