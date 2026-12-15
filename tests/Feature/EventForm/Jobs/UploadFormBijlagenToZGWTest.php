@@ -653,6 +653,31 @@ test('a link lookup that fails keeps the document in place', function () {
         ->and(uploadedFileNames($zaak))->toBe([]);
 });
 
+test('only form uploads of an earlier version count as uploaded, not other documents with the same name', function (string $name, array $properties) {
+    Exceptions::fake();
+    $zaak = zaakWithAttachments([$name => 'inhoud']);
+
+    // Another document of the zaak with the same file name, recorded in the
+    // same log without a storage path.
+    activity('document')
+        ->event('created')
+        ->performedOn($zaak)
+        ->withProperties(['document_uuid' => 'doc-anders', 'filename' => $name] + $properties)
+        ->log('created');
+
+    fakeZgwUploads();
+
+    $job = (new UploadFormBijlagenToZGW($zaak))->withFakeQueueInteractions();
+    $job->handle();
+
+    expect(documentPostsFor($name))->toBe(1);
+    $job->assertNotFailed();
+})->with([
+    'the application PDF' => ['aanvraagformulier.pdf', ['titel' => 'Aanvraagformulier Testevenement']],
+    'a document uploaded by hand' => ['a-plan.pdf', ['titel' => 'a-plan.pdf', 'vertrouwelijkheidaanduiding' => 'zaakvertrouwelijk']],
+    'a record that names another source' => ['a-plan.pdf', ['titel' => 'a-plan.pdf', 'source' => 'application_pdf']],
+]);
+
 test('a retry of a job that failed under an earlier version skips the files that version uploaded', function () {
     Exceptions::fake();
     $zaak = zaakWithAttachments([
