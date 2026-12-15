@@ -40,6 +40,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
@@ -223,39 +224,41 @@ class ZaakInfolist
             // On the definitive aanvraag: which vooraankondiging it replaces;
             // on the vooraankondiging: which aanvraag replaced it. Rendered
             // in every panel that uses this schema (municipality, advisor,
-            // admin and, via the organiser infolist, the organiser).
+            // admin and, via the organiser infolist, the organiser). Each
+            // link entry is only shown when the viewer may open the linked
+            // zaak, see viewableLinkedZaak().
             TextEntry::make('vervangt_vooraankondiging')
                 ->label(__('resources/zaak.columns.vervangt_vooraankondiging.label'))
-                ->state(fn (Zaak $record): ?string => $record->vervangtVooraankondiging->first()?->public_id)
-                ->url(fn (Zaak $record): ?string => self::zaakViewUrl($record->vervangtVooraankondiging->first()))
+                ->state(fn (Zaak $record): ?string => self::viewableLinkedZaak($record->vervangtVooraankondiging)?->public_id)
+                ->url(fn (Zaak $record): ?string => self::zaakViewUrl(self::viewableLinkedZaak($record->vervangtVooraankondiging)))
                 ->color('primary')
                 ->icon('heroicon-o-link')
-                ->visible(fn (Zaak $record): bool => $record->vervangtVooraankondiging->isNotEmpty()),
+                ->visible(fn (Zaak $record): bool => self::viewableLinkedZaak($record->vervangtVooraankondiging) instanceof Zaak),
             TextEntry::make('opgevolgd_door')
                 ->label(__('resources/zaak.columns.opgevolgd_door.label'))
-                ->state(fn (Zaak $record): ?string => $record->opgevolgdDoor->first()?->public_id)
-                ->url(fn (Zaak $record): ?string => self::zaakViewUrl($record->opgevolgdDoor->first()))
+                ->state(fn (Zaak $record): ?string => self::viewableLinkedZaak($record->opgevolgdDoor)?->public_id)
+                ->url(fn (Zaak $record): ?string => self::zaakViewUrl(self::viewableLinkedZaak($record->opgevolgdDoor)))
                 ->color('primary')
                 ->icon('heroicon-o-link')
-                ->visible(fn (Zaak $record): bool => $record->opgevolgdDoor->isNotEmpty()),
+                ->visible(fn (Zaak $record): bool => self::viewableLinkedZaak($record->opgevolgdDoor) instanceof Zaak),
             // Issue #9: show the route follow-up link in both directions. On
             // the aanvraag submitted second: which one it continues; on the
             // one submitted first: which aanvraag covers the other
             // municipality of the route.
             TextEntry::make('vervolgt_route_aanvraag')
                 ->label(__('resources/zaak.columns.vervolgt_route_aanvraag.label'))
-                ->state(fn (Zaak $record): ?string => $record->vervolgtRouteAanvraag->first()?->public_id)
-                ->url(fn (Zaak $record): ?string => self::zaakViewUrl($record->vervolgtRouteAanvraag->first()))
+                ->state(fn (Zaak $record): ?string => self::viewableLinkedZaak($record->vervolgtRouteAanvraag)?->public_id)
+                ->url(fn (Zaak $record): ?string => self::zaakViewUrl(self::viewableLinkedZaak($record->vervolgtRouteAanvraag)))
                 ->color('primary')
                 ->icon('heroicon-o-link')
-                ->visible(fn (Zaak $record): bool => $record->vervolgtRouteAanvraag->isNotEmpty()),
+                ->visible(fn (Zaak $record): bool => self::viewableLinkedZaak($record->vervolgtRouteAanvraag) instanceof Zaak),
             TextEntry::make('route_vervolgd_door')
                 ->label(__('resources/zaak.columns.route_vervolgd_door.label'))
-                ->state(fn (Zaak $record): ?string => $record->routeVervolgdDoor->first()?->public_id)
-                ->url(fn (Zaak $record): ?string => self::zaakViewUrl($record->routeVervolgdDoor->first()))
+                ->state(fn (Zaak $record): ?string => self::viewableLinkedZaak($record->routeVervolgdDoor)?->public_id)
+                ->url(fn (Zaak $record): ?string => self::zaakViewUrl(self::viewableLinkedZaak($record->routeVervolgdDoor)))
                 ->color('primary')
                 ->icon('heroicon-o-link')
-                ->visible(fn (Zaak $record): bool => $record->routeVervolgdDoor->isNotEmpty()),
+                ->visible(fn (Zaak $record): bool => self::viewableLinkedZaak($record->routeVervolgdDoor) instanceof Zaak),
             TextEntry::make('reference_data.risico_classificatie')
                 ->label(__('resources/zaak.columns.risico_classificatie.label'))
                 ->formatStateUsing(fn (?string $state) => RisicoClassificatie::label($state))
@@ -797,6 +800,25 @@ class ZaakInfolist
 
                     ]),
             ]));
+    }
+
+    /**
+     * The zaak at the other end of a link, but only when the signed-in user
+     * may view it according to ZaakPolicy::view(). Otherwise null, so the
+     * entry is hidden completely: no zaaknummer, no link and no sign that
+     * a link exists.
+     *
+     * @param  Collection<int, Zaak>  $linkedZaken
+     */
+    private static function viewableLinkedZaak(Collection $linkedZaken): ?Zaak
+    {
+        $zaak = $linkedZaken->first();
+
+        if (! $zaak instanceof Zaak) {
+            return null;
+        }
+
+        return auth()->user()?->can('view', $zaak) === true ? $zaak : null;
     }
 
     /**
