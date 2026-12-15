@@ -120,10 +120,10 @@ test('job uploads each file to OpenZaak and links it to the zaak', function () {
 
     $job->handle();
 
-    // 1 openzaak fetch + 2 catalogus reads for the organiser documenttype
-    // (relation list + the type itself, cached per zaaktype version)
-    // + 2 document stores + 2 zaak links
-    Http::assertSentCount(7);
+    // 1 live read of the einddatum + 1 openzaak fetch + 2 catalogus reads for
+    // the organiser documenttype (relation list + the type itself, cached per
+    // zaaktype version) + 2 document stores + 2 zaak links
+    Http::assertSentCount(8);
 
     Http::assertSent(fn ($request) => str_contains($request->url(), '/documenten/api/v1/enkelvoudiginformatieobjecten')
         && $request->method() === 'POST'
@@ -288,7 +288,8 @@ test('job skips missing files and continues', function () {
 
     $job->handle();
 
-    // Only 1 openzaak fetch + 2 catalogus reads for the organiser
-    // documenttype + 1 upload + 1 link (the missing file is skipped)
-    Http::assertSentCount(5);
+    // Only 1 live read of the einddatum + 1 openzaak fetch + 2 catalogus
+    // reads for the organiser documenttype + 1 upload + 1 link (the missing
+    // file is skipped)
+    Http::assertSentCount(6);
 });

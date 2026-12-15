@@ -6,7 +6,10 @@ namespace App\Jobs\Zaak;
 
 use App\Models\User;
 use App\Models\Zaak;
+use App\Notifications\ZaakOutcome;
 use App\Services\Zgw\UploadDocumentTypeResolver;
+use App\Services\Zgw\ZaakClosureReader;
+use App\Services\Zgw\ZaakResync;
 use App\Services\Zgw\ZgwResource;
 use App\Support\Uploads\DocumentUploadType;
 use App\ValueObjects\ZGW\Informatieobject;
@@ -61,6 +64,10 @@ final class UploadDocumentsJob implements ShouldQueue
                 }
             }
 
+            return;
+        }
+
+        if ($this->closedInZaaksysteem()) {
             return;
         }
 
@@ -176,6 +183,57 @@ final class UploadDocumentsJob implements ShouldQueue
                 ->withProperties(['count' => $count, 'uploaded' => count($uploaded)])
                 ->log(__('activity/event.multi_upload', ['count' => $count]));
         }
+    }
+
+    /**
+     * Whether the zaaksysteem closed the zaak, read live: the local copy can be
+     * behind it when a notification did not arrive. A closed zaak takes no new
+     * documents, and creating one first would leave it in the Documenten API
+     * without a zaak. Then nothing is sent, the stored uploads go, the zaak is
+     * read again so it shows as closed, and the uploader is told.
+     *
+     * When the zaak cannot be read, the upload goes ahead: the zaaksysteem
+     * still refuses a document for a closed zaak, and that refusal is handled
+     * below.
+     */
+    private function closedInZaaksysteem(): bool
+    {
+        try {
+            $einddatum = app(ZaakClosureReader::class)->einddatum($this->zaak);
+        } catch (Throwable) {
+            return false;
+        }
+
+        if ($einddatum === null) {
+            return false;
+        }
+
+        foreach ($this->files as $file) {
+            $path = (string) ($file['path'] ?? '');
+            if ($path !== '') {
+                Storage::delete($path);
+            }
+        }
+
+        try {
+            app(ZaakResync::class)->run($this->zaak);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        Log::warning('UploadDocumentsJob: zaak is closed in the zaaksysteem, documents not uploaded', [
+            'zaak_id' => $this->zaak->id,
+            'count' => count($this->files),
+        ]);
+
+        $count = count($this->files);
+        User::find($this->userId)?->notify(new ZaakOutcome(
+            __('shared/upload-documents.closed_in_zaaksysteem.title', ['zaak' => (string) $this->zaak->public_id]),
+            trans_choice('shared/upload-documents.closed_in_zaaksysteem.body', $count, ['count' => $count]),
+            ZaakOutcome::WARNING,
+        ));
+
+        return true;
     }
 
     /**
