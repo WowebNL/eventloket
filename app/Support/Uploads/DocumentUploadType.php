@@ -195,12 +195,10 @@ final class DocumentUploadType
         // with a safe MIME type, and lets us accept GPX (an XML dialect that is
         // commonly detected as the deliberately-not-allowlisted text/xml)
         // without opening up arbitrary XML.
-        if (in_array($extension, ['eml', 'emlx', 'msg', 'gpx'], true)) {
-            return match ($extension) {
-                'eml', 'emlx' => self::looksLikeRfc822Email($file),
-                'msg' => self::looksLikeOutlookMsg($file),
-                'gpx' => self::looksLikeGpx((string) $file->getRealPath()),
-            };
+        $formatCheck = self::formatContentCheck($extension, (string) $file->getRealPath());
+
+        if ($formatCheck !== null) {
+            return $formatCheck;
         }
 
         $mimeType = $file->getMimeType();
@@ -231,10 +229,9 @@ final class DocumentUploadType
     /**
      * Content-aware allowlist check for files that already live on disk.
      *
-     * Mirrors {@see isAllowed()} for extensions whose safety cannot be
-     * established from a MIME type alone. GPX is XML and is commonly detected
-     * as text/xml, which we deliberately keep off the allowlist; we therefore
-     * confirm the actual bytes are GPX. Every other file needs a detected MIME
+     * Mirrors {@see isAllowed()}: e-mail (eml, emlx, msg) and GPX get the
+     * same content check as at upload (see {@see formatContentCheck()}), so a
+     * file accepted at upload is accepted here as well. Every other file needs a detected MIME
      * type on the allowlist, and content that fits the extension of the
      * original name (or of the stored path when the name has none), just like
      * at upload.
@@ -250,8 +247,10 @@ final class DocumentUploadType
             $extension = strtolower(pathinfo($absolutePath, PATHINFO_EXTENSION));
         }
 
-        if ($extension === 'gpx') {
-            return self::looksLikeGpx($absolutePath);
+        $formatCheck = self::formatContentCheck($extension, $absolutePath);
+
+        if ($formatCheck !== null) {
+            return $formatCheck;
         }
 
         if (! self::storedMimeTypeIsAllowed($detectedMimeType)) {
@@ -521,6 +520,25 @@ final class DocumentUploadType
     }
 
     /**
+     * The content check for formats whose safety cannot be established from
+     * a detected MIME type alone, or null for any other extension.
+     *
+     * E-mail is plain text that libmagic only recognises by some first header
+     * lines, and GPX is XML that is commonly detected as the deliberately
+     * not allowlisted text/xml. For these the bytes are checked directly,
+     * regardless of the detected type, at upload and on a stored file alike.
+     */
+    private static function formatContentCheck(string $extension, string $path): ?bool
+    {
+        return match ($extension) {
+            'eml', 'emlx' => self::looksLikeRfc822Email($path),
+            'msg' => self::looksLikeOutlookMsg($path),
+            'gpx' => self::looksLikeGpx($path),
+            default => null,
+        };
+    }
+
+    /**
      * Confirms that a file is a genuine GPX document by inspecting its leading
      * bytes.
      *
@@ -588,11 +606,9 @@ final class DocumentUploadType
             && preg_match('#https?://www\.topografix\.com/GPX#i', $head) === 1;
     }
 
-    private static function looksLikeRfc822Email(UploadedFile $file): bool
+    private static function looksLikeRfc822Email(string $path): bool
     {
-        $path = $file->getRealPath();
-
-        if (! is_string($path) || $path === '') {
+        if ($path === '') {
             return false;
         }
 
@@ -619,11 +635,9 @@ final class DocumentUploadType
         return (bool) preg_match('/\r?\n(?:from|to|cc|bcc|subject|date|message-id|mime-version):/i', "\n".$head);
     }
 
-    private static function looksLikeOutlookMsg(UploadedFile $file): bool
+    private static function looksLikeOutlookMsg(string $path): bool
     {
-        $path = $file->getRealPath();
-
-        if (! is_string($path) || $path === '') {
+        if ($path === '') {
             return false;
         }
 

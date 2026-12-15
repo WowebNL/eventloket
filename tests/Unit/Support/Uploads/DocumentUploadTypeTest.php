@@ -369,3 +369,86 @@ test('only pdf and raster images are viewable inline', function () {
         ->and(DocumentUploadType::isInlineViewable('image/vnd.dwg'))->toBeFalse()
         ->and(DocumentUploadType::isInlineViewable('application/octet-stream'))->toBeFalse();
 });
+
+/**
+ * Minimal but real files, one per format on the allowlist that is not plain
+ * text by name: enough structure for content detection, nothing more. The
+ * e-mails carry headers only, without any address.
+ *
+ * @return array<string, array{0: string, 1: string}> label => [file name, bytes]
+ */
+function minimalFormatFixtures(): array
+{
+    $image = imagecreatetruecolor(4, 4);
+    $raster = [];
+
+    foreach (['png' => 'imagepng', 'jpeg' => 'imagejpeg', 'gif' => 'imagegif', 'webp' => 'imagewebp'] as $format => $writer) {
+        ob_start();
+        $writer($image);
+        $raster[$format] = (string) ob_get_clean();
+    }
+
+    $ooxmlParts = [
+        '[Content_Types].xml' => '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+        '_rels/.rels' => '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>',
+    ];
+    $odfContent = '<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>';
+    $mail = "Subject: Overleg opbouw\r\nMessage-ID: <overleg-opbouw>\r\nDate: Mon, 14 Dec 2026 10:00:00 +0100\r\n\r\nTot morgen.\r\n";
+
+    return [
+        'pdf' => ['rapport.pdf', harmlessPdf()],
+        'png' => ['foto.png', $raster['png']],
+        'jpeg' => ['foto.jpg', $raster['jpeg']],
+        'gif' => ['foto.gif', $raster['gif']],
+        'webp' => ['foto.webp', $raster['webp']],
+        'docx' => ['verslag.docx', minimalZip($ooxmlParts + ['word/document.xml' => '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'])],
+        'xlsx' => ['lijst.xlsx', minimalZip($ooxmlParts + ['xl/workbook.xml' => '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>'])],
+        'pptx' => ['presentatie.pptx', minimalZip($ooxmlParts + ['ppt/presentation.xml' => '<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>'])],
+        'odt' => ['verslag.odt', minimalZip(['mimetype' => 'application/vnd.oasis.opendocument.text', 'content.xml' => $odfContent])],
+        'ods' => ['lijst.ods', minimalZip(['mimetype' => 'application/vnd.oasis.opendocument.spreadsheet', 'content.xml' => $odfContent])],
+        'dwg' => ['tekening.dwg', 'AC1032'.str_repeat("\0", 122)],
+        'ascii dxf' => ['tekening.dxf', "0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nEOF\n"],
+        'csv' => ['lijst.csv', "naam;aantal\nhekken;12\n"],
+        'geojson' => ['gebied.geojson', '{"type":"FeatureCollection","features":[]}'],
+        'gpx' => ['route.gpx', (string) file_get_contents(dirname(__DIR__, 3).'/Fixtures/gpx/route-two-tracks.gpx')],
+        'eml, first header Received' => ['bericht.eml', "Received: by mail-relay; Mon, 14 Dec 2026 10:00:00 +0100\r\n".$mail],
+        'eml, first header MIME-Version' => ['bericht.eml', "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n".$mail],
+        'eml, first header X-Mozilla-Status' => ['bericht.eml', "X-Mozilla-Status: 0001\r\nX-Mozilla-Status2: 00000000\r\n".$mail],
+        'emlx' => ['bericht.emlx', strlen($mail)."\n".$mail],
+        'msg' => ['bericht.msg', hex2bin('d0cf11e0a1b11ae1').str_repeat("\0", 504)],
+    ];
+}
+
+/**
+ * @param  array<string, string>  $entries  in the order they are written
+ */
+function minimalZip(array $entries): string
+{
+    $path = storedUploadFixture('');
+    $zip = new ZipArchive;
+    $zip->open($path, ZipArchive::OVERWRITE);
+
+    foreach ($entries as $name => $content) {
+        $zip->addFromString($name, $content);
+
+        // An OpenDocument package starts with an uncompressed mimetype entry.
+        if ($name === 'mimetype') {
+            $zip->setCompressionName($name, ZipArchive::CM_STORE);
+        }
+    }
+
+    $zip->close();
+
+    return (string) file_get_contents($path);
+}
+
+test('a format on the allowlist passes the check at upload and the check on the stored file alike', function (string $fileName, string $bytes) {
+    Storage::fake('local');
+    $stored = 'uploads/'.$fileName;
+    Storage::disk('local')->put($stored, $bytes);
+    $absolutePath = Storage::disk('local')->path($stored);
+
+    expect(passesUploadRule(new UploadedFile($absolutePath, $fileName, null, null, true)))->toBeTrue("{$fileName} is refused at upload")
+        ->and(DocumentUploadType::storedFileIsAllowed($absolutePath, (string) Storage::disk('local')->mimeType($stored), $fileName))->toBeTrue("{$fileName} is refused on disk")
+        ->and(DocumentUploadType::storedUploadIsAllowed($stored, $fileName, 'local'))->toBeTrue("{$fileName} is refused as a stored upload");
+})->with(minimalFormatFixtures(...));
