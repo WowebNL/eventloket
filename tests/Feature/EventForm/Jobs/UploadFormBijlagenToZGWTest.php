@@ -98,7 +98,7 @@ test('happy path: bijlage op disk → 2 ZGW-POSTs + cache wordt geinvalideerd', 
         ]],
     ]);
 
-    Storage::disk('local')->put($pad, 'fake pdf content');
+    Storage::disk('local')->put($pad, '%PDF-1.4 fake pdf content');
 
     // Skip de OpenZaak-GETs door de twee caches te seeden die de job
     // achter de schermen consumeert: zaak.openzaak (voor bronorganisatie)
@@ -159,7 +159,7 @@ test('happy path: bijlage op disk → 2 ZGW-POSTs + cache wordt geinvalideerd', 
         && $request->method() === 'POST'
         && $request->data()['bestandsnaam'] === 'buurtfeest-veiligheidsplan.pdf'
         && $request->data()['titel'] === 'buurtfeest-veiligheidsplan.pdf'
-        && $request->data()['inhoud'] === base64_encode('fake pdf content')
+        && $request->data()['inhoud'] === base64_encode('%PDF-1.4 fake pdf content')
         && $request->data()['informatieobjecttype'] === 'https://zgw.example.com/catalogi/api/v1/informatieobjecttypen/iot-1'
         && $request->data()['bronorganisatie'] === '820151130'
         // Every document we push is sent with the finalised 'definitief' status.
@@ -190,7 +190,7 @@ test('a failed link to the zaak keeps the local file for the retry', function ()
         'zaaktype_id' => Zaaktype::factory()->create()->id,
         'form_state_snapshot' => ['values' => ['bijlagen1' => $pad]],
     ]);
-    Storage::disk('local')->put($pad, 'fake pdf content');
+    Storage::disk('local')->put($pad, '%PDF-1.4 fake pdf content');
 
     Cache::put("zaak.{$zaak->id}.openzaak.v2", ZaakReadModel::fromArray([
         'uuid' => 'abc-456',
@@ -523,9 +523,9 @@ function uploadedFileNames(Zaak $zaak): array
 test('a file the API refuses with a 400 does not stop the other files, and fails the job without retry', function () {
     Exceptions::fake();
     $zaak = zaakWithAttachments([
-        'a-plan.pdf' => 'a',
-        'b-geweigerd.pdf' => 'b',
-        'c-kaart.pdf' => 'c',
+        'a-plan.pdf' => '%PDF-1.4 a',
+        'b-geweigerd.pdf' => '%PDF-1.4 b',
+        'c-kaart.pdf' => '%PDF-1.4 c',
     ]);
     fakeZgwUploads(['b-geweigerd.pdf' => 400]);
 
@@ -548,8 +548,8 @@ test('a file the API refuses with a 400 does not stop the other files, and fails
 test('a retry skips the files an earlier attempt already uploaded', function () {
     Exceptions::fake();
     $zaak = zaakWithAttachments([
-        'a-plan.pdf' => 'a',
-        'b-tijdelijk.pdf' => 'b',
+        'a-plan.pdf' => '%PDF-1.4 a',
+        'b-tijdelijk.pdf' => '%PDF-1.4 b',
     ]);
 
     // First attempt: the API is briefly unavailable for one file.
@@ -574,7 +574,7 @@ test('a retry skips the files an earlier attempt already uploaded', function () 
 
 test('a 429 or 408 from the API is temporary, so the job is retried', function (int $status) {
     Exceptions::fake();
-    $zaak = zaakWithAttachments(['a-plan.pdf' => 'a']);
+    $zaak = zaakWithAttachments(['a-plan.pdf' => '%PDF-1.4 a']);
     fakeZgwUploads(['a-plan.pdf' => $status]);
 
     $job = (new UploadFormBijlagenToZGW($zaak))->withFakeQueueInteractions();
@@ -585,7 +585,7 @@ test('a 429 or 408 from the API is temporary, so the job is retried', function (
 
 test('a refused link removes the document again, by the uuid from its url', function () {
     Exceptions::fake();
-    $zaak = zaakWithAttachments(['a-plan.pdf' => 'a']);
+    $zaak = zaakWithAttachments(['a-plan.pdf' => '%PDF-1.4 a']);
     fakeZgwUploads(linkStatus: 400);
 
     $job = (new UploadFormBijlagenToZGW($zaak))->withFakeQueueInteractions();
@@ -602,7 +602,7 @@ test('a refused link removes the document again, by the uuid from its url', func
 
 test('a link that timed out but was created anyway counts as uploaded', function () {
     Exceptions::fake();
-    $zaak = zaakWithAttachments(['a-plan.pdf' => 'a']);
+    $zaak = zaakWithAttachments(['a-plan.pdf' => '%PDF-1.4 a']);
     fakeZgwUploads(linkStatus: 504, linkLookup: 'exists');
 
     $job = (new UploadFormBijlagenToZGW($zaak))->withFakeQueueInteractions();
@@ -615,7 +615,7 @@ test('a link that timed out but was created anyway counts as uploaded', function
 
 test('a link that timed out and was not created removes the document and retries', function () {
     Exceptions::fake();
-    $zaak = zaakWithAttachments(['a-plan.pdf' => 'a']);
+    $zaak = zaakWithAttachments(['a-plan.pdf' => '%PDF-1.4 a']);
     fakeZgwUploads(linkStatus: 504, linkLookup: 'none');
 
     expect(fn () => (new UploadFormBijlagenToZGW($zaak))->handle())
@@ -627,7 +627,7 @@ test('a link that timed out and was not created removes the document and retries
 
 test('a link lookup that only returns another document counts as not linked', function () {
     Exceptions::fake();
-    $zaak = zaakWithAttachments(['a-plan.pdf' => 'a']);
+    $zaak = zaakWithAttachments(['a-plan.pdf' => '%PDF-1.4 a']);
     // A backend that ignores the informatieobject filter returns the links of
     // other documents; those must not count as the link of this one.
     fakeZgwUploads(linkStatus: 504, linkLookup: 'other');
@@ -641,7 +641,7 @@ test('a link lookup that only returns another document counts as not linked', fu
 
 test('a link lookup that fails keeps the document in place', function () {
     Exceptions::fake();
-    $zaak = zaakWithAttachments(['a-plan.pdf' => 'a']);
+    $zaak = zaakWithAttachments(['a-plan.pdf' => '%PDF-1.4 a']);
     // Whether the link exists is unknown, so removing the document could
     // break a link the case already has.
     fakeZgwUploads(linkStatus: 504, linkLookup: 'error');
@@ -655,7 +655,7 @@ test('a link lookup that fails keeps the document in place', function () {
 
 test('only form uploads of an earlier version count as uploaded, not other documents with the same name', function (string $name, array $properties) {
     Exceptions::fake();
-    $zaak = zaakWithAttachments([$name => 'inhoud']);
+    $zaak = zaakWithAttachments([$name => '%PDF-1.4 inhoud']);
 
     // Another document of the zaak with the same file name, recorded in the
     // same log without a storage path.
@@ -681,8 +681,8 @@ test('only form uploads of an earlier version count as uploaded, not other docum
 test('a retry of a job that failed under an earlier version skips the files that version uploaded', function () {
     Exceptions::fake();
     $zaak = zaakWithAttachments([
-        'a-plan.pdf' => 'a',
-        'b-ontbreekt.pdf' => 'b',
+        'a-plan.pdf' => '%PDF-1.4 a',
+        'b-ontbreekt.pdf' => '%PDF-1.4 b',
     ]);
 
     // Earlier versions recorded only the file name, without the storage path.
@@ -816,4 +816,21 @@ test('the upload records the form field and the source of each attachment', func
     expect($activity->properties->get('form_field'))->toBe('bijlagen1')
         ->and($activity->properties->get('source'))->toBe('form_upload')
         ->and($activity->properties->has('vertrouwelijkheidaanduiding'))->toBeFalse();
+});
+
+test('an svg or a pdf name on plain text is not sent, the other attachments are', function () {
+    Exceptions::fake();
+    $zaak = zaakWithAttachments([
+        'a-plan.pdf' => '%PDF-1.4 a',
+        'tekening.svg' => '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="green"/></svg>',
+        'notulen.pdf' => "plain words\n",
+    ]);
+    fakeZgwUploads();
+
+    $job = (new UploadFormBijlagenToZGW($zaak))->withFakeQueueInteractions();
+    $job->handle();
+
+    expect(documentPostsFor('a-plan.pdf'))->toBe(1)
+        ->and(documentPostsFor('tekening.svg'))->toBe(0)
+        ->and(documentPostsFor('notulen.pdf'))->toBe(0);
 });

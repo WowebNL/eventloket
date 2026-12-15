@@ -2,6 +2,7 @@
 
 namespace App\Support\Uploads;
 
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -13,6 +14,52 @@ final class DocumentUploadType
      * The directory the document upload fields store their files in.
      */
     public const STORED_UPLOAD_DIRECTORY = 'documents';
+
+    /**
+     * The only types a stored document may be shown as in the browser. Every
+     * other type is served as a download.
+     *
+     * @var list<string>
+     */
+    public const INLINE_VIEWABLE_MIME_TYPES = [
+        'application/pdf',
+        'image/png',
+        'image/jpeg',
+        'image/gif',
+        'image/webp',
+    ];
+
+    /**
+     * Allowlisted types whose files are plain text. Content detection reports
+     * such files as generic text when it knows no signature for the format
+     * (CSV, ASCII DXF) or as plain JSON (GeoJSON), so that detection fits an
+     * extension that stands for one of these types.
+     *
+     * @var list<string>
+     */
+    private const TEXT_BASED_MIME_TYPES = [
+        'text/plain',
+        'text/csv',
+        'application/json',
+        'application/geo+json',
+        'application/xml',
+        'application/gpx+xml',
+        'application/vnd.google-earth.kml+xml',
+        'image/vnd.dxf',
+        'application/dxf',
+        'application/x-dxf',
+    ];
+
+    /**
+     * Generic types that content detection gives for text it cannot name more
+     * precisely.
+     *
+     * @var list<string>
+     */
+    private const GENERIC_TEXT_DETECTIONS = [
+        'text/plain',
+        'application/json',
+    ];
 
     /**
      * MIME types that should never be accepted as document uploads.
@@ -90,6 +137,22 @@ final class DocumentUploadType
         return [
             'application/*',
             'text/*',
+            'image/*',
+        ];
+    }
+
+    /**
+     * Types that a browser treats as an active document (markup that can run
+     * script), so they are never accepted as uploads, whatever the extension.
+     *
+     * @return array<int, string>
+     */
+    public static function disallowedActiveContentMimeTypes(): array
+    {
+        return [
+            'image/svg+xml',
+            'text/html',
+            'application/xhtml+xml',
         ];
     }
 
@@ -109,6 +172,12 @@ final class DocumentUploadType
         foreach (self::disallowedExecutableMimeTypes() as $mime) {
             if (in_array($mime, $allowedMimeTypes, true)) {
                 throw new \LogicException("Unsafe upload configuration: executable MIME type [{$mime}] is not allowed in app.document_file_types.");
+            }
+        }
+
+        foreach (self::disallowedActiveContentMimeTypes() as $mime) {
+            if (in_array($mime, $allowedMimeTypes, true)) {
+                throw new \LogicException("Unsafe upload configuration: active content MIME type [{$mime}] is not allowed in app.document_file_types.");
             }
         }
     }
@@ -136,20 +205,20 @@ final class DocumentUploadType
 
         $mimeType = $file->getMimeType();
 
-        if (is_string($mimeType) && self::mimeTypeIsAllowed($mimeType, $allowedMimeTypes)) {
-            return true;
+        if (! is_string($mimeType) || ! self::mimeTypeIsAllowed($mimeType, $allowedMimeTypes)) {
+            return false;
         }
 
-        return false;
+        return self::contentFitsExtension((string) $file->getRealPath(), $extension, $allowedMimeTypes);
     }
 
     /**
-     * Valideer een reeds opgeslagen bestand op basis van z'n MIME-type
-     * (zoals door de disk gedetecteerd) tegen de geconfigureerde allowlist.
+     * Validate the MIME type of an already stored file (as detected by the
+     * disk) against the configured allowlist.
      *
-     * Bedoeld voor flows die geen `UploadedFile` meer hebben — zoals een
-     * queue-job die een eerder opgeslagen bijlage naar OpenZaak uploadt en
-     * de upload-validatie niet via de form-request heeft zien langskomen.
+     * Meant for flows that no longer have an `UploadedFile`, such as a queued
+     * job that sends a stored attachment to the Documenten API and never saw
+     * the upload validation of a form request.
      */
     public static function storedMimeTypeIsAllowed(string $mimeType): bool
     {
@@ -165,8 +234,10 @@ final class DocumentUploadType
      * Mirrors {@see isAllowed()} for extensions whose safety cannot be
      * established from a MIME type alone. GPX is XML and is commonly detected
      * as text/xml, which we deliberately keep off the allowlist; we therefore
-     * confirm the actual bytes are GPX. Every other extension falls back to the
-     * MIME allowlist, so existing behaviour is unchanged.
+     * confirm the actual bytes are GPX. Every other file needs a detected MIME
+     * type on the allowlist, and content that fits the extension of the
+     * original name (or of the stored path when the name has none), just like
+     * at upload.
      *
      * @param  string  $absolutePath  Absolute filesystem path to the stored file.
      * @param  string  $detectedMimeType  MIME type as detected by the storage disk.
@@ -183,7 +254,124 @@ final class DocumentUploadType
             return self::looksLikeGpx($absolutePath);
         }
 
-        return self::storedMimeTypeIsAllowed($detectedMimeType);
+        if (! self::storedMimeTypeIsAllowed($detectedMimeType)) {
+            return false;
+        }
+
+        // The disk falls back to the extension when it finds generic text, so
+        // its answer alone does not show what the bytes are.
+        return self::contentFitsExtension($absolutePath, $extension, array_values((array) config('app.document_file_types', [])));
+    }
+
+    /**
+     * {@see storedFileIsAllowed()} for a file on a storage disk (the default
+     * disk when none is named), with the MIME type as that disk detects it.
+     */
+    public static function storedUploadIsAllowed(string $path, ?string $originalFileName = null, ?string $diskName = null): bool
+    {
+        /** @var FilesystemAdapter $disk */
+        $disk = Storage::disk($diskName);
+
+        return self::storedFileIsAllowed($disk->path($path), (string) $disk->mimeType($path), $originalFileName);
+    }
+
+    /**
+     * The second check on a stored upload before it is sent anywhere: a file
+     * that is not allowed is removed and reported as a validation error on
+     * the upload field.
+     *
+     * @throws ValidationException
+     */
+    public static function ensureStoredUploadIsAllowed(string $path, ?string $originalFileName, string $errorKey): void
+    {
+        if (self::storedUploadIsAllowed($path, $originalFileName)) {
+            return;
+        }
+
+        Storage::delete($path);
+
+        throw ValidationException::withMessages([
+            $errorKey => __('Bestandstype niet toegestaan.'),
+        ]);
+    }
+
+    /**
+     * Whether a stored document may be shown in the browser rather than
+     * downloaded.
+     */
+    public static function isInlineViewable(string $mimeType): bool
+    {
+        $mimeType = strtolower(trim(explode(';', $mimeType, 2)[0]));
+
+        return in_array($mimeType, self::INLINE_VIEWABLE_MIME_TYPES, true);
+    }
+
+    /**
+     * Whether the bytes of a file are of an allowlisted type that its
+     * extension stands for.
+     *
+     * The type comes from the content, as at upload, never from the name. A
+     * file without an extension has no name to contradict its content, so
+     * only the allowlist applies to it.
+     *
+     * @param  array<int, string>  $allowedMimeTypes
+     */
+    private static function contentFitsExtension(string $absolutePath, string $extension, array $allowedMimeTypes): bool
+    {
+        $contentType = self::detectContentType($absolutePath);
+
+        if ($contentType === null || ! self::mimeTypeIsAllowed($contentType, $allowedMimeTypes)) {
+            return false;
+        }
+
+        $extension = strtolower($extension);
+
+        if ($extension === '') {
+            return true;
+        }
+
+        $extensionTypes = self::mimeTypesForExtension($extension);
+
+        if (in_array($contentType, $extensionTypes, true)) {
+            return true;
+        }
+
+        return in_array($contentType, self::GENERIC_TEXT_DETECTIONS, true)
+            && array_intersect($extensionTypes, self::TEXT_BASED_MIME_TYPES) !== [];
+    }
+
+    private static function detectContentType(string $absolutePath): ?string
+    {
+        if ($absolutePath === '' || ! is_file($absolutePath)) {
+            return null;
+        }
+
+        try {
+            $type = MimeTypes::getDefault()->guessMimeType($absolutePath);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return is_string($type) && $type !== '' ? strtolower($type) : null;
+    }
+
+    /**
+     * The MIME types an extension stands for: the application's own mapping
+     * plus the standard ones.
+     *
+     * @return list<string>
+     */
+    private static function mimeTypesForExtension(string $extension): array
+    {
+        $types = MimeTypes::getDefault()->getMimeTypes($extension);
+
+        $map = config('app.document_mime_type_mappings', []);
+
+        if (is_array($map) && is_string($map[$extension] ?? null)) {
+            $types[] = $map[$extension];
+        }
+
+        return array_values(array_unique(array_map('strtolower', $types)));
     }
 
     /**

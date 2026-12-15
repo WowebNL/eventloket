@@ -119,6 +119,7 @@ class NewDocumentVersionAction
         // Checked before anything else, so a value that is not a stored upload
         // is never read, sent or deleted by the cleanup below.
         [$data['file']] = DocumentUploadType::ensureStoredUploadPaths([$data['file'] ?? null], $fileErrorKey);
+        DocumentUploadType::ensureStoredUploadIsAllowed($data['file'], $data['file_name'] ?? null, $fileErrorKey);
 
         // The stored upload only exists to be sent to the Documenten API, so it
         // is removed whether or not the API accepted the new version. A refused

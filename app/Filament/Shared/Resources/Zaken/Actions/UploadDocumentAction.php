@@ -297,6 +297,7 @@ class UploadDocumentAction
     public static function uploadDocument(array $data, Zaak $zaak, string $fileErrorKey = 'file'): Informatieobject
     {
         [$data['file']] = DocumentUploadType::ensureStoredUploadPaths([$data['file'] ?? null], $fileErrorKey);
+        DocumentUploadType::ensureStoredUploadIsAllowed($data['file'], $data['file_name'] ?? null, $fileErrorKey);
 
         $connectionName = $zaak->zgwConnectionName();
         $connection = Zgw::connection($connectionName);

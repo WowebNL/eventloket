@@ -2,6 +2,7 @@
 
 use App\Support\Uploads\DocumentUploadType;
 use Illuminate\Http\Testing\File;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
@@ -10,28 +11,12 @@ beforeEach(function () {
     expect(config('app.document_file_types'))->toBeArray();
 });
 
-test('it allows all configured mime types (including wildcards)', function () {
+test('every configured mime type is on the allowlist, without wildcards', function () {
     $allowed = array_values((array) config('app.document_file_types', []));
 
     foreach ($allowed as $allowedMime) {
-        if (! is_string($allowedMime) || $allowedMime === '') {
-            continue;
-        }
-
-        // Wildcards like image/* should accept a concrete subtype.
-        $reportedMime = str_ends_with($allowedMime, '/*')
-            ? (substr($allowedMime, 0, -1).'png')
-            : $allowedMime;
-
-        $file = File::create('test.bin', 1)->mimeType($reportedMime);
-
-        $validator = Validator::make(
-            ['file' => $file],
-            ['file' => [DocumentUploadType::fileUploadRule()]],
-        );
-
-        expect($validator->passes())
-            ->toBeTrue("Expected allowed MIME {$allowedMime} (reported as {$reportedMime}) to pass validation");
+        expect(str_ends_with($allowedMime, '/*'))->toBeFalse("Wildcard {$allowedMime} must not be in app.document_file_types")
+            ->and(DocumentUploadType::storedMimeTypeIsAllowed($allowedMime))->toBeTrue("Expected {$allowedMime} to be allowed");
     }
 });
 
@@ -266,4 +251,121 @@ test('ensureFileNameHasExtension appends an extension only when missing', functi
         ->and(DocumentUploadType::ensureFileNameHasExtension('rapport.pdf', 'application/pdf'))->toBe('rapport.pdf')
         ->and(DocumentUploadType::ensureFileNameHasExtension('', 'application/pdf'))->toBe('document.pdf')
         ->and(DocumentUploadType::ensureFileNameHasExtension('naamloos', 'application/octet-stream-unknown'))->toBe('naamloos');
+});
+
+/**
+ * A stored file with the given content, removed again after the test.
+ */
+function storedUploadFixture(string $content): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'uploadtest');
+    file_put_contents($path, $content);
+    storedUploadFixturePaths()->append($path);
+
+    return $path;
+}
+
+/**
+ * @return ArrayObject<int, string>
+ */
+function storedUploadFixturePaths(): ArrayObject
+{
+    static $paths = null;
+
+    return $paths ??= new ArrayObject;
+}
+
+afterEach(function () {
+    foreach (storedUploadFixturePaths() as $path) {
+        @unlink($path);
+    }
+
+    storedUploadFixturePaths()->exchangeArray([]);
+});
+
+function harmlessSvg(): string
+{
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="green"/></svg>';
+}
+
+function harmlessPdf(): string
+{
+    return "%PDF-1.4\n%%EOF\n";
+}
+
+function passesUploadRule(mixed $file): bool
+{
+    return Validator::make(
+        ['file' => $file],
+        ['file' => [DocumentUploadType::fileUploadRule()]],
+    )->passes();
+}
+
+test('an svg upload is refused, also when it is named or reported as a raster image', function () {
+    expect(passesUploadRule(File::createWithContent('tekening.svg', harmlessSvg())))->toBeFalse()
+        ->and(passesUploadRule(File::createWithContent('tekening.svg', harmlessSvg())->mimeType('image/png')))->toBeFalse()
+        ->and(passesUploadRule(File::createWithContent('tekening.png', harmlessSvg())->mimeType('image/png')))->toBeFalse();
+});
+
+test('a stored svg is refused', function () {
+    $svg = storedUploadFixture(harmlessSvg());
+
+    expect(DocumentUploadType::storedFileIsAllowed($svg, 'image/svg+xml', 'tekening.svg'))->toBeFalse()
+        ->and(DocumentUploadType::storedFileIsAllowed($svg, 'image/png', 'tekening.png'))->toBeFalse();
+});
+
+test('the allowlist cannot be configured with svg, other active content or an image wildcard', function (string $mime) {
+    expect(fn () => DocumentUploadType::assertConfigurationIsSafe(['application/pdf', $mime]))
+        ->toThrow(LogicException::class);
+})->with(['image/svg+xml', 'text/html', 'application/xhtml+xml', 'image/*']);
+
+test('an upload whose extension does not fit its content is refused', function () {
+    // The type a browser and the Documenten API take from the name would
+    // differ from what the bytes are.
+    expect(passesUploadRule(File::createWithContent('notulen.pdf', "plain words\n")->mimeType('text/plain')))->toBeFalse()
+        ->and(passesUploadRule(File::createWithContent('script.php', "plain words\n")->mimeType('text/plain')))->toBeFalse()
+        ->and(passesUploadRule(File::createWithContent('pagina.html', "plain words\n")->mimeType('text/plain')))->toBeFalse()
+        ->and(passesUploadRule(File::createWithContent('foto.png', harmlessPdf())->mimeType('application/pdf')))->toBeFalse();
+});
+
+test('a stored file whose extension does not fit its content is refused', function () {
+    $text = storedUploadFixture("plain words\n");
+
+    // The disk falls back to the extension for generic text, so it reports
+    // the type of the name; the content check looks at the bytes.
+    expect(DocumentUploadType::storedFileIsAllowed($text, 'application/pdf', 'notulen.pdf'))->toBeFalse()
+        ->and(DocumentUploadType::storedFileIsAllowed($text, 'text/plain', 'script.php'))->toBeFalse()
+        ->and(DocumentUploadType::storedFileIsAllowed($text, 'text/plain', 'notitie.txt'))->toBeTrue();
+});
+
+test('pdf, raster images and plain text formats still pass when the content fits the extension', function () {
+    $png = UploadedFile::fake()->image('foto.png', 4, 4);
+    $jpeg = UploadedFile::fake()->image('foto.jpg', 4, 4);
+
+    expect(passesUploadRule(File::createWithContent('rapport.pdf', harmlessPdf())))->toBeTrue()
+        ->and(passesUploadRule($png))->toBeTrue()
+        ->and(passesUploadRule($jpeg))->toBeTrue()
+        ->and(passesUploadRule(File::createWithContent('notitie.txt', "plain words\n")))->toBeTrue()
+        ->and(passesUploadRule(File::createWithContent('lijst.csv', "a,b\n1,2\n")))->toBeTrue()
+        ->and(passesUploadRule(File::createWithContent('gebied.geojson', '{"type":"FeatureCollection","features":[]}')->mimeType('application/json')))->toBeTrue()
+        ->and(passesUploadRule(File::createWithContent('plattegrond.dxf', "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n")->mimeType('text/plain')))->toBeTrue()
+        ->and(passesUploadRule(File::createWithContent('zonder-extensie', harmlessPdf())->mimeType('application/pdf')))->toBeTrue();
+
+    $pdf = storedUploadFixture(harmlessPdf());
+    $storedPng = storedUploadFixture((string) file_get_contents($png->getRealPath()));
+
+    expect(DocumentUploadType::storedFileIsAllowed($pdf, 'application/pdf', 'rapport.pdf'))->toBeTrue()
+        ->and(DocumentUploadType::storedFileIsAllowed($storedPng, 'image/png', 'foto.png'))->toBeTrue();
+});
+
+test('only pdf and raster images are viewable inline', function () {
+    expect(DocumentUploadType::isInlineViewable('application/pdf'))->toBeTrue()
+        ->and(DocumentUploadType::isInlineViewable('image/png'))->toBeTrue()
+        ->and(DocumentUploadType::isInlineViewable('IMAGE/JPEG; charset=binary'))->toBeTrue()
+        ->and(DocumentUploadType::isInlineViewable('image/gif'))->toBeTrue()
+        ->and(DocumentUploadType::isInlineViewable('image/webp'))->toBeTrue()
+        ->and(DocumentUploadType::isInlineViewable('image/svg+xml'))->toBeFalse()
+        ->and(DocumentUploadType::isInlineViewable('text/plain'))->toBeFalse()
+        ->and(DocumentUploadType::isInlineViewable('image/vnd.dwg'))->toBeFalse()
+        ->and(DocumentUploadType::isInlineViewable('application/octet-stream'))->toBeFalse();
 });

@@ -78,6 +78,18 @@ final class UploadDocumentsJob implements ShouldQueue
                 continue;
             }
 
+            // The upload field checked the file; this is the second check,
+            // on the stored bytes, before anything is sent.
+            if (! DocumentUploadType::storedUploadIsAllowed($path, $file['original_name'] ?? null)) {
+                Log::warning('UploadDocumentsJob: file type not allowed, document not uploaded', [
+                    'zaak_id' => $this->zaak->id,
+                    'path' => $path,
+                ]);
+                Storage::delete($path);
+
+                continue;
+            }
+
             $formaat = DocumentUploadType::determineFormaat($path, $file['original_name'] ?? null);
             $bestandsnaam = DocumentUploadType::ensureFileNameHasExtension($file['original_name'] ?? '', $formaat);
             $titel = ($file['titel'] ?? '') !== '' ? $file['titel'] : pathinfo($bestandsnaam, PATHINFO_FILENAME);
