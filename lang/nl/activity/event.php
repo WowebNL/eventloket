@@ -16,6 +16,7 @@ return [
     'created' => 'Aangemaakt',
     'updated' => 'Bijgewerkt',
     'deleted' => 'Verwijderd',
+    'resynced' => 'Opnieuw ingelezen',
 
     'archive_role_changed' => 'Archiefrecht gewijzigd',
 
