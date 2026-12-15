@@ -200,7 +200,7 @@ final class LocatieVanHetEvenement2Step
                     ->hidden(Hidden::rule('locatieSOpKaart')),
                 Fieldset::make('Route')
                     ->schema([
-                        InfoText::info('infoGpx1', '<p>Je kunt de route op twee manieren opgeven: teken de route hieronder in op de kaart, of upload een GPX bestand van de route.</p><p>Upload je een GPX bestand, dan zetten we de route meteen op de kaart en hoef je zelf niets in te tekenen. Je kunt de ingeladen route daarna nog aanpassen op de kaart, tenzij de route te veel punten heeft. Pas de route dan aan in je routeprogramma en upload het GPX bestand opnieuw. De applicatie bepaalt aan de hand van de route op de kaart door welke gemeenten de route gaat, en informeert die gemeenten daarover.</p>'),
+                        InfoText::info('infoGpx1', '<p>U kunt de route op twee manieren opgeven: teken de route hieronder in op de kaart, of upload een GPX bestand van de route.</p><p>Uploadt u een GPX bestand, dan zetten we de route meteen op de kaart en hoeft u zelf niets in te tekenen. U kunt de ingeladen route daarna nog aanpassen op de kaart, tenzij de route te veel punten heeft. Pas de route dan aan in uw routeprogramma en upload het GPX bestand opnieuw. De applicatie bepaalt aan de hand van de route op de kaart door welke gemeenten de route gaat, en informeert die gemeenten daarover.</p>'),
                         Repeater::make('routesOpKaart')
                             ->label('Route op kaart')
                             ->addActionLabel('Nog een route toevoegen')
@@ -228,7 +228,7 @@ final class LocatieVanHetEvenement2Step
                             ]),
                         EventloketFileUpload::make(RouteGpxImport::UPLOAD_FIELD, $organisation)
                             ->label('GPX bestand van de route')
-                            ->helperText('De route uit het bestand komt op de kaart hierboven te staan en kan daar nog aangepast worden, tenzij de route te veel punten heeft. Pas de route dan aan in je routeprogramma en upload het bestand opnieuw.')
+                            ->helperText('De route uit het bestand komt op de kaart hierboven te staan en kan daar nog aangepast worden, tenzij de route te veel punten heeft. Pas de route dan aan in uw routeprogramma en upload het bestand opnieuw.')
                             // A second file replaces the first. In single file
                             // mode the widget removes the first file on the
                             // server while it reads the second, and the state

@@ -299,20 +299,20 @@
                 {{-- Scrollable content --}}
                 <div class="overflow-y-auto flex-1 px-6 py-5 space-y-4 text-sm text-gray-700 dark:text-gray-300">
                     @if($isRouteMap)
-                        <p>Op deze kaart teken je de route van je evenement in, zoals een optocht, wandeling of fietstocht. Een route is een <strong>lijn</strong> op de kaart. De knoppen staan onder de kaart.</p>
+                        <p>Op deze kaart tekent u de route van uw evenement in, zoals een optocht, wandeling of fietstocht. Een route is een <strong>lijn</strong> op de kaart. De knoppen staan onder de kaart.</p>
                         <ol class="list-decimal list-outside ml-4 space-y-2">
-                            <li>Gebruik de <strong>zoekbalk</strong> hierboven om de kaart naar je startpunt te verplaatsen.</li>
+                            <li>Gebruik de <strong>zoekbalk</strong> hierboven om de kaart naar uw startpunt te verplaatsen.</li>
                             <li>Klik op <strong>Route tekenen</strong>.</li>
                             <li>Klik op de kaart op het <strong>beginpunt</strong> van de route.</li>
                             <li>Klik daarna op de volgende punten langs de route. Elke klik zet een nieuw punt. Een punt verkeerd gezet? Klik op <strong>Laatste punt verwijderen</strong>.</li>
-                            <li>Ben je bij het eindpunt? Klik op <strong>Route afronden</strong>. Dubbelklikken op het eindpunt, of nog een keer klikken op het laatste punt, kan ook.</li>
+                            <li>Bent u bij het eindpunt? Klik op <strong>Route afronden</strong>. Dubbelklikken op het eindpunt, of nog een keer klikken op het laatste punt, kan ook.</li>
                         </ol>
-                        <p>Heeft je evenement meer routes, bijvoorbeeld een heen- en een terugweg? Klik dan op <strong>Nog een route tekenen</strong> en herhaal stap 3 tot en met 5.</p>
-                        <p>Een route aanpassen: klik op <strong>Route aanpassen</strong> en sleep een punt naar de goede plek, of haal het laatste punt weg met <strong>Laatste punt verwijderen</strong>. Een route die je net hebt afgerond, kun je meteen aanpassen.</p>
-                        <p>Een route verwijderen: klik op <strong>Route verwijderen</strong>. Staan er meer routes op de kaart, dan kies je onder de kaart welke route weg moet.</p>
-                        <p>Heeft een route te veel punten, bijvoorbeeld uit een GPX bestand, dan kun je die route niet op de kaart aanpassen, wel verwijderen. Pas de route dan aan in je routeprogramma en upload het GPX bestand opnieuw.</p>
+                        <p>Heeft uw evenement meer routes, bijvoorbeeld een heen- en een terugweg? Klik dan op <strong>Nog een route tekenen</strong> en herhaal stap 3 tot en met 5.</p>
+                        <p>Een route aanpassen: klik op <strong>Route aanpassen</strong> en sleep een punt naar de goede plek, of haal het laatste punt weg met <strong>Laatste punt verwijderen</strong>. Een route die u net hebt afgerond, kunt u meteen aanpassen.</p>
+                        <p>Een route verwijderen: klik op <strong>Route verwijderen</strong>. Staan er meer routes op de kaart, dan kiest u onder de kaart welke route weg moet.</p>
+                        <p>Heeft een route te veel punten, bijvoorbeeld uit een GPX bestand, dan kunt u die route niet op de kaart aanpassen, wel verwijderen. Pas de route dan aan in uw routeprogramma en upload het GPX bestand opnieuw.</p>
                         <p class="rounded-lg bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-amber-700 dark:text-amber-300 font-medium">
-                            Let op: op deze kaart kun je alleen routes (lijnen) intekenen. Vlakken en andere vormen zijn hier niet toegestaan.
+                            Let op: op deze kaart kunt u alleen routes (lijnen) intekenen. Vlakken en andere vormen zijn hier niet toegestaan.
                         </p>
                     @elseif($isMarkerMap)
                         <p>Op deze kaart geeft u de <strong>exacte positie</strong> aan door een pin op de kaart te plaatsen.</p>
@@ -1343,7 +1343,7 @@
             class="mt-2 rounded-lg bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-sm text-amber-700 dark:text-amber-300"
         >
             @if($isRouteMap)
-                Deze route heeft te veel punten om op de kaart aan te passen. Pas de route aan in je routeprogramma en upload het GPX-bestand opnieuw.
+                Deze route heeft te veel punten om op de kaart aan te passen. Pas de route aan in uw routeprogramma en upload het GPX-bestand opnieuw.
             @else
                 Deze vorm heeft te veel punten om op de kaart aan te passen.
             @endif
@@ -1422,35 +1422,35 @@
                     get help() {
                         if (this.drawing) {
                             if (this.points === 0) {
-                                return 'Klik op de kaart op het beginpunt van je route.';
+                                return 'Klik op de kaart op het beginpunt van uw route.';
                             }
                             if (this.points === 1) {
-                                return 'Klik op de kaart op het volgende punt van je route.';
+                                return 'Klik op de kaart op het volgende punt van uw route.';
                             }
 
-                            return 'Klik op de volgende punten langs je route. Ben je bij het eindpunt? Klik op ‘Route afronden’. Dubbelklikken op het eindpunt kan ook.';
+                            return 'Klik op de volgende punten langs uw route. Bent u bij het eindpunt? Klik op ‘Route afronden’. Dubbelklikken op het eindpunt kan ook.';
                         }
                         if (this.routes === 0) {
-                            return 'Klik op ‘Route tekenen’ en zet je route daarna punt voor punt op de kaart.';
+                            return 'Klik op ‘Route tekenen’ en zet uw route daarna punt voor punt op de kaart.';
                         }
                         if (this.locked) {
                             return this.routes > 1
-                                ? 'Je routes hebben samen te veel punten om op de kaart aan te passen. Je kunt ze wel verwijderen.'
-                                : 'Deze route heeft te veel punten om op de kaart aan te passen. Je kunt hem wel verwijderen.';
+                                ? 'Uw routes hebben samen te veel punten om op de kaart aan te passen. U kunt ze wel verwijderen.'
+                                : 'Deze route heeft te veel punten om op de kaart aan te passen. U kunt hem wel verwijderen.';
                         }
-                        const onMap = this.routes > 1 ? 'Je routes staan op de kaart.' : 'Je route staat op de kaart.';
+                        const onMap = this.routes > 1 ? 'Uw routes staan op de kaart.' : 'Uw route staat op de kaart.';
                         if (this.editing) {
                             // Every change is saved right away, so a route that
                             // was just finished needs no further step.
                             const adjust = 'Sleep een punt naar de goede plek, of haal het laatste punt weg met ‘Laatste punt verwijderen’.';
                             if (this.justFinished) {
-                                return 'Je route is afgerond. ' + adjust;
+                                return 'Uw route is afgerond. ' + adjust;
                             }
 
                             return adjust + ' Klaar? Klik op ‘Klaar met aanpassen’.';
                         }
 
-                        return onMap + ' Wil je een punt verplaatsen? Klik op ‘Route aanpassen’.';
+                        return onMap + ' Wilt u een punt verplaatsen? Klik op ‘Route aanpassen’.';
                     },
 
                     askRemove(index) {
@@ -1471,10 +1471,10 @@
 
                     get confirmText() {
                         if (this.pending && this.pending.index === null) {
-                            return 'De punten die je voor deze route hebt gezet, verdwijnen van de kaart.';
+                            return 'De punten die u voor deze route hebt gezet, verdwijnen van de kaart.';
                         }
 
-                        return 'De route verdwijnt van de kaart. Dit kun je niet ongedaan maken.';
+                        return 'De route verdwijnt van de kaart. Dit kunt u niet ongedaan maken.';
                     },
 
                     confirmRemove() {
