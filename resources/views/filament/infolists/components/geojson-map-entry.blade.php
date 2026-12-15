@@ -42,7 +42,7 @@
 
                 const b = geoLayer.getBounds();
                 if (b.isValid()) {
-                    map.fitBounds(b, { padding: [20, 20], animate: false });
+                    map.fitBounds(b, { padding: [20, 20], animate: false, maxZoom: 16 });
                 } else {
                     map.setView([{{ $defLoc['lat'] }}, {{ $defLoc['lng'] }}], 13);
                 }

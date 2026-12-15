@@ -18,6 +18,7 @@ use App\EventForm\Submit\ResolveZaaktype;
 use App\EventForm\Submit\SubmitEventForm;
 use App\EventForm\Support\ExtraQuestions;
 use App\EventForm\Support\LocationKinds;
+use App\EventForm\Support\Tussenstops;
 use App\Exceptions\GemeenteLocatieMismatchException;
 use App\Filament\Organiser\Resources\Zaken\ZaakResource;
 use App\Models\Municipality;
@@ -514,6 +515,7 @@ class EventFormPage extends Page implements HasForms
             $data,
             array_flip(ServiceFetcher::FETCHED_VARIABLES),
             FormDerivedState::COMPUTED_KEYS,
+            [Tussenstops::BEPAALD_VARIABLE => true],
         );
     }
 

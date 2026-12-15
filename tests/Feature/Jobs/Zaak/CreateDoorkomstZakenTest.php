@@ -6,6 +6,7 @@ use App\Enums\ZaakRelatieType;
 use App\Enums\ZaaktypeRole;
 use App\EventForm\State\FormState;
 use App\EventForm\Submit\ZaakeigenschappenMap;
+use App\EventForm\Support\Tussenstops;
 use App\Exceptions\DoorkomstDeelzaakIncompleteException;
 use App\Exceptions\DoorkomstZaakeigenschapRejectedException;
 use App\Exceptions\DoorkomstZakenIncompleteException;
@@ -2884,4 +2885,102 @@ test('records the deelzaak as a route passage and writes that as its aanvraagtyp
 
     expect($written)->toHaveCount(1)
         ->and($written->first()[0]['waarde'])->toBe('Doorkomst');
+});
+
+/**
+ * Intermediate stops: the route of routeSnapshot() with three stops, one in
+ * the hoofdzaak municipality, one in the passing municipality and one in a
+ * municipality the route does not reach. The municipalities are stored the
+ * way the submission stores them.
+ */
+function routeSnapshotMetTussenstops(): array
+{
+    $snapshot = routeSnapshot();
+    $snapshot['values'][Tussenstops::BEPAALD_VARIABLE] = [
+        ['naam' => 'Rustpunt bij de start', 'omschrijving' => 'Koffie.', 'lng' => 0.5, 'lat' => 0.5, 'gemeenten' => [['brk_identification' => 'GM-HOOFD', 'name' => 'Hoofdgemeente']]],
+        ['naam' => 'Verzorgingspost onderweg', 'omschrijving' => "Zestig lopers tegelijk.\nGeen muziek.", 'lng' => 2.0, 'lat' => 2.0, 'gemeenten' => [['brk_identification' => 'GM-DOOR', 'name' => 'Doorkomstgemeente']]],
+        ['naam' => 'Uitstapje naast de route', 'omschrijving' => 'Een bezoek aan een kasteel.', 'lng' => 8.0, 'lat' => 8.0, 'gemeenten' => [['brk_identification' => 'GM-NAAST', 'name' => 'Naastgemeente']]],
+    ];
+
+    return $snapshot;
+}
+
+/** @return list<array<string, mixed>> */
+function deelzaakStorePayloads(): array
+{
+    return Http::recorded()
+        ->filter(fn (array $pair) => $pair[0]->method() === 'POST'
+            && $pair[0]->url() === ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken')
+        ->map(fn (array $pair) => $pair[0]->data())
+        ->values()
+        ->all();
+}
+
+function doorkomstZaaktypeVoorTussenstops(Municipality $passing): void
+{
+    Zaaktype::factory()->create([
+        'municipality_id' => $passing->id,
+        'role' => ZaaktypeRole::Doorkomst,
+        'connection' => 'main',
+        'zgw_zaaktype_url' => ZgwHttpFake::$baseUrl.'/catalogi/api/v1/zaaktypen/dk-m',
+        'is_active' => true,
+    ]);
+}
+
+test('a doorkomst deelzaak carries the stops in its own municipality in its toelichting', function () {
+    fakeDoorkomstZgw();
+    $scenario = doorkomstScenario(hoofdOwnInstance: true);
+    $scenario['hoofd']->update(['brk_identification' => 'GM-HOOFD']);
+    $scenario['passing']->update(['brk_identification' => 'GM-DOOR']);
+    Municipality::factory()->create(['name' => 'Naastgemeente', 'brk_identification' => 'GM-NAAST', 'geometry' => multipolygon([[7, 7], [7, 9], [9, 9], [9, 7], [7, 7]])]);
+    $scenario['hoofdzaak']->update(['form_state_snapshot' => routeSnapshotMetTussenstops()]);
+    doorkomstZaaktypeVoorTussenstops($scenario['passing']);
+
+    CreateDoorkomstZaken::dispatchSync($scenario['hoofdzaak']->fresh());
+
+    $payloads = deelzaakStorePayloads();
+
+    // One deelzaak, for the passing municipality only: a stop does not create
+    // a deelzaak in the start municipality or in one the route does not reach.
+    expect($payloads)->toHaveCount(1)
+        ->and($payloads[0]['toelichting'])->toBe("Tussenstops van de route in deze gemeente:\n- Verzorgingspost onderweg: Zestig lopers tegelijk. Geen muziek.")
+        ->and(Zaak::whereNotNull('hoofdzaak_id')->count())->toBe(1);
+});
+
+test('a doorkomst deelzaak without stops in its municipality gets no toelichting', function () {
+    fakeDoorkomstZgw();
+    $scenario = doorkomstScenario(hoofdOwnInstance: true);
+    $snapshot = routeSnapshotMetTussenstops();
+    // Only the stop at the start remains.
+    $snapshot['values'][Tussenstops::BEPAALD_VARIABLE] = [$snapshot['values'][Tussenstops::BEPAALD_VARIABLE][0]];
+    $scenario['hoofdzaak']->update(['form_state_snapshot' => $snapshot]);
+    doorkomstZaaktypeVoorTussenstops($scenario['passing']);
+
+    CreateDoorkomstZaken::dispatchSync($scenario['hoofdzaak']->fresh());
+
+    $payloads = deelzaakStorePayloads();
+
+    expect($payloads)->toHaveCount(1)
+        ->and($payloads[0])->not->toHaveKey('toelichting');
+});
+
+test('the stops of a snapshot without a stored outcome are determined from their points', function () {
+    fakeDoorkomstZgw();
+    $scenario = doorkomstScenario(hoofdOwnInstance: true);
+    $snapshot = routeSnapshot();
+    $snapshot['values']['waarVindtHetEvenementPlaats'] = ['route'];
+    $snapshot['values'][Tussenstops::FIELD] = ['r1' => [
+        Tussenstops::NAAM_FIELD => 'Verzorgingspost onderweg',
+        Tussenstops::LOCATIE_FIELD => ['lat' => 2.0, 'lng' => 2.0, 'zoom' => 15, 'geojson' => ['type' => 'FeatureCollection', 'features' => [
+            ['type' => 'Feature', 'properties' => [], 'geometry' => ['type' => 'Point', 'coordinates' => [2.0, 2.0]]],
+        ]]],
+        Tussenstops::OMSCHRIJVING_FIELD => 'Water.',
+    ]];
+    $scenario['hoofdzaak']->update(['form_state_snapshot' => $snapshot]);
+    doorkomstZaaktypeVoorTussenstops($scenario['passing']);
+
+    CreateDoorkomstZaken::dispatchSync($scenario['hoofdzaak']->fresh());
+
+    expect(deelzaakStorePayloads()[0]['toelichting'] ?? null)
+        ->toBe("Tussenstops van de route in deze gemeente:\n- Verzorgingspost onderweg: Water.");
 });

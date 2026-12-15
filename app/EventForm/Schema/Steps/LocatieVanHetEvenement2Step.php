@@ -12,6 +12,9 @@ use App\EventForm\Schema\Label;
 use App\EventForm\State\FormState;
 use App\EventForm\Support\RouteGpxImport;
 use App\EventForm\Support\RouteGrensgemeenteAanvraag;
+use App\EventForm\Support\Tussenstops;
+use App\EventForm\Validation\MapHoldsOnePoint;
+use App\EventForm\Validation\MapHoldsShape;
 use App\Filament\Forms\Components\BasemapMap;
 use App\Models\Organisation;
 use Filament\Forms\Components\CheckboxList;
@@ -355,6 +358,7 @@ final class LocatieVanHetEvenement2Step
 
                                 return ! is_array($line) || ! isset($line['start_end_equal']);
                             }),
+                        self::tussenstopsRepeater(),
                     ])
                     ->hidden(function (Get $get, $livewire): bool {
                         $rule = $livewire->state()->isFieldHidden('route');
@@ -376,6 +380,69 @@ final class LocatieVanHetEvenement2Step
                     ->hidden(Hidden::rule('contentRouteDoorkuistMeerdereGemeenteInfo')),
                 InfoText::info('content200', '<p>U gaat verder met deze aanvraag voor de gemeente:<strong> {% get_value evenementInGemeente \'name\' %}</strong></p>')
                     ->hidden(Hidden::rule('content200')),
+            ]);
+    }
+
+    /**
+     * Intermediate stops on the route (see {@see Tussenstops}). Optional: the
+     * list starts empty, but a stop that is added needs all three fields. It
+     * sits inside the route fieldset, so it is only shown for a route event.
+     *
+     * The help text of the description names the things the melding scan
+     * decides on (see AanvraagOfMeldingStep and
+     * FormDerivedState::SCAN_VRAGEN_NEE), so the municipality where the stop
+     * lies can judge from it whether the stop needs a melding or a permit of
+     * its own.
+     */
+    private static function tussenstopsRepeater(): Repeater
+    {
+        return Repeater::make(Tussenstops::FIELD)
+            ->label('Tussenstops')
+            ->helperText('Stopt uw evenement onderweg op een vaste plek, bijvoorbeeld voor een rustpunt of een verzorgingspost? Voeg dan elke tussenstop toe. De gemeente waar de tussenstop ligt, krijgt deze informatie en kan zelf bepalen of er voor die plek een melding of vergunning nodig is. Heeft uw route geen tussenstops, dan hoeft u hier niets in te vullen.')
+            ->addActionLabel('Tussenstop toevoegen')
+            ->defaultItems(0)
+            // Also a server-side rule (max:20) on submit and on every step.
+            ->maxItems(Tussenstops::MAX)
+            ->columnSpanFull()
+            ->schema([
+                TextInput::make(Tussenstops::NAAM_FIELD)
+                    ->label('Naam van de tussenstop')
+                    ->required()
+                    ->maxLength(255),
+                BasemapMap::make(Tussenstops::LOCATIE_FIELD)
+                    ->label('Plek van de tussenstop')
+                    ->helperText('Zet één punt op de kaart waar de tussenstop is. Eventloket bepaalt aan de hand van dit punt in welke gemeente de tussenstop ligt.')
+                    ->defaultLocation(50.8514, 5.6910)
+                    ->zoom(11)
+                    ->maxZoom(19)
+                    ->geoMan(true)
+                    ->geoManEditable(true)
+                    ->drawPolygon(false)
+                    ->editPolygon(false)
+                    ->drawPolyline(false)
+                    ->drawMarker(true)
+                    ->drawCircle(false)
+                    ->drawCircleMarker(false)
+                    ->drawRectangle(false)
+                    ->cutPolygon(false)
+                    ->dragMode(false)
+                    ->rotateMode(false)
+                    ->showMarker(false)
+                    ->drawText(false)
+                    ->deleteLayer(true)
+                    ->showFullscreenControl(false)
+                    ->extraStyles(['min-height: 25rem', 'border-radius: 0.5rem'])
+                    ->columnSpanFull()
+                    ->showMyLocationButton(false)
+                    ->required()
+                    ->rule(new MapHoldsShape)
+                    ->rule(new MapHoldsOnePoint),
+                Textarea::make(Tussenstops::OMSCHRIJVING_FIELD)
+                    ->label('Omschrijving van de tussenstop')
+                    ->helperText('Beschrijf wat er bij deze tussenstop gebeurt. Noem in ieder geval: hoeveel mensen er ongeveer tegelijk zijn, van hoe laat tot hoe laat de tussenstop duurt, of er muziek of ander geluid is (en tot hoe laat en hoe hard), of er iets wordt neergezet zoals een tent, podium of springkussen (hoeveel en hoe groot), of de tussenstop op de rijbaan, een fietspad of een parkeerplaats ligt, het verkeer of de hulpdiensten hindert of dat er een weg wordt afgesloten, en of er eten of drinken (zeker alcohol) wordt bereid of verkocht. Vermeld ook alles wat de gemeente verder moet weten.')
+                    ->required()
+                    ->rows(5)
+                    ->maxLength(10000),
             ]);
     }
 

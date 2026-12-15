@@ -30,6 +30,7 @@ use App\EventForm\Persistence\Draft;
 use App\EventForm\Schema\Steps\Vragenboom2Step;
 use App\EventForm\State\FormState;
 use App\EventForm\Submit\SubmitEventForm;
+use App\EventForm\Support\Tussenstops;
 use App\Jobs\Submit\GenerateSubmissionPdf;
 use App\Jobs\Submit\HashIdentifyingAttributes;
 use App\Jobs\Submit\UploadFormBijlagenToZGW;
@@ -51,6 +52,7 @@ use App\Models\Zaaktype;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Fakes\ZgwHttpFake;
@@ -355,4 +357,43 @@ test('a concept upload path the filesystem refuses does not break the submission
         HashIdentifyingAttributes::class,
     ]);
     Bus::assertDispatched(UploadFormBijlagenToZGW::class);
+});
+
+test('the submission stores the municipality of every intermediate stop in the snapshot', function () {
+    if (config('database.default') === 'pgsql') {
+        DB::statement('CREATE EXTENSION IF NOT EXISTS postgis;');
+    }
+
+    $sc = scenarioBuurtfeestInHeerlen();
+    fakeOpenzaakZaakCreate();
+    // Keep the municipality of the aanvraag away from the stop.
+    $sc['heerlen']->update(['geometry' => json_encode(['type' => 'MultiPolygon', 'coordinates' => [[[[10, 10], [10, 11], [11, 11], [11, 10], [10, 10]]]]])]);
+    Municipality::factory()->create([
+        'name' => 'Stopgemeente',
+        'brk_identification' => 'GM9301',
+        'geometry' => json_encode(['type' => 'MultiPolygon', 'coordinates' => [[[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]]]]),
+    ]);
+
+    $sc['state']->setField('waarVindtHetEvenementPlaats', ['route']);
+    $sc['state']->setField(Tussenstops::FIELD, ['r1' => [
+        Tussenstops::NAAM_FIELD => 'Rustpunt',
+        Tussenstops::LOCATIE_FIELD => ['lat' => 0.5, 'lng' => 0.5, 'zoom' => 15, 'geojson' => ['type' => 'FeatureCollection', 'features' => [
+            ['type' => 'Feature', 'properties' => [], 'geometry' => ['type' => 'Point', 'coordinates' => [0.5, 0.5]]],
+        ]]],
+        Tussenstops::OMSCHRIJVING_FIELD => 'Water en fruit.',
+    ]]);
+    // Whatever the state held is replaced by what the server determines.
+    $sc['state']->setVariable(Tussenstops::BEPAALD_VARIABLE, [['naam' => 'Rustpunt', 'omschrijving' => '', 'lng' => 0.5, 'lat' => 0.5, 'gemeenten' => [['brk_identification' => 'GM0917', 'name' => 'Heerlen']]]]);
+
+    Bus::fake();
+
+    $zaak = app(SubmitEventForm::class)->execute($sc['state'], $sc['user'], $sc['organisation']);
+
+    expect($zaak->form_state_snapshot['values'][Tussenstops::BEPAALD_VARIABLE])->toEqual([[
+        'naam' => 'Rustpunt',
+        'omschrijving' => 'Water en fruit.',
+        'lng' => 0.5,
+        'lat' => 0.5,
+        'gemeenten' => [['brk_identification' => 'GM9301', 'name' => 'Stopgemeente']],
+    ]]);
 });
