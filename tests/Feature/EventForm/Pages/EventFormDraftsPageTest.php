@@ -12,6 +12,7 @@ use App\EventForm\Schema\Steps\TijdenStep;
 use App\EventForm\Schema\Steps\Vragenboom2Step;
 use App\EventForm\State\FormState;
 use App\EventForm\Support\RouteGrensgemeenteAanvraag;
+use App\EventForm\Support\Tussenstops;
 use App\Filament\Organiser\Pages\EventFormDraftsPage;
 use App\Filament\Organiser\Pages\EventFormPage;
 use App\Models\Municipality;
@@ -746,4 +747,57 @@ test('de tweede aanvraag noemt de bijlagen die niet konden worden overgenomen', 
     expect($titles)->toContain('Tweede aanvraag voor de andere gemeente')
         ->and($warning)->not->toBeNull()
         ->and((string) $warning->getBody())->toContain('<li>Plan.pdf</li>');
+});
+
+/**
+ * The intermediate stops of a submitted route aanvraag, plus the municipalities
+ * the submission determined for them.
+ *
+ * @return array<string, mixed>
+ */
+function routeTussenstopsWaarden(): array
+{
+    return [
+        'waarVindtHetEvenementPlaats' => ['route'],
+        Tussenstops::FIELD => [
+            'r1' => [
+                Tussenstops::NAAM_FIELD => 'Rustpunt halverwege',
+                Tussenstops::LOCATIE_FIELD => ['lat' => 50.9, 'lng' => 5.9, 'zoom' => 15, 'geojson' => ['type' => 'FeatureCollection', 'features' => [
+                    ['type' => 'Feature', 'properties' => [], 'geometry' => ['type' => 'Point', 'coordinates' => [5.9, 50.9]]],
+                ]]],
+                Tussenstops::OMSCHRIJVING_FIELD => 'Dertig wandelaars, water en fruit.',
+            ],
+        ],
+        Tussenstops::BEPAALD_VARIABLE => [
+            ['naam' => 'Rustpunt halverwege', 'omschrijving' => 'Dertig wandelaars, water en fruit.', 'lng' => 5.9, 'lat' => 50.9, 'gemeenten' => [['brk_identification' => 'GM0001', 'name' => 'Startgemeente']]],
+        ],
+    ];
+}
+
+test('the second aanvraag of a route takes the intermediate stops along', function () {
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation, routeTussenstopsWaarden());
+
+    Livewire::withQueryParams(metConversieMarker($bron))
+        ->test(EventFormDraftsPage::class);
+
+    $state = FormState::fromSnapshot(Draft::ownedBy($this->user, $this->organisation)->sole()->state);
+
+    // The stops belong to the event, so the second aanvraag has them as
+    // answers; their municipalities are determined again at its submission.
+    expect(array_column(Tussenstops::rows($state), 'naam'))->toBe(['Rustpunt halverwege'])
+        ->and(array_column(Tussenstops::rows($state), 'omschrijving'))->toBe(['Dertig wandelaars, water en fruit.'])
+        ->and($state->get(Tussenstops::BEPAALD_VARIABLE))->toBeNull()
+        ->and($state->get(RouteGrensgemeenteAanvraag::GEMEENTE_FIELD))->toBe('GM0002');
+});
+
+test('a repeat of a route aanvraag takes the intermediate stops along too', function () {
+    $bron = routeZaakMetGrensgemeenteVoor($this->user, $this->organisation, routeTussenstopsWaarden());
+
+    Livewire::withQueryParams(['prefill_from_zaak' => $bron->id])
+        ->test(EventFormDraftsPage::class);
+
+    $state = FormState::fromSnapshot(Draft::ownedBy($this->user, $this->organisation)->sole()->state);
+
+    expect(array_column(Tussenstops::rows($state), 'naam'))->toBe(['Rustpunt halverwege'])
+        ->and($state->get(Tussenstops::BEPAALD_VARIABLE))->toBeNull();
 });

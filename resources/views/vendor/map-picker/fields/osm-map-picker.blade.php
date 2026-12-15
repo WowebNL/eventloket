@@ -705,9 +705,17 @@
                 // minimum zoom. Watch the container instead, tell Leaflet the
                 // new size and fit the shapes once the map can be seen.
                 const hasSize = () => mapEl.clientWidth > 0 && mapEl.clientHeight > 0;
+                // A single point has bounds without any extent, so a plain fit
+                // zooms to the last level, where the basemap shows next to
+                // nothing outside built-up areas and zooming in is disabled.
+                // Fit no closer than neighbourhood level; larger shapes are not
+                // affected.
+                const FIT_MAX_ZOOM = 16;
                 const fitToShapes = () => {
                     if (!fg.getLayers().length) return;
-                    try { map.fitBounds(fg.getBounds()); } catch (e) { /* empty bounds */ }
+                    try {
+                        map.fitBounds(fg.getBounds(), { maxZoom: Math.min(FIT_MAX_ZOOM, map.getMaxZoom()) });
+                    } catch (e) { /* empty bounds */ }
                 };
                 let fitPending = false;
                 if (window.ResizeObserver) {

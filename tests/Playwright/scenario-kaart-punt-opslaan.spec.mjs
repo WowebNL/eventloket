@@ -244,3 +244,23 @@ test('staff staying overnight shows the map for their overnight stay', async ({ 
     await livewireRustig(page);
     await expect(page.locator('[wire\\:key^="osm-map-picker-data.opWelkeLocatieOfLocatiesIsErSprakeVanOvernachtenDoorPersoneelOrganisatie2"]:visible')).toHaveCount(1);
 });
+
+test('a reloaded map with one point opens around the point, with room to zoom in', async ({ page }) => {
+    volgLivewire(page);
+    await loginAlsOrganiser(page);
+    const draft = await seedDraft(KENMERKEN, passageAnswers);
+    const { host } = await openPassageMap(page, draft);
+
+    await placePoints(page, host, [[0.5, 0.5]]);
+
+    const reloaded = await reloadPassageMap(page, draft);
+    // A single point used to be fitted to the last zoom level, where the
+    // basemap is nearly empty and the zoom-in button is disabled.
+    const zoom = await page.evaluate((sp) => {
+        const el = document.querySelector(`[wire\\:key="osm-map-picker-${sp}"] [x-ref=map]`);
+        return { zoom: el.__leafletMap.getZoom(), max: el.__leafletMap.getMaxZoom() };
+    }, reloaded.statePath);
+    expect(zoom.zoom).toBeLessThanOrEqual(16);
+    expect(zoom.zoom).toBeLessThan(zoom.max);
+    await expect(reloaded.host.locator('.leaflet-control-zoom-in')).not.toHaveClass(/leaflet-disabled/);
+});

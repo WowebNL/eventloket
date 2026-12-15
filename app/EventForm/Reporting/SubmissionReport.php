@@ -13,7 +13,9 @@ use App\EventForm\Schema\Steps\Vragenboom2Step;
 use App\EventForm\State\FormState;
 use App\EventForm\Support\ExtraQuestions;
 use App\EventForm\Support\LocationKinds;
+use App\EventForm\Support\MapPosition;
 use App\EventForm\Support\TijdenOverzicht;
+use App\EventForm\Support\Tussenstops;
 use App\Support\Maps\Basemap;
 use Carbon\Carbon;
 use Closure;
@@ -189,6 +191,7 @@ final class SubmissionReport
         'naamVanDeLocatieKaart' => LocationKinds::BUITEN,
         'routesOpKaart' => LocationKinds::ROUTE,
         'naamVanDeRoute' => LocationKinds::ROUTE,
+        Tussenstops::FIELD => LocationKinds::ROUTE,
     ];
 
     /**
@@ -253,9 +256,17 @@ final class SubmissionReport
                     return;
                 }
                 $repeaterLabel = $this->renderLabel($component, $stubLivewire);
-                // Location repeaters read as "locatie N", other repeaters as
-                // the generic "rij N".
-                $rowNoun = in_array($key, self::LOCATION_REPEATER_KEYS, true) ? 'locatie' : 'rij';
+                // Location repeaters read as "locatie N", the stops of a route
+                // as "tussenstop N", other repeaters as the generic "rij N".
+                $rowNoun = match (true) {
+                    $key === Tussenstops::FIELD => 'tussenstop',
+                    in_array($key, self::LOCATION_REPEATER_KEYS, true) => 'locatie',
+                    default => 'rij',
+                };
+                // The municipality of each stop is not a field but determined
+                // from its point, in the same row order as the state.
+                $tussenstops = $key === Tussenstops::FIELD ? Tussenstops::submitted($state) : null;
+                $rowIndex = -1;
                 // Iterate rows by their actual key: a UUID in the live wizard
                 // state (samenvatting), a numeric index in the dehydrated submit
                 // snapshot (PDF). Reading by a forced numeric index only resolved
@@ -266,7 +277,14 @@ final class SubmissionReport
                     if (! is_array($rowData)) {
                         continue;
                     }
+                    $rowIndex++;
                     $subEntries = $this->extractRowEntries($component, $state, "{$fullKey}.{$rowKey}", $stubLivewire);
+                    if ($tussenstops !== null && $subEntries !== [] && isset($tussenstops[$rowIndex])) {
+                        $subEntries[] = [
+                            'label' => 'Gemeente van de tussenstop',
+                            'value' => Tussenstops::gemeenteNamen($tussenstops[$rowIndex]),
+                        ];
+                    }
                     if ($subEntries === []) {
                         continue;
                     }
@@ -665,6 +683,11 @@ final class SubmissionReport
             if (! is_string($type) || ! is_array($coords)) {
                 continue;
             }
+            // A shape with a position the basemap cannot show is left out:
+            // projecting it would fail (a pole divides by zero).
+            if (! $this->hasDrawablePositions($type, $coords)) {
+                continue;
+            }
             $shapes[] = ['type' => $type, 'coords' => $coords];
             $this->collectCoords($type, $coords, $allCoords);
         }
@@ -881,6 +904,43 @@ final class SubmissionReport
         $sinLat = sin($latRad);
 
         return 256 * (1 << $zoom) * (0.5 - log((1 + $sinLat) / (1 - $sinLat)) / (4 * M_PI));
+    }
+
+    /**
+     * Whether every position of a shape can be placed on the basemap. Types
+     * this renderer does not draw pass, as they add nothing to the map.
+     *
+     * @param  array<mixed>  $coordinates
+     */
+    private function hasDrawablePositions(string $type, array $coordinates): bool
+    {
+        $positions = match ($type) {
+            'Point' => [$coordinates],
+            'LineString' => $coordinates,
+            'Polygon' => array_merge(...array_map(fn (mixed $ring): array => (array) $ring, array_values($coordinates))),
+            'MultiPolygon' => array_merge([], ...array_map(
+                fn (mixed $polygon): array => array_merge([], ...array_map(fn (mixed $ring): array => (array) $ring, array_values((array) $polygon))),
+                array_values($coordinates),
+            )),
+            default => null,
+        };
+
+        if ($positions === null) {
+            return true;
+        }
+
+        foreach ($positions as $position) {
+            // The renderer has always cast numeric text, so a stored map with
+            // text numbers keeps rendering; only the range is new.
+            if (is_array($position)) {
+                $position = array_map(fn (mixed $value): mixed => is_string($value) && is_numeric($value) ? (float) $value : $value, $position);
+            }
+            if (MapPosition::from($position) === null) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

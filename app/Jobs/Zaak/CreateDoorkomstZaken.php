@@ -10,6 +10,7 @@ use App\EventForm\State\FormState;
 use App\EventForm\Submit\EventLocationGeometryBuilder;
 use App\EventForm\Submit\MapFormStateToReferenceData;
 use App\EventForm\Submit\ZaakeigenschappenMap;
+use App\EventForm\Support\Tussenstops;
 use App\Exceptions\DoorkomstDeelzaakIncompleteException;
 use App\Exceptions\DoorkomstZaakeigenschapRejectedException;
 use App\Exceptions\DoorkomstZakenIncompleteException;
@@ -571,6 +572,16 @@ class CreateDoorkomstZaken implements ShouldQueue
             'omschrijving' => $hoofdZaak->omschrijving,
             'zaakgeometrie' => $hoofdZaak->zaakgeometrie,
         ];
+
+        // The intermediate stops of the route that lie in this municipality,
+        // so the receiving zaaksysteem shows them on the zaak itself. Left out
+        // when there are none, which keeps the payload as it was.
+        $toelichting = Tussenstops::toelichting(
+            Tussenstops::inMunicipality(Tussenstops::submitted($state), (string) $municipality->brk_identification),
+        );
+        if ($toelichting !== null) {
+            $payload['toelichting'] = $toelichting;
+        }
 
         // ZGW only relates hoofdzaak/deelzaak within one instance: OpenZaak
         // validates the hoofdzaak as one of its own zaken. Only link it when the
