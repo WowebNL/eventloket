@@ -17,6 +17,7 @@ use App\Observers\ZaakObserver;
 use App\Policies\ZaakPolicy;
 use App\Services\Zgw\SubmissionDocumentDetector;
 use App\Services\Zgw\ZaakReadModel;
+use App\Services\Zgw\ZaakResultaatExpansion;
 use App\Services\Zgw\ZgwConnectionConfig;
 use App\Services\Zgw\ZgwConnectionResolver;
 use App\Services\Zgw\ZgwResource;
@@ -861,8 +862,11 @@ class Zaak extends Model implements Eventable
                 // OzZaak value object to ZaakReadModel.
                 return Cache::rememberForever("zaak.{$attributes['id']}.openzaak.v2", function () use ($attributes) {
                     $url = $attributes['zgw_zaak_url'].'?expand=status,status.statustype,eigenschappen,zaakinformatieobjecten,zaakobjecten,resultaat,resultaat.resultaattype';
+                    $connectionName = $this->zgwConnectionName();
 
-                    return ZaakReadModel::fromArray(ZgwResource::byUrl($this->zgwConnectionName(), $url));
+                    return ZaakReadModel::fromArray(
+                        ZaakResultaatExpansion::complete($connectionName, ZgwResource::byUrl($connectionName, $url)),
+                    );
                 });
             },
             // set: function($value, $attributes) {
