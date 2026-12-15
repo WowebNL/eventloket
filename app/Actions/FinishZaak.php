@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Enums\FinishZaakFailure;
+use App\Enums\FinishZaakKind;
 use App\Enums\FinishZaakRefusal;
 use App\Enums\ZaakResyncOutcome;
+use App\Models\User;
 use App\Models\Zaak;
+use App\Notifications\ZaakOutcome;
 use App\Services\Zgw\ZaakClosureReader;
 use App\Services\Zgw\ZaakResync;
 use App\ValueObjects\FinishZaakRefused;
 use App\ValueObjects\ZGW\ZaakClosureState;
 use Closure;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -38,6 +43,12 @@ use Throwable;
  * - a resultaat of the same type without a final status: the chain starts and
  *   its jobs skip what is already there;
  * - the read fails: the chain starts as before; its jobs read again themselves.
+ *
+ * The chain runs on the queue, so the page can only say that it started. Its
+ * last step tells the user who started it that it is done, in a database
+ * notification. When a step fails for good, the zaak is read again from the
+ * zaaksysteem, so it no longer shows the "being processed" placeholder, and
+ * the user is told where it stands now.
  */
 final class FinishZaak
 {
@@ -88,6 +99,100 @@ final class FinishZaak
         } finally {
             $claim->release();
         }
+    }
+
+    /**
+     * Put the chain that closes the zaak on the queue, with a last step that
+     * tells $by it is done and a catch that reads the zaak again and tells $by
+     * where it stands. Only ids are captured, so the queued callbacks carry no
+     * data of the zaak.
+     *
+     * @param  array<int, mixed>  $steps  the jobs and closures of the chain
+     */
+    public static function dispatch(Zaak $zaak, User $by, FinishZaakKind $kind, array $steps): void
+    {
+        $zaakId = (string) $zaak->getKey();
+        $userId = (int) $by->getKey();
+
+        Bus::chain([
+            ...$steps,
+            static function () use ($zaakId, $userId, $kind): void {
+                FinishZaak::succeeded($zaakId, $userId, $kind);
+            },
+        ])->catch(static function () use ($zaakId, $userId, $kind): void {
+            FinishZaak::failed($zaakId, $userId, $kind);
+        })->dispatch();
+    }
+
+    /**
+     * The last step of the chain: every step before it is done.
+     */
+    public static function succeeded(string $zaakId, int $userId, FinishZaakKind $kind): void
+    {
+        $zaak = Zaak::find($zaakId);
+
+        if ($zaak === null) {
+            return;
+        }
+
+        User::find($userId)?->notify(new ZaakOutcome(
+            $kind->text('succeeded.title', ['zaak' => (string) $zaak->public_id]),
+            $kind->text('succeeded.body'),
+            ZaakOutcome::SUCCESS,
+        ));
+    }
+
+    /**
+     * A step of the chain failed for good. Read the zaak again, so it shows
+     * what the zaaksysteem holds instead of the placeholder, and tell the user
+     * who started it where it stands. Never throws: this runs as the catch of
+     * the chain, where a second failure would go unseen.
+     */
+    public static function failed(string $zaakId, int $userId, FinishZaakKind $kind): ?FinishZaakFailure
+    {
+        $zaak = Zaak::find($zaakId);
+
+        if ($zaak === null) {
+            return null;
+        }
+
+        try {
+            // Also throws when the lock store itself fails, not only on a
+            // failed read.
+            $result = app(ZaakResync::class)->run($zaak);
+        } catch (Throwable $e) {
+            report($e);
+            $result = null;
+        }
+
+        $zaak->refresh();
+
+        $failure = match (true) {
+            $result === null || $result->outcome === ZaakResyncOutcome::Failed => FinishZaakFailure::Unread,
+            ! $zaak->isClosed() => FinishZaakFailure::Reopened,
+            $result->einddatum !== null => FinishZaakFailure::Closed,
+            // A resultaat without a final status reads as closed locally,
+            // while the zaaksysteem has not closed it.
+            default => FinishZaakFailure::HalfClosed,
+        };
+
+        Log::warning('Finishing a zaak failed; the zaak was read again', [
+            'zaak_id' => $zaak->id,
+            'kind' => $kind->value,
+            'failure' => $failure->value,
+        ]);
+
+        try {
+            User::find($userId)?->notify(new ZaakOutcome(
+                $kind->text('failed.title', ['zaak' => (string) $zaak->public_id]),
+                $kind->text('failed.'.$failure->value),
+                ZaakOutcome::DANGER,
+            ));
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        return $failure;
     }
 
     private static function checkZaaksysteem(Zaak $zaak, ?string $resultaattypeUrl): ?FinishZaakRefused

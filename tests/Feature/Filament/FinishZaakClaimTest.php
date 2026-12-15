@@ -133,3 +133,9 @@ it('closes the form after a refusal, so only the warning is left', function () {
 
     $claim->release();
 });
+
+it('says the finish is being processed, not that it is done', function () {
+    livewire(ViewZaak::class, ['record' => $this->zaak->id])
+        ->callAction('finish_zaak', claimFinishData())
+        ->assertNotified(__('shared/finish-zaak.finish.started.title'));
+});

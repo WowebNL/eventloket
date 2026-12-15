@@ -38,7 +38,6 @@ use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
@@ -521,7 +520,7 @@ class ViewZaak extends ViewRecord
                             message_documenten: $data['message_documenten'] ?? null,
                         );
 
-                        Bus::chain(array_filter([
+                        FinishZaak::dispatch($record, $user, FinishZaakKind::Finish, array_values(array_filter([
                             $finishZaakObject->besluittype ? new AddBesluitZGW($finishZaakObject) : null,
                             new AddResultaatZGW($finishZaakObject),
                             new AddFinalStatusZGW($finishZaakObject),
@@ -545,7 +544,7 @@ class ViewZaak extends ViewRecord
                                     }
                                 }
                             },
-                        ]))->dispatch();
+                        ])));
 
                         /**
                          * TODO: needs correct TGet and TSet generics of ZaakReferenceData to work with static analysis, code works but gives error in static analysis.
@@ -572,9 +571,12 @@ class ViewZaak extends ViewRecord
                     $this->formResultaattypen = [];
                     $this->formBesluittypen = [];
 
+                    // The chain runs on the queue: this only says it started.
+                    // Its outcome follows as a database notification.
                     Notification::make()
-                        ->title(__('De afronding van de zaak wordt op de achtergrond verwerkt.'))
-                        ->success()
+                        ->title(FinishZaakKind::Finish->text('started.title'))
+                        ->body(FinishZaakKind::Finish->text('started.body'))
+                        ->info()
                         ->send();
 
                     $this->dispatch('refreshZaak');

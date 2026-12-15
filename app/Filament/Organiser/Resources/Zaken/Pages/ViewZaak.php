@@ -19,7 +19,6 @@ use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
-use Illuminate\Support\Facades\Bus;
 
 class ViewZaak extends ViewRecord
 {
@@ -133,7 +132,7 @@ class ViewZaak extends ViewRecord
                             message_content: __('De aanvraag met referentie :id is ingetrokken door de organisator.', ['id' => $record->public_id]),
                         );
 
-                        Bus::chain([
+                        FinishZaak::dispatch($record, $user, FinishZaakKind::Withdraw, [
                             new AddResultaatZGW($finishZaakObject),
                             new AddFinalStatusZGW($finishZaakObject),
                             function () use ($record, $finishZaakObject) {
@@ -168,7 +167,7 @@ class ViewZaak extends ViewRecord
                                     }
                                 }
                             },
-                        ])->dispatch();
+                        ]);
 
                         /** @disregard */
                         $record->reference_data = new ZaakReferenceData(...array_merge($record->reference_data->toArray(), ['resultaat' => __('wordt momenteel verwerkt...')])); // @phpstan-ignore assign.propertyReadOnly
@@ -183,10 +182,12 @@ class ViewZaak extends ViewRecord
                         $action->cancel();
                     }
 
+                    // The chain runs on the queue: this only says it started.
+                    // Its outcome follows as a database notification.
                     Notification::make()
-                        ->success()
-                        ->title('De aanvraag is ingetrokken')
-                        ->body('De behandelaar is op de hoogte gebracht van het intrekken van deze aanvraag.')
+                        ->info()
+                        ->title(FinishZaakKind::Withdraw->text('started.title'))
+                        ->body(FinishZaakKind::Withdraw->text('started.body'))
                         ->send();
 
                 }),

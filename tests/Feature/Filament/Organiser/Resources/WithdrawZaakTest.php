@@ -118,3 +118,9 @@ it('closes the confirmation after a refusal, so only the warning is left', funct
 
     $claim->release();
 });
+
+it('says the withdrawal is being processed, not that it is done', function () {
+    livewire(ViewZaak::class, ['record' => $this->zaak->id])
+        ->callAction('withdraw')
+        ->assertNotified(__('shared/finish-zaak.withdraw.started.title'));
+});
