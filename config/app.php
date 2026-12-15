@@ -133,7 +133,7 @@ return [
     'require_2fa' => env('APP_REQUIRE_2FA', true),
 
     'api' => [
-        'token_expire_in_days' => env('APP_API_TOKEN_EXPIRE_IN_DAYS', 365),
+        'token_expire_in_days' => (int) env('APP_API_TOKEN_EXPIRE_IN_DAYS', 365),
     ],
 
     'date_format' => env('APP_DATE_FORMAT', 'd-m-Y'),
