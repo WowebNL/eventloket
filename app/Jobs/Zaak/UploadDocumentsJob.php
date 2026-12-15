@@ -67,7 +67,7 @@ final class UploadDocumentsJob implements ShouldQueue
             ? null
             : UploadDocumentTypeResolver::defaultFor($this->zaak);
 
-        foreach ($this->files as $file) {
+        foreach (array_values($this->files) as $index => $file) {
             $path = (string) ($file['path'] ?? '');
             if ($path === '' || ! Storage::exists($path)) {
                 Log::warning('UploadDocumentsJob: bestand ontbreekt op disk', [
@@ -82,21 +82,31 @@ final class UploadDocumentsJob implements ShouldQueue
             $bestandsnaam = DocumentUploadType::ensureFileNameHasExtension($file['original_name'] ?? '', $formaat);
             $titel = ($file['titel'] ?? '') !== '' ? $file['titel'] : pathinfo($bestandsnaam, PATHINFO_FILENAME);
 
-            $informatieobject = new Informatieobject(...ZgwResource::ensureUuid($connection->documenten()->enkelvoudiginformatieobjecten()->store([
-                'bronorganisatie' => $this->zaak->openzaak->bronorganisatie,
-                'creatiedatum' => now()->format('Y-m-d'),
-                'vertrouwelijkheidaanduiding' => $this->vertrouwelijkheidaanduiding,
-                'titel' => $titel,
-                'auteur' => $user !== null ? $user->name : 'Onbekend',
-                'taal' => 'dut',
-                'bestandsnaam' => $bestandsnaam,
-                'bestandsomvang' => Storage::size($path),
-                'formaat' => $formaat,
-                'inhoud' => base64_encode((string) Storage::get($path)),
-                'informatieobjecttype' => $defaultInformatieobjecttype ?? $file['informatieobjecttype'],
-                'indicatieGebruiksrecht' => false,
-                'status' => Informatieobject::STATUS_DEFINITIEF,
-            ])));
+            try {
+                $informatieobject = new Informatieobject(...ZgwResource::ensureUuid($connection->documenten()->enkelvoudiginformatieobjecten()->store([
+                    'bronorganisatie' => $this->zaak->openzaak->bronorganisatie,
+                    'creatiedatum' => now()->format('Y-m-d'),
+                    'vertrouwelijkheidaanduiding' => $this->vertrouwelijkheidaanduiding,
+                    'titel' => $titel,
+                    'auteur' => $user !== null ? $user->name : 'Onbekend',
+                    'taal' => 'dut',
+                    'bestandsnaam' => $bestandsnaam,
+                    'bestandsomvang' => Storage::size($path),
+                    'formaat' => $formaat,
+                    'inhoud' => base64_encode((string) Storage::get($path)),
+                    'informatieobjecttype' => $defaultInformatieobjecttype ?? $file['informatieobjecttype'],
+                    'indicatieGebruiksrecht' => false,
+                    'status' => Informatieobject::STATUS_DEFINITIEF,
+                ])));
+            } catch (Throwable $createError) {
+                if (self::isPermanentRefusal($createError)) {
+                    $this->giveUp($createError, $index, $uploaded);
+
+                    return;
+                }
+
+                throw $createError;
+            }
 
             try {
                 $connection->zaken()->zaakinformatieobjecten()->store([
@@ -117,6 +127,14 @@ final class UploadDocumentsJob implements ShouldQueue
                     // refers to.
                     if ($linked === false) {
                         $this->removeUnlinkedDocument($connection, $informatieobject);
+                    }
+
+                    // A refusal gets the same answer on every attempt, and each
+                    // attempt would create the document again first.
+                    if (self::isPermanentRefusal($linkError)) {
+                        $this->giveUp($linkError, $index, $uploaded);
+
+                        return;
                     }
 
                     throw $linkError;
@@ -153,9 +171,41 @@ final class UploadDocumentsJob implements ShouldQueue
     }
 
     /**
-     * A 4xx answer means the API refuses the link as it is sent, so it was not
-     * created. 408 (request timeout) and 429 (too many requests) say "not now"
-     * and leave it open whether the link was stored.
+     * Stop for good after the Documenten or Zaken API refused a document or
+     * its link. Retrying gets the same answer, and every attempt would create
+     * a new document before it is refused again. So the job fails without
+     * retries, and the stored uploads that were not sent go: nothing will
+     * send them any more. Documents uploaded before the refusal stay.
+     *
+     * @param  list<Informatieobject>  $uploaded
+     */
+    private function giveUp(Throwable $refusal, int $fromIndex, array $uploaded): void
+    {
+        foreach (array_slice(array_values($this->files), $fromIndex) as $file) {
+            $path = (string) ($file['path'] ?? '');
+            if ($path !== '') {
+                Storage::delete($path);
+            }
+        }
+
+        if ($uploaded !== []) {
+            Cache::forget("zaak.{$this->zaak->id}.documenten");
+        }
+
+        Log::warning('UploadDocumentsJob: the zaaksysteem refused a document, not retrying', [
+            'zaak_id' => $this->zaak->id,
+            'count' => count($this->files),
+            'uploaded' => count($uploaded),
+        ]);
+
+        report($refusal);
+        $this->fail($refusal);
+    }
+
+    /**
+     * A 4xx answer means the API refuses the document or the link as it is
+     * sent, so it was not created. 408 (request timeout) and 429 (too many
+     * requests) say "not now" and leave it open whether it was stored.
      */
     private static function isPermanentRefusal(Throwable $e): bool
     {
