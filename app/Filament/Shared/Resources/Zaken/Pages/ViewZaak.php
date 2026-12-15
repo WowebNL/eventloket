@@ -2,6 +2,8 @@
 
 namespace App\Filament\Shared\Resources\Zaken\Pages;
 
+use App\Actions\FinishZaak;
+use App\Enums\FinishZaakRefusal;
 use App\Enums\Role;
 use App\Filament\Shared\Resources\Zaken\Widgets\ActivityLogWidget;
 use App\Filament\Shared\Resources\Zaken\ZaakResource;
@@ -497,58 +499,83 @@ class ViewZaak extends ViewRecord
                         $action->halt();
                     }
 
-                    /** @var MunicipalityUser $user */
-                    $user = auth()->user();
-                    $finishZaakObject = new FinishZaakObject(
-                        zaak: $record,
-                        user: $user,
-                        resultaattype: $data['result_type'],
-                        besluittype: $data['besluit_type'] ?? null,
-                        datum_besluit: $data['datum_besluit'] ?? null,
-                        ingangsdatum: $data['ingangsdatum'] ?? null,
-                        vervaldatum: $data['vervaldatum'] ?? null,
-                        besluit_toelichting: $data['besluit_toelichting'] ?? null,
-                        besluit_documenten: $data['besluit_documenten'] ?? null,
-                        result_toelichting: $data['result_toelichting'] ?? null,
-                        message_title: $data['message_title'],
-                        message_content: $data['message_content'],
-                        message_documenten: $data['message_documenten'] ?? null,
-                    );
+                    // The button is only checked when the page is rendered, so a
+                    // second tab or a second request could start another chain
+                    // for the same zaak. The claim lets one of them through.
+                    $refusal = FinishZaak::start($record, function () use ($record, $data) {
+                        /** @var MunicipalityUser $user */
+                        $user = auth()->user();
+                        $finishZaakObject = new FinishZaakObject(
+                            zaak: $record,
+                            user: $user,
+                            resultaattype: $data['result_type'],
+                            besluittype: $data['besluit_type'] ?? null,
+                            datum_besluit: $data['datum_besluit'] ?? null,
+                            ingangsdatum: $data['ingangsdatum'] ?? null,
+                            vervaldatum: $data['vervaldatum'] ?? null,
+                            besluit_toelichting: $data['besluit_toelichting'] ?? null,
+                            besluit_documenten: $data['besluit_documenten'] ?? null,
+                            result_toelichting: $data['result_toelichting'] ?? null,
+                            message_title: $data['message_title'],
+                            message_content: $data['message_content'],
+                            message_documenten: $data['message_documenten'] ?? null,
+                        );
 
-                    Bus::chain(array_filter([
-                        $finishZaakObject->besluittype ? new AddBesluitZGW($finishZaakObject) : null,
-                        new AddResultaatZGW($finishZaakObject),
-                        new AddFinalStatusZGW($finishZaakObject),
-                        // The besluit and the final status change what ZGW
-                        // returns for this zaak. Invalidate here rather than
-                        // waiting for a notification: an external connection
-                        // without a working subscription would otherwise keep
-                        // serving the pre-besluit reads.
-                        fn () => $record->clearZgwCache(),
-                        function () use ($record, $finishZaakObject) {
-                            if ($record->organisation?->users) {
-                                foreach ($record->organisation->users as $recipient) {
-                                    /** @var MunicipalityUser $recipient */
-                                    $recipient->notify(new Result(
-                                        zaak: $record,
-                                        tenant: $record->organisation,
-                                        title: $finishZaakObject->message_title,
-                                        message: $finishZaakObject->message_content,
-                                        attachmentUrls: $finishZaakObject->message_documenten,
-                                    ));
+                        Bus::chain(array_filter([
+                            $finishZaakObject->besluittype ? new AddBesluitZGW($finishZaakObject) : null,
+                            new AddResultaatZGW($finishZaakObject),
+                            new AddFinalStatusZGW($finishZaakObject),
+                            // The besluit and the final status change what ZGW
+                            // returns for this zaak. Invalidate here rather than
+                            // waiting for a notification: an external connection
+                            // without a working subscription would otherwise keep
+                            // serving the pre-besluit reads.
+                            fn () => $record->clearZgwCache(),
+                            function () use ($record, $finishZaakObject) {
+                                if ($record->organisation?->users) {
+                                    foreach ($record->organisation->users as $recipient) {
+                                        /** @var MunicipalityUser $recipient */
+                                        $recipient->notify(new Result(
+                                            zaak: $record,
+                                            tenant: $record->organisation,
+                                            title: $finishZaakObject->message_title,
+                                            message: $finishZaakObject->message_content,
+                                            attachmentUrls: $finishZaakObject->message_documenten,
+                                        ));
+                                    }
                                 }
-                            }
-                        },
-                    ]))->dispatch();
+                            },
+                        ]))->dispatch();
 
-                    /**
-                     * TODO: needs correct TGet and TSet generics of ZaakReferenceData to work with static analysis, code works but gives error in static analysis.
-                     *
-                     * @disregard
-                     */
-                    $record->reference_data = new ZaakReferenceData(...array_merge($record->reference_data->toArray(), ['resultaat' => __('wordt momenteel verwerkt...')])); // @phpstan-ignore assign.propertyReadOnly
+                        /**
+                         * TODO: needs correct TGet and TSet generics of ZaakReferenceData to work with static analysis, code works but gives error in static analysis.
+                         *
+                         * @disregard
+                         */
+                        $record->reference_data = new ZaakReferenceData(...array_merge($record->reference_data->toArray(), ['resultaat' => __('wordt momenteel verwerkt...')])); // @phpstan-ignore assign.propertyReadOnly
 
-                    $record->save();
+                        $record->save();
+                    });
+
+                    if ($refusal !== null) {
+                        $reason = match ($refusal) {
+                            FinishZaakRefusal::InProgress => 'in_progress',
+                            FinishZaakRefusal::AlreadyClosed => 'already_closed',
+                        };
+
+                        Notification::make()
+                            ->title(__("municipality/resources/zaak.header_actions.finish_zaak.refused.{$reason}.title"))
+                            ->body(__("municipality/resources/zaak.header_actions.finish_zaak.refused.{$reason}.body"))
+                            ->warning()
+                            ->persistent()
+                            ->send();
+
+                        $this->sessionFormData = [];
+                        $this->activeStep = 1;
+                        $this->dispatch('refreshZaak');
+
+                        $action->cancel();
+                    }
 
                     $this->sessionFormData = [];
                     $this->activeStep = 1;
