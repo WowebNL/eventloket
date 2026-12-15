@@ -37,6 +37,27 @@ beforeEach(function () {
     ]);
 });
 
+test('a registration starts a new measuring period for the silence check', function () {
+    $this->freezeTime();
+
+    $abonnement = ZgwAbonnement::factory()->create([
+        'connection' => 'main',
+        'notificaties_base_url' => 'https://nc.example.com/api/v1/',
+        'abonnement_url' => null,
+        'token_id' => null,
+        'client_id' => null,
+        'registered_at' => now()->subDays(30),
+        'last_notification_at' => null,
+    ]);
+
+    $this->artisan('app:register-zgw-abonnementen --connection=main')->assertSuccessful();
+
+    $abonnement->refresh();
+
+    expect($abonnement->registered_at?->toIso8601String())->toBe(now()->toIso8601String())
+        ->and($abonnement->last_notification_at)->toBeNull();
+});
+
 test('registers an abonnement on the main connection and stores it', function () {
     $this->artisan('app:register-zgw-abonnementen --connection=main')->assertSuccessful();
 

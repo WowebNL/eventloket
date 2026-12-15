@@ -8,6 +8,7 @@ use App\Listeners\LogZgwRequest;
 use App\Services\Zgw\ZgwConnectionResolver;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * One metadata row per ZGW HTTP exchange (no request/response bodies), written
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $status_code
  * @property bool $failed
  * @property int|null $duration_ms
+ * @property Carbon|null $created_at
  */
 class ZgwRequestLog extends Model
 {

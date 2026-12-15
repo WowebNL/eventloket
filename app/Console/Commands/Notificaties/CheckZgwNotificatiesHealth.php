@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace App\Console\Commands\Notificaties;
 
 use App\Exceptions\NotificatiesHealthException;
+use App\Models\ZgwAbonnement;
 use App\Services\Notificaties\AbonnementCheckStatus;
 use App\Services\Notificaties\AbonnementHealthCheck;
 use App\Services\Notificaties\AbonnementRegistrar;
+use App\Services\Notificaties\ConnectionSilenceCheck;
+use App\Services\Notificaties\ConnectionSilenceStatus;
 use App\Services\Notificaties\WebhookIngressHealthCheck;
 use App\Services\Notificaties\WebhookIngressStatus;
 use App\Services\Zgw\ZgwConnectionResolver;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Sentry\State\Scope;
 use Throwable;
+
+use function Sentry\withScope;
 
 /**
  * Asks, on a schedule, whether incoming notifications can still reach us, and
@@ -29,6 +35,11 @@ use Throwable;
  * defects do, and the command exits non-zero so a failing scheduled run is a
  * second, independent place the fault shows up.
  *
+ * Per connection it also asks whether notifications still arrive with that
+ * connection's own credential ({@see ConnectionSilenceCheck}). A registration
+ * can be perfect while the other side never delivers, and the shared ingress
+ * check cannot see that as long as another connection keeps the webhook busy.
+ *
  * Two outcomes are deliberately silent: a healthy abonnement, and a token inside
  * its renewal window, because that window is exactly when the renewal job acts.
  * Reporting a condition the system resolves by itself trains everyone to ignore
@@ -36,6 +47,16 @@ use Throwable;
  */
 class CheckZgwNotificatiesHealth extends Command
 {
+    /**
+     * First element of the error-tracker fingerprint of every silence report.
+     */
+    public const SILENCE_FINGERPRINT = 'zgw-notificaties-silence';
+
+    /**
+     * Fingerprint key of the report that the silence check itself failed.
+     */
+    public const SILENCE_CHECK_FAILED = 'check_failed';
+
     protected $signature = 'app:check-zgw-notificaties
         {--connection= : Beperk tot één connectie (bijv. main of gemeente_5)}';
 
@@ -45,6 +66,7 @@ class CheckZgwNotificatiesHealth extends Command
         ZgwConnectionResolver $resolver,
         AbonnementHealthCheck $abonnementen,
         WebhookIngressHealthCheck $ingress,
+        ConnectionSilenceCheck $silence,
     ): int {
         $connectionOption = $this->option('connection');
         $problems = 0;
@@ -55,7 +77,7 @@ class CheckZgwNotificatiesHealth extends Command
         );
 
         foreach ($connectionNames as $connectionName) {
-            $problems += $this->checkConnection($abonnementen, $connectionName);
+            $problems += $this->checkConnection($abonnementen, $silence, $connectionName);
         }
 
         $problems += $this->checkIngress($ingress);
@@ -74,7 +96,7 @@ class CheckZgwNotificatiesHealth extends Command
     /**
      * @return int the number of problems found for this connection
      */
-    private function checkConnection(AbonnementHealthCheck $abonnementen, string $connectionName): int
+    private function checkConnection(AbonnementHealthCheck $abonnementen, ConnectionSilenceCheck $silence, string $connectionName): int
     {
         try {
             $result = $abonnementen->run($connectionName);
@@ -86,13 +108,21 @@ class CheckZgwNotificatiesHealth extends Command
                 ['connection' => $connectionName],
             );
 
-            return 1;
+            return 1 + $this->checkSilence($silence, $connectionName);
+        }
+
+        // A connection served through another connection's abonnement has no
+        // deliveries of its own to measure; they arrive with the other's token.
+        if ($result->status->isDeliveredThroughAnotherConnection()) {
+            $this->line("[{$connectionName}] ok");
+
+            return 0;
         }
 
         if ($this->needsNoAttention($result->status)) {
             $this->line("[{$connectionName}] ok");
 
-            return 0;
+            return $this->checkSilence($silence, $connectionName);
         }
 
         // The expiry goes into the message itself, not only into the context,
@@ -108,6 +138,77 @@ class CheckZgwNotificatiesHealth extends Command
                 'status' => $result->status->translationKey(),
                 'missing_kanalen' => $result->missingKanalen === [] ? null : implode(',', $result->missingKanalen),
                 'expires_at' => $result->expiresAt?->toIso8601String(),
+            ], fn (?string $value): bool => $value !== null),
+        );
+
+        return 1 + $this->checkSilence($silence, $connectionName);
+    }
+
+    /**
+     * Whether notifications still arrive with this connection's credential.
+     *
+     * The message names the connection and the kind of silence only; the moments
+     * that explain it go into the context. A message with a date in it would make
+     * the error tracker open a new issue every day for the same fault.
+     *
+     * @return int the number of problems found
+     */
+    private function checkSilence(ConnectionSilenceCheck $silence, string $connectionName): int
+    {
+        $abonnement = ZgwAbonnement::query()->where('connection', $connectionName)->first();
+
+        // Without a row the abonnement check above has already reported it.
+        if ($abonnement === null) {
+            return 0;
+        }
+
+        try {
+            $result = $silence->run($abonnement);
+        } catch (Throwable $exception) {
+            // The exception text stays out of the message: for a query error it
+            // holds the SQL with its timestamps, which would leak schema detail
+            // and open a new issue every day.
+            $this->reportSilence(
+                $connectionName,
+                self::SILENCE_CHECK_FAILED,
+                'Controle op ontvangen notificaties mislukt',
+                [
+                    'connection' => $connectionName,
+                    'exception_class' => $exception::class,
+                    'exception' => $exception->getMessage(),
+                ],
+            );
+
+            return 1;
+        }
+
+        if ($result->status === ConnectionSilenceStatus::NotMeasurable) {
+            // Not an alarm: the stamp can never arrive for this credential, so
+            // silence would be reported forever. The shared ingress check still
+            // covers it.
+            $this->line("[{$connectionName}] {$result->status->description()}");
+
+            return 0;
+        }
+
+        if (! $result->status->isProblem()) {
+            $this->line("[{$connectionName}] notificaties ontvangen: ok");
+
+            return 0;
+        }
+
+        $this->reportSilence(
+            $connectionName,
+            $result->status->key(),
+            "Open Notificaties: {$result->status->description()}",
+            array_filter([
+                'connection' => $connectionName,
+                'status' => $result->status->key(),
+                'last_notification_at' => $result->lastNotificationAt?->toIso8601String(),
+                'measured_since' => $result->measuredSince?->toIso8601String(),
+                'oldest_unanswered_write_at' => $result->oldestUnansweredWriteAt?->toIso8601String(),
+                'silence_days' => (string) ConnectionSilenceCheck::silenceDays(),
+                'silence_after_write_hours' => (string) ConnectionSilenceCheck::silenceAfterWriteHours(),
             ], fn (?string $value): bool => $value !== null),
         );
 
@@ -168,5 +269,33 @@ class CheckZgwNotificatiesHealth extends Command
         report(new NotificatiesHealthException($message));
 
         $this->warn($message);
+    }
+
+    /**
+     * Surface one finding of the silence check, as its own issue in the error
+     * tracker per connection and status.
+     *
+     * The tracker groups an exception by its stack trace by default, and every
+     * report leaves from the same line here, so without a fingerprint each
+     * silent connection would disappear into one shared issue. The fingerprint
+     * names the status and the connection; the message stays the same for every
+     * connection, and the connection travels as a tag and in the context. The
+     * scope only lives for this one report.
+     *
+     * @param  array<string, string>  $context
+     */
+    private function reportSilence(string $connectionName, string $statusKey, string $message, array $context): void
+    {
+        Log::error("[{$connectionName}] {$message}", $context);
+
+        withScope(function (Scope $scope) use ($connectionName, $statusKey, $message, $context): void {
+            $scope->setFingerprint([self::SILENCE_FINGERPRINT, $statusKey, $connectionName]);
+            $scope->setTag('zgw_connection', $connectionName);
+            $scope->setContext('zgw_notificaties', $context);
+
+            report(new NotificatiesHealthException($message));
+        });
+
+        $this->warn("[{$connectionName}] {$message}");
     }
 }

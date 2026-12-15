@@ -264,6 +264,10 @@ class AbonnementRegistrar
                 'client_id' => $token->clientId,
                 'expires_at' => $token->expiresAt,
                 'last_renewed_at' => now(),
+                // Starts a new measuring period for the silence check, so a
+                // connection that was repaired by registering it again is judged
+                // from this moment on rather than reported for its past.
+                'registered_at' => now(),
             ],
         );
 
