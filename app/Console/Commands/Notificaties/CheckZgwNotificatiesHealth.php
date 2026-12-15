@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Console\Commands\Notificaties;
 
 use App\Exceptions\NotificatiesHealthException;
+use App\Models\ZgwAbonnement;
 use App\Services\Notificaties\AbonnementCheckStatus;
 use App\Services\Notificaties\AbonnementHealthCheck;
 use App\Services\Notificaties\AbonnementRegistrar;
+use App\Services\Notificaties\ConnectionSilenceCheck;
+use App\Services\Notificaties\ConnectionSilenceStatus;
 use App\Services\Notificaties\WebhookIngressHealthCheck;
 use App\Services\Notificaties\WebhookIngressStatus;
 use App\Services\Zgw\ZgwConnectionResolver;
@@ -29,6 +32,11 @@ use Throwable;
  * defects do, and the command exits non-zero so a failing scheduled run is a
  * second, independent place the fault shows up.
  *
+ * Per connection it also asks whether notifications still arrive with that
+ * connection's own credential ({@see ConnectionSilenceCheck}). A registration
+ * can be perfect while the other side never delivers, and the shared ingress
+ * check cannot see that as long as another connection keeps the webhook busy.
+ *
  * Two outcomes are deliberately silent: a healthy abonnement, and a token inside
  * its renewal window, because that window is exactly when the renewal job acts.
  * Reporting a condition the system resolves by itself trains everyone to ignore
@@ -45,6 +53,7 @@ class CheckZgwNotificatiesHealth extends Command
         ZgwConnectionResolver $resolver,
         AbonnementHealthCheck $abonnementen,
         WebhookIngressHealthCheck $ingress,
+        ConnectionSilenceCheck $silence,
     ): int {
         $connectionOption = $this->option('connection');
         $problems = 0;
@@ -55,7 +64,7 @@ class CheckZgwNotificatiesHealth extends Command
         );
 
         foreach ($connectionNames as $connectionName) {
-            $problems += $this->checkConnection($abonnementen, $connectionName);
+            $problems += $this->checkConnection($abonnementen, $silence, $connectionName);
         }
 
         $problems += $this->checkIngress($ingress);
@@ -74,7 +83,7 @@ class CheckZgwNotificatiesHealth extends Command
     /**
      * @return int the number of problems found for this connection
      */
-    private function checkConnection(AbonnementHealthCheck $abonnementen, string $connectionName): int
+    private function checkConnection(AbonnementHealthCheck $abonnementen, ConnectionSilenceCheck $silence, string $connectionName): int
     {
         try {
             $result = $abonnementen->run($connectionName);
@@ -86,13 +95,21 @@ class CheckZgwNotificatiesHealth extends Command
                 ['connection' => $connectionName],
             );
 
-            return 1;
+            return 1 + $this->checkSilence($silence, $connectionName);
+        }
+
+        // A connection served through another connection's abonnement has no
+        // deliveries of its own to measure; they arrive with the other's token.
+        if ($result->status->isDeliveredThroughAnotherConnection()) {
+            $this->line("[{$connectionName}] ok");
+
+            return 0;
         }
 
         if ($this->needsNoAttention($result->status)) {
             $this->line("[{$connectionName}] ok");
 
-            return 0;
+            return $this->checkSilence($silence, $connectionName);
         }
 
         // The expiry goes into the message itself, not only into the context,
@@ -108,6 +125,66 @@ class CheckZgwNotificatiesHealth extends Command
                 'status' => $result->status->translationKey(),
                 'missing_kanalen' => $result->missingKanalen === [] ? null : implode(',', $result->missingKanalen),
                 'expires_at' => $result->expiresAt?->toIso8601String(),
+            ], fn (?string $value): bool => $value !== null),
+        );
+
+        return 1 + $this->checkSilence($silence, $connectionName);
+    }
+
+    /**
+     * Whether notifications still arrive with this connection's credential.
+     *
+     * The message names the connection and the kind of silence only; the moments
+     * that explain it go into the context. A message with a date in it would make
+     * the error tracker open a new issue every day for the same fault.
+     *
+     * @return int the number of problems found
+     */
+    private function checkSilence(ConnectionSilenceCheck $silence, string $connectionName): int
+    {
+        $abonnement = ZgwAbonnement::query()->where('connection', $connectionName)->first();
+
+        // Without a row the abonnement check above has already reported it.
+        if ($abonnement === null) {
+            return 0;
+        }
+
+        try {
+            $result = $silence->run($abonnement);
+        } catch (Throwable $exception) {
+            $this->reportProblem(
+                "[{$connectionName}] Controle op ontvangen notificaties mislukt: {$exception->getMessage()}",
+                ['connection' => $connectionName],
+            );
+
+            return 1;
+        }
+
+        if ($result->status === ConnectionSilenceStatus::NotMeasurable) {
+            // Not an alarm: the stamp can never arrive for this credential, so
+            // silence would be reported forever. The shared ingress check still
+            // covers it.
+            $this->line("[{$connectionName}] {$result->status->description()}");
+
+            return 0;
+        }
+
+        if (! $result->status->isProblem()) {
+            $this->line("[{$connectionName}] notificaties ontvangen: ok");
+
+            return 0;
+        }
+
+        $this->reportProblem(
+            "[{$connectionName}] Open Notificaties: {$result->status->description()}",
+            array_filter([
+                'connection' => $connectionName,
+                'status' => $result->status->key(),
+                'last_notification_at' => $result->lastNotificationAt?->toIso8601String(),
+                'measured_since' => $result->measuredSince?->toIso8601String(),
+                'oldest_unanswered_write_at' => $result->oldestUnansweredWriteAt?->toIso8601String(),
+                'silence_days' => (string) ConnectionSilenceCheck::silenceDays(),
+                'silence_after_write_hours' => (string) ConnectionSilenceCheck::silenceAfterWriteHours(),
             ], fn (?string $value): bool => $value !== null),
         );
 

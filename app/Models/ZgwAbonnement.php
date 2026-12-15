@@ -30,6 +30,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $client_id
  * @property Carbon|null $expires_at
  * @property Carbon|null $last_renewed_at
+ * @property Carbon|null $last_notification_at
+ * @property Carbon|null $registered_at
+ * @property Carbon|null $created_at
  */
 class ZgwAbonnement extends Model
 {
@@ -57,6 +60,8 @@ class ZgwAbonnement extends Model
         'client_id',
         'expires_at',
         'last_renewed_at',
+        'last_notification_at',
+        'registered_at',
     ];
 
     protected function casts(): array
@@ -64,6 +69,8 @@ class ZgwAbonnement extends Model
         return [
             'expires_at' => 'datetime',
             'last_renewed_at' => 'datetime',
+            'last_notification_at' => 'datetime',
+            'registered_at' => 'datetime',
         ];
     }
 
@@ -86,6 +93,43 @@ class ZgwAbonnement extends Model
         $query->whereNotNull('abonnement_url')
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', $moment);
+    }
+
+    /**
+     * How long a stamp of {@see last_notification_at} stays good enough. A burst
+     * of notifications (one per zaakeigenschap, say) then costs one write per
+     * window instead of one per notification.
+     */
+    public const NOTIFICATION_STAMP_WINDOW_SECONDS = 60;
+
+    /**
+     * Record that a notification arrived with the credential of this connection.
+     *
+     * Written straight to the table, so it does not touch updated_at and does not
+     * load the row. Skipped while the current stamp is younger than the window.
+     * A connection without an abonnement row has nothing to stamp.
+     */
+    public static function recordNotificationFrom(string $connection): void
+    {
+        $now = now();
+
+        static::query()
+            ->where('connection', $connection)
+            ->where(fn (Builder $query) => $query
+                ->whereNull('last_notification_at')
+                ->orWhere('last_notification_at', '<', $now->copy()->subSeconds(self::NOTIFICATION_STAMP_WINDOW_SECONDS)))
+            ->toBase()
+            ->update(['last_notification_at' => $now]);
+    }
+
+    /**
+     * The moment the current measuring period of this abonnement started: its
+     * last (re)registration, or its creation for a row registered before that
+     * was recorded.
+     */
+    public function measuredSince(): ?Carbon
+    {
+        return $this->registered_at ?? $this->created_at;
     }
 
     /**

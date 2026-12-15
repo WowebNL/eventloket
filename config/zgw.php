@@ -132,4 +132,18 @@ return [
         'static_token_overlap_minutes' => (int) env('ZGW_WEBHOOK_STATIC_TOKEN_OVERLAP_MINUTES', 5),
     ],
 
+    /*
+    | Silence check per connection (app:check-zgw-notificaties). A connection
+    | with an abonnement is reported when no notification arrived with its
+    | credential for silence_days, or never since its registration. Earlier, it
+    | is reported when Eventloket wrote to it successfully and nothing came back
+    | within silence_after_write_hours: a ZGW component notifies about every
+    | create and update, also the ones we made. Kept generous on purpose, since a
+    | false alarm teaches everyone to ignore the real one.
+    */
+    'notificaties' => [
+        'silence_days' => (int) env('ZGW_NOTIFICATIES_SILENCE_DAYS', 7),
+        'silence_after_write_hours' => (int) env('ZGW_NOTIFICATIES_SILENCE_AFTER_WRITE_HOURS', 6),
+    ],
+
 ];

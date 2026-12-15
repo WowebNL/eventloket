@@ -3,8 +3,11 @@
 use App\Jobs\ProcessOpenNotification;
 use App\Models\MunicipalityZgwConnection;
 use App\Models\ZgwAbonnement;
+use App\Services\Notificaties\StaticWebhookTokenIssuer;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Laravel\Passport\Client;
 
 beforeEach(function () {
@@ -316,4 +319,144 @@ test('a caller whose client matches no abonnement stays unattributed', function 
             ->getValue($job)
             ->senderConnection === null;
     });
+});
+
+/**
+ * A notification about an object whose URL does not identify a connection on
+ * its own: no local zaak, and a host no municipality connection claims. By URL
+ * alone it resolves to the shared "main" connection.
+ *
+ * @return array<string, string>
+ */
+function notificationOnSharedHost(): array
+{
+    return [
+        'actie' => 'partial_update',
+        'kanaal' => 'documenten',
+        'resource' => 'enkelvoudiginformatieobject',
+        'hoofdObject' => 'https://example.com/documenten/api/v1/enkelvoudiginformatieobjecten/123',
+        'resourceUrl' => 'https://example.com/documenten/api/v1/enkelvoudiginformatieobjecten/123',
+        'aanmaakdatum' => now()->toIso8601String(),
+    ];
+}
+
+test('a notification lands in the logboek of the connection whose token sent it, not in main by its url', function () {
+    Queue::fake();
+
+    $connection = MunicipalityZgwConnection::factory()->active()->create();
+    $name = "gemeente_{$connection->municipality_id}";
+
+    ZgwAbonnement::factory()->create([
+        'connection' => $name,
+        'municipality_id' => $connection->municipality_id,
+        'client_id' => $this->clientId,
+    ]);
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$this->access_token,
+    ])->assertStatus(200);
+
+    $this->assertDatabaseHas('zgw_request_logs', [
+        'connection' => $name,
+        'municipality_id' => $connection->municipality_id,
+        'method' => 'NOTIFY',
+        'failed' => false,
+    ]);
+    $this->assertDatabaseMissing('zgw_request_logs', ['connection' => 'main', 'method' => 'NOTIFY']);
+});
+
+test('a disagreement between the sender and the url is logged with connection names only', function () {
+    Queue::fake();
+    Log::spy();
+
+    $connection = MunicipalityZgwConnection::factory()->active()->create();
+    $name = "gemeente_{$connection->municipality_id}";
+
+    ZgwAbonnement::factory()->create([
+        'connection' => $name,
+        'municipality_id' => $connection->municipality_id,
+        'client_id' => $this->clientId,
+    ]);
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$this->access_token,
+    ])->assertStatus(200);
+
+    Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context = []): bool => str_contains($message, 'attributed to its sender')
+        && $context === ['sender_connection' => $name, 'url_connection' => 'main', 'kanaal' => 'documenten']);
+});
+
+test('a notification stamps the abonnement of the connection whose passport token sent it', function () {
+    Queue::fake();
+    $this->freezeTime();
+
+    $sender = ZgwAbonnement::factory()->create(['connection' => 'main', 'client_id' => $this->clientId]);
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$this->access_token,
+    ])->assertStatus(200);
+
+    expect($sender->fresh()->last_notification_at?->toIso8601String())->toBe(now()->toIso8601String());
+});
+
+test('a notification stamps the abonnement of the connection whose static token sent it', function () {
+    Queue::fake();
+    $this->freezeTime();
+
+    $issuer = app(StaticWebhookTokenIssuer::class);
+    $token = $issuer->issue('main');
+    $issuer->activate($token);
+
+    $sender = ZgwAbonnement::factory()->create([
+        'connection' => 'main',
+        'auth_type' => 'static',
+        'token_id' => null,
+        'client_id' => null,
+    ]);
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$token->token,
+    ])->assertStatus(200);
+
+    expect($sender->fresh()->last_notification_at?->toIso8601String())->toBe(now()->toIso8601String());
+});
+
+test('a notification without a traceable sender stamps nothing and is still accepted', function () {
+    Queue::fake();
+
+    $other = ZgwAbonnement::factory()->create(['connection' => 'main', 'client_id' => (string) Str::uuid()]);
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$this->access_token,
+    ])->assertStatus(200);
+
+    expect($other->fresh()->last_notification_at)->toBeNull();
+});
+
+test('a burst of notifications writes the stamp once per window', function () {
+    Queue::fake();
+    $this->freezeTime();
+
+    $sender = ZgwAbonnement::factory()->create(['connection' => 'main', 'client_id' => $this->clientId]);
+    $first = now()->toIso8601String();
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$this->access_token,
+    ])->assertStatus(200);
+
+    $this->travel(30)->seconds();
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$this->access_token,
+    ])->assertStatus(200);
+
+    expect($sender->fresh()->last_notification_at?->toIso8601String())->toBe($first);
+
+    $this->travel(ZgwAbonnement::NOTIFICATION_STAMP_WINDOW_SECONDS)->seconds();
+
+    $this->postJson(route('api.open-notifications.listen'), notificationOnSharedHost(), [
+        'Authorization' => 'Bearer '.$this->access_token,
+    ])->assertStatus(200);
+
+    expect($sender->fresh()->last_notification_at?->toIso8601String())->toBe(now()->toIso8601String());
 });

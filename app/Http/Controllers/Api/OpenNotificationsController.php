@@ -7,6 +7,7 @@ use App\Http\Middleware\IdentifyWebhookClient;
 use App\Http\Requests\Api\OpenNotificationRequest;
 use App\Jobs\ProcessOpenNotification;
 use App\Listeners\LogZgwRequest;
+use App\Models\ZgwAbonnement;
 use App\Models\ZgwRequestLog;
 use App\Models\ZgwWebhookIngressState;
 use App\Services\Zgw\ZgwConnectionResolver;
@@ -58,6 +59,18 @@ class OpenNotificationsController extends Controller
         } catch (Throwable $e) {
             Log::warning('Failed to record an accepted notification on the webhook ingress state.', ['exception' => $e->getMessage()]);
         }
+
+        // The same, per connection: the ingress state above is one row for all
+        // of them, so one connection that keeps delivering hides another that
+        // never does. Only a verified sender is stamped; the URL in the payload
+        // does not say who called. Same failure handling as above.
+        if ($notification->senderConnection !== null) {
+            try {
+                ZgwAbonnement::recordNotificationFrom($notification->senderConnection);
+            } catch (Throwable $e) {
+                Log::warning('Failed to record an accepted notification on the abonnement of its connection.', ['exception' => $e->getMessage()]);
+            }
+        }
     }
 
     /**
@@ -75,15 +88,21 @@ class OpenNotificationsController extends Controller
 
     /**
      * Record the received notification in the ZGW log so it shows up in the
-     * connection's logboek alongside the outbound requests. Attribution uses the
-     * hoofdObject URL: a per-municipality connection maps to that municipality's
-     * logboek, anything ambiguous to the shared "main" connection. A logging
-     * failure must never break the webhook.
+     * connection's logboek alongside the outbound requests.
+     *
+     * Attribution follows the verified sender first. Only a notification without
+     * one falls back to the hoofdObject URL, where a per-municipality connection
+     * maps to that municipality's logboek and anything ambiguous to the shared
+     * "main" connection. That fallback would put the traffic of a connection on a
+     * shared or unknown host in main's logboek, so when it disagrees with the
+     * sender, the disagreement is logged (connection names and channel only).
+     *
+     * A logging failure must never break the webhook.
      */
     private function logIncomingNotification(OpenNotification $notification): void
     {
         try {
-            $connection = $this->connections->forUrl($notification->hoofdObject);
+            $connection = $this->logConnection($notification);
 
             ZgwRequestLog::create([
                 'connection' => $connection,
@@ -98,6 +117,32 @@ class OpenNotificationsController extends Controller
         } catch (Throwable $e) {
             Log::warning('Failed to record an incoming ZGW notification log.', ['exception' => $e->getMessage()]);
         }
+    }
+
+    private function logConnection(OpenNotification $notification): string
+    {
+        $sender = $notification->senderConnection;
+
+        if ($sender === null) {
+            return $this->connections->forUrl($notification->hoofdObject);
+        }
+
+        // Only for the comparison below, so a failure here must not cost the row.
+        try {
+            $byUrl = $this->connections->forUrl($notification->hoofdObject);
+        } catch (Throwable) {
+            return $sender;
+        }
+
+        if ($byUrl !== $sender) {
+            Log::info('Incoming ZGW notification attributed to its sender instead of the connection its URL resolves to.', [
+                'sender_connection' => $sender,
+                'url_connection' => $byUrl,
+                'kanaal' => $notification->kanaal,
+            ]);
+        }
+
+        return $sender;
     }
 
     /**

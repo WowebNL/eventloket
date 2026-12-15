@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Exceptions\NotificatiesHealthException;
 use App\Models\MunicipalityZgwConnection;
 use App\Models\ZgwAbonnement;
+use App\Models\ZgwRequestLog;
 use App\Models\ZgwWebhookIngressState;
 use App\Services\Notificaties\AbonnementRegistrar;
 use App\Services\Notificaties\WebhookIngressHealthCheck;
@@ -197,4 +198,79 @@ it('still reports two connections that store the same abonnement', function () {
     Exceptions::assertReported(
         fn (NotificatiesHealthException $e): bool => str_contains($e->getMessage(), 'shared_abonnement'),
     );
+});
+
+/**
+ * The shared webhook keeps accepting deliveries, as it does while any other
+ * connection delivers.
+ */
+function ingressStillAccepting(): void
+{
+    $state = new ZgwWebhookIngressState;
+    $state->forceFill([
+        'id' => ZgwWebhookIngressState::SINGLETON_ID,
+        'last_accepted_at' => now()->subMinutes(5),
+    ])->save();
+}
+
+it('reports a connection that never delivered while the shared webhook keeps accepting', function () {
+    // The abonnement is correct and the shared ingress is busy, so both older
+    // checks say ok. Only the per-connection silence shows that this sender
+    // never delivered a single notification.
+    registeredAbonnement(['created_at' => now()->subDays(8)]);
+    fakeNotificatiesRemote();
+    ingressStillAccepting();
+
+    $this->artisan('app:check-zgw-notificaties')->assertFailed();
+
+    Exceptions::assertReportedCount(1);
+    Exceptions::assertReported(
+        fn (NotificatiesHealthException $e): bool => $e->getMessage() === '[main] Open Notificaties: geen enkele notificatie ontvangen sinds de registratie',
+    );
+});
+
+it('reports a connection whose notifications stopped, with a message that stays the same every day', function () {
+    registeredAbonnement(['last_notification_at' => now()->subDays(8)]);
+    fakeNotificatiesRemote();
+    ingressStillAccepting();
+
+    $this->artisan('app:check-zgw-notificaties')->assertFailed();
+
+    // No date in the message: the error tracker groups the daily reports of one
+    // fault into one issue only while the message does not change.
+    Exceptions::assertReported(
+        fn (NotificatiesHealthException $e): bool => $e->getMessage() === '[main] Open Notificaties: al langere tijd geen notificatie ontvangen'
+            && preg_match('/\d{4}-\d{2}-\d{2}/', $e->getMessage()) === 0,
+    );
+});
+
+it('gives the early signal for a write that got no notification back', function () {
+    registeredAbonnement(['registered_at' => now()->subDays(2), 'last_notification_at' => now()->subHours(10)]);
+    fakeNotificatiesRemote();
+
+    ZgwRequestLog::create([
+        'connection' => 'main',
+        'method' => 'POST',
+        'resource' => '/zaken/api/v1/resultaten',
+        'status_code' => 201,
+        'failed' => false,
+        'created_at' => now()->subHours(7),
+    ]);
+
+    $this->artisan('app:check-zgw-notificaties')->assertFailed();
+
+    Exceptions::assertReported(
+        fn (NotificatiesHealthException $e): bool => $e->getMessage() === '[main] Open Notificaties: geen notificatie ontvangen na geslaagde schrijfacties van Eventloket',
+    );
+});
+
+it('does not raise an alarm for a connection whose token cannot be traced back to it', function () {
+    registeredAbonnement(['client_id' => null, 'created_at' => now()->subDays(30)]);
+    fakeNotificatiesRemote();
+
+    $this->artisan('app:check-zgw-notificaties')
+        ->expectsOutputToContain('[main] stilte niet meetbaar')
+        ->assertSuccessful();
+
+    Exceptions::assertNothingReported();
 });
