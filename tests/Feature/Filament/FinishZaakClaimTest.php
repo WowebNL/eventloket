@@ -116,3 +116,20 @@ it('starts nothing for a zaak that was closed after the form was opened', functi
 
     Bus::assertNothingDispatched();
 });
+
+it('closes the form after a refusal, so only the warning is left', function () {
+    $claim = Cache::lock(FinishZaak::claimKey($this->zaak), FinishZaak::CLAIM_SECONDS);
+    expect($claim->get())->toBeTrue();
+
+    livewire(ViewZaak::class, ['record' => $this->zaak->id])
+        ->mountAction('finish_zaak')
+        ->assertActionMounted('finish_zaak')
+        ->setActionData(claimFinishData())
+        ->callMountedAction()
+        ->assertActionNotMounted('finish_zaak')
+        ->assertNotified(__('municipality/resources/zaak.header_actions.finish_zaak.refused.in_progress.title'));
+
+    Bus::assertNothingDispatched();
+
+    $claim->release();
+});

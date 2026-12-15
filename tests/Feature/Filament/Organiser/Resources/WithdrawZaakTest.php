@@ -102,3 +102,19 @@ it('starts nothing for a zaak that was closed after the page was loaded', functi
 
     Bus::assertNothingDispatched();
 });
+
+it('closes the confirmation after a refusal, so only the warning is left', function () {
+    $claim = Cache::lock(FinishZaak::claimKey($this->zaak), FinishZaak::CLAIM_SECONDS);
+    expect($claim->get())->toBeTrue();
+
+    livewire(ViewZaak::class, ['record' => $this->zaak->id])
+        ->mountAction('withdraw')
+        ->assertActionMounted('withdraw')
+        ->callMountedAction()
+        ->assertActionNotMounted('withdraw')
+        ->assertNotified('Uw aanvraag wordt al ingetrokken');
+
+    Bus::assertNothingDispatched();
+
+    $claim->release();
+});
