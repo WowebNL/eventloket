@@ -25,6 +25,7 @@ use Filament\Notifications\Livewire\Notifications;
 use Filament\Notifications\Notification;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -69,7 +70,7 @@ beforeEach(function () {
 /**
  * A document of the source zaak.
  */
-function herhaalDocument(string $uuid, string $name, ?int $size = null, string $vertrouwelijkheid = 'zaakvertrouwelijk', ?string $titel = null): Informatieobject
+function herhaalDocument(string $uuid, string $name, ?int $size = null, string $vertrouwelijkheid = 'zaakvertrouwelijk', ?string $titel = null, bool $withContent = true): Informatieobject
 {
     return new Informatieobject(
         uuid: $uuid,
@@ -80,7 +81,7 @@ function herhaalDocument(string $uuid, string $name, ?int $size = null, string $
         auteur: 'Test',
         versie: 1,
         bestandsnaam: $name,
-        inhoud: ZgwHttpFake::documentUrl($uuid).'/download',
+        inhoud: $withContent ? ZgwHttpFake::documentUrl($uuid).'/download' : null,
         beschrijving: '',
         informatieobjecttype: ZgwHttpFake::$baseUrl.'/catalogi/api/v1/informatieobjecttypen/1',
         formaat: 'application/pdf',
@@ -277,6 +278,31 @@ test('a failed download only leaves that one file out', function () {
     expect($values['veiligheidsplan_namen'])->toBe('Plan.pdf')
         ->and(array_values($values['bijlagen1_namen']))->toBe(['Polis.pdf'])
         ->and(nietOvergenomen($this))->toBe(['Tekening.pdf']);
+});
+
+test('a document without content only leaves that one file out, without an error to report', function () {
+    Exceptions::fake();
+    $this->downloads = [
+        'doc-plan' => ($this->pdf)('plan'),
+        'doc-polis' => ($this->pdf)('polis'),
+    ];
+    $zaak = herhaalBronzaak($this, $this->user, [
+        herhaalDocument('doc-plan', 'Plan.pdf', strlen($this->downloads['doc-plan'])),
+        herhaalDocument('doc-tekening', 'Tekening.pdf', withContent: false),
+        herhaalDocument('doc-polis', 'Polis.pdf', strlen($this->downloads['doc-polis'])),
+    ], [
+        ['document_uuid' => 'doc-plan', 'filename' => 'Plan.pdf', 'titel' => 'Plan.pdf', 'form_field' => 'veiligheidsplan', 'source' => 'form_upload'],
+        ['document_uuid' => 'doc-tekening', 'filename' => 'Tekening.pdf', 'titel' => 'Tekening.pdf', 'form_field' => 'bijlagen1', 'source' => 'form_upload'],
+        ['document_uuid' => 'doc-polis', 'filename' => 'Polis.pdf', 'titel' => 'Polis.pdf', 'form_field' => 'bijlagen1', 'source' => 'form_upload'],
+    ]);
+
+    $values = herhaal($this, $zaak);
+
+    expect($values['veiligheidsplan_namen'])->toBe('Plan.pdf')
+        ->and(array_values($values['bijlagen1_namen']))->toBe(['Polis.pdf'])
+        ->and(nietOvergenomen($this))->toBe(['Tekening.pdf']);
+    Exceptions::assertNothingReported();
+    Http::assertNotSent(fn (HttpRequest $request): bool => str_contains($request->url(), '/doc-tekening/'));
 });
 
 test('a size that differs from the recorded one, or a forbidden type, is not copied', function () {
