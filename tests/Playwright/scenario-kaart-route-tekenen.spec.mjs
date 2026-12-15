@@ -200,7 +200,7 @@ test('map: a route is drawn and finished with the buttons under the map', { tag:
 
     // A route that was just finished can be adjusted right away. Every
     // change is saved already, so the help text asks for no further step.
-    await expect(uitleg(page)).toHaveText('Je route is afgerond. Sleep een punt naar de goede plek, of haal het laatste punt weg met ‘Laatste punt verwijderen’.');
+    await expect(uitleg(page)).toHaveText('Uw route is afgerond. Sleep een punt naar de goede plek, of haal het laatste punt weg met ‘Laatste punt verwijderen’.');
     await expect(hoekpunten(kaart)).toHaveCount(3);
     await expect(knop(page, 'Nog een route tekenen')).toBeVisible();
     await expect(knop(page, 'Klaar met aanpassen')).toBeVisible();
@@ -421,7 +421,7 @@ test('map: routes survive a render of the form and a reload, and can be adjusted
     const naamVeld = page.locator(endsWithSelector('input', 'data.naamVanDeRoute')).first();
     await naamVeld.fill('Rondje door het park');
     await livewireRustig(page);
-    await expect(uitleg(page)).toContainText('Je route is afgerond');
+    await expect(uitleg(page)).toContainText('Uw route is afgerond');
     await expect(hoekpunten(kaart)).toHaveCount(3);
     await verwachtStateGelijkAanKaart(kaart, 1);
 

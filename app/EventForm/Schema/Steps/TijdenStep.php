@@ -63,10 +63,10 @@ final class TijdenStep
                     }
 
                     if ($state->get('isMelding') === true) {
-                        return '<p>Let op, gemeenten hanteren niet allemaal dezelfde indieningstermijn voor een melding. Check de exacte termijn bij je gemeente.</p>';
+                        return '<p>Let op, gemeenten hanteren niet allemaal dezelfde indieningstermijn voor een melding. Check de exacte termijn bij uw gemeente.</p>';
                     }
 
-                    return '<p>Let op, gemeenten hanteren niet allemaal dezelfde indieningstermijnen. Gemiddeld geldt minimaal 8 weken voor een klein A-evenement, 13 weken voor een middelgroot B-evenement en 23 weken voor een groot C-evenement. Check voor de exacte termijnen bij je gemeente.</p>';
+                    return '<p>Let op, gemeenten hanteren niet allemaal dezelfde indieningstermijnen. Gemiddeld geldt minimaal 8 weken voor een klein A-evenement, 13 weken voor een middelgroot B-evenement en 23 weken voor een groot C-evenement. Check voor de exacte termijnen bij uw gemeente.</p>';
                 }),
                 Grid::make(1)
                     ->schema([

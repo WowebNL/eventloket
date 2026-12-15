@@ -40,7 +40,7 @@ final class NaamVanHetEvenementStep
                     ->maxLength(10000)
                     ->belowContent([
                         Icon::make(Heroicon::InformationCircle),
-                        'Geef aan waar je evenement over gaat, wat het thema is, welke doelgroep je wilt aanspreken, waarom dit evenement interessant is om te bezoeken, wat eerdere ervaringen van bezoekers  zijn met dit evenement etc.',
+                        'Geef aan waar uw evenement over gaat, wat het thema is, welke doelgroep u wilt aanspreken, waarom dit evenement interessant is om te bezoeken, wat eerdere ervaringen van bezoekers  zijn met dit evenement etc.',
                     ])
                     ->hidden(function (Get $get, $livewire): bool {
                         $rule = $livewire->state()->isFieldHidden('geefEenKorteOmschrijvingVanHetEvenementWatIsDeNaamVanHetEvenementVergunning');

@@ -32,7 +32,7 @@ final class RisicoscanStep
             ->key(self::UUID)
             ->schema([
                 InfoText::info('content', function (FormState $state): string {
-                    $intro = '<p>We stellen u nu een aantal standaard-vragen om een inschatting te maken in welke risico-categorie je evenement valt. Dit kan A-laag, B-middelmatig of C-hoog zijn. De risico-categorie is een indicator voor de hulpdiensten Politie, Brandweer en GHOR om hun inzet te bepalen.</p>';
+                    $intro = '<p>We stellen u nu een aantal standaard-vragen om een inschatting te maken in welke risico-categorie uw evenement valt. Dit kan A-laag, B-middelmatig of C-hoog zijn. De risico-categorie is een indicator voor de hulpdiensten Politie, Brandweer en GHOR om hun inzet te bepalen.</p>';
 
                     // This step exists to determine a classification, so it
                     // lists the classification deadlines rather than the
@@ -64,7 +64,7 @@ final class RisicoscanStep
                     ->required()
                     ->belowContent([
                         Icon::make(Heroicon::InformationCircle),
-                        'Kies hier de optie waarvan je verwacht, dat er het grootste aantal bezoekers/deelnemers vandaan zal komen.',
+                        'Kies hier de optie waarvan u verwacht, dat er het grootste aantal bezoekers/deelnemers vandaan zal komen.',
                     ])
                     ->live(),
                 Radio::make('watIsDeBelangrijksteLeeftijdscategorieVanDeDoelgroep')
@@ -81,7 +81,7 @@ final class RisicoscanStep
                     ->required()
                     ->belowContent([
                         Icon::make(Heroicon::InformationCircle),
-                        'Kies hier de leeftijdscategorie waarvan je het grootste aantal bezoekers/deelnemers van verwacht.',
+                        'Kies hier de leeftijdscategorie waarvan u het grootste aantal bezoekers/deelnemers van verwacht.',
                     ])
                     ->live(),
                 Radio::make('isErSprakeVanZanwezigheidVanPolitiekeAandachtEnOfMediageniekheid')
@@ -93,7 +93,7 @@ final class RisicoscanStep
                     ->required()
                     ->belowContent([
                         Icon::make(Heroicon::InformationCircle),
-                        'Kies hier "Ja" als je denkt, dat je evenement veel aandacht gaat trekken van Radio/TV of bijv. radicale groeperingen als gevolg van de aard van het evenement.',
+                        'Kies hier "Ja" als u denkt, dat uw evenement veel aandacht gaat trekken van Radio/TV of bijv. radicale groeperingen als gevolg van de aard van het evenement.',
                     ])
                     ->live(),
                 Radio::make('isEenDeelVanDeDoelgroepVerminderdZelfredzaam')
@@ -262,7 +262,7 @@ final class RisicoscanStep
                     ->required()
                     ->belowContent([
                         Icon::make(Heroicon::InformationCircle),
-                        'Het is belangrijk om inzicht te hebben in de calamiteitenroute. Is de calamiteitenroute op dezelfde weg als die van de bezoekers (matig)? Is er een aparte calamiteitenroute middels een brede weg (redelijk). Of zijn er twee calamiteitenroutes afzonderlijk van bezoekers zodat je een eenrichtingsweg kunt instellen wat de doorvoer bevorderd (goed).',
+                        'Het is belangrijk om inzicht te hebben in de calamiteitenroute. Is de calamiteitenroute op dezelfde weg als die van de bezoekers (matig)? Is er een aparte calamiteitenroute middels een brede weg (redelijk). Of zijn er twee calamiteitenroutes afzonderlijk van bezoekers zodat u een eenrichtingsweg kunt instellen wat de doorvoer bevorderd (goed).',
                     ])
                     ->live(),
                 InfoText::info('risicoClassificatieContent', function (FormState $state): string {
