@@ -184,6 +184,22 @@ test('a file served from the private disk gets the policy for uploaded files', f
     'plain text, as a download' => ['notitie.txt', "plain words\n", 'attachment'],
 ]);
 
+test('an error page on a file route stays a page, under the policy for uploaded files', function () {
+    $path = 'security-headers-test/'.Str::ulid().'/notitie.txt';
+    Storage::disk('local')->put($path, "plain words\n");
+
+    try {
+        $url = Storage::disk('local')->temporaryUrl($path, now()->addMinutes(5));
+        $response = $this->get((string) preg_replace('/signature=[^&]+/', 'signature=wrong', $url));
+    } finally {
+        Storage::disk('local')->deleteDirectory(dirname($path));
+    }
+
+    $response->assertForbidden();
+    $response->assertHeader('Content-Security-Policy', SecurityHeaders::STORED_FILE_CSP);
+    expect((string) $response->headers->get('Content-Disposition'))->not->toContain('attachment');
+});
+
 test('a page keeps the page policy', function () {
     expect($this->get('/up')->headers->get('Content-Security-Policy'))
         ->not->toBe(SecurityHeaders::STORED_FILE_CSP)

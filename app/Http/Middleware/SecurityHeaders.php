@@ -48,7 +48,9 @@ class SecurityHeaders
 
         $response->headers->set('Content-Security-Policy', $servesStoredFile ? self::STORED_FILE_CSP : $this->buildCsp());
 
-        if ($servesStoredFile) {
+        // Only a file itself is offered as a download. An error page on these
+        // routes (an expired signature, a missing document) stays a page.
+        if ($servesStoredFile && $response->isSuccessful()) {
             $this->downloadUnlessInlineViewable($response);
         }
 

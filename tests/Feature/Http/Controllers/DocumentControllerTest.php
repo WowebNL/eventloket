@@ -317,3 +317,25 @@ test('an svg document stored earlier is still served, as a binary download', fun
         ->and($response->headers->get('Content-Disposition'))->toStartWith('attachment')
         ->toContain('tekening.svg');
 })->with(['view', 'download']);
+
+test('an unknown document gives a not found page, not a download', function () {
+    fakeZaakWithExtensionlessDocument('rapport.pdf', 'application/pdf');
+
+    $zaak = Zaak::factory()->create([
+        'zaaktype_id' => $this->zaaktype->id,
+        'organisation_id' => $this->organisation->id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/1',
+    ]);
+
+    $this->actingAs($this->organiser);
+
+    $response = $this->get(route('zaak.documents.view', [
+        'zaak' => $zaak->id,
+        'documentuuid' => 'unknown-document',
+        'type' => 'view',
+    ]));
+
+    $response->assertNotFound();
+    $response->assertHeader('Content-Security-Policy', SecurityHeaders::STORED_FILE_CSP);
+    expect((string) $response->headers->get('Content-Disposition'))->not->toContain('attachment');
+});
