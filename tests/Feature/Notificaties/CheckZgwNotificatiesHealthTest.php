@@ -228,7 +228,7 @@ it('reports a connection that never delivered while the shared webhook keeps acc
 
     Exceptions::assertReportedCount(1);
     Exceptions::assertReported(
-        fn (NotificatiesHealthException $e): bool => $e->getMessage() === '[main] Open Notificaties: geen enkele notificatie ontvangen sinds de registratie',
+        fn (NotificatiesHealthException $e): bool => $e->getMessage() === 'Open Notificaties: geen enkele notificatie ontvangen sinds de registratie',
     );
 });
 
@@ -242,7 +242,7 @@ it('reports a connection whose notifications stopped, with a message that stays 
     // No date in the message: the error tracker groups the daily reports of one
     // fault into one issue only while the message does not change.
     Exceptions::assertReported(
-        fn (NotificatiesHealthException $e): bool => $e->getMessage() === '[main] Open Notificaties: al langere tijd geen notificatie ontvangen'
+        fn (NotificatiesHealthException $e): bool => $e->getMessage() === 'Open Notificaties: al langere tijd geen notificatie ontvangen'
             && preg_match('/\d{4}-\d{2}-\d{2}/', $e->getMessage()) === 0,
     );
 });
@@ -263,7 +263,7 @@ it('gives the early signal for a write that got no notification back', function 
     $this->artisan('app:check-zgw-notificaties')->assertFailed();
 
     Exceptions::assertReported(
-        fn (NotificatiesHealthException $e): bool => $e->getMessage() === '[main] Open Notificaties: geen notificatie ontvangen na geslaagde schrijfacties van Eventloket',
+        fn (NotificatiesHealthException $e): bool => $e->getMessage() === 'Open Notificaties: geen notificatie ontvangen na geslaagde schrijfacties van Eventloket',
     );
 });
 
@@ -294,7 +294,7 @@ it('reports a failing silence check with a fixed message and the exception in th
     $this->artisan('app:check-zgw-notificaties')->assertFailed();
 
     Exceptions::assertReported(
-        fn (NotificatiesHealthException $e): bool => $e->getMessage() === '[main] Controle op ontvangen notificaties mislukt',
+        fn (NotificatiesHealthException $e): bool => $e->getMessage() === 'Controle op ontvangen notificaties mislukt',
     );
     Log::shouldHaveReceived('error')->withArgs(
         fn (string $message, array $context = []): bool => $message === '[main] Controle op ontvangen notificaties mislukt'

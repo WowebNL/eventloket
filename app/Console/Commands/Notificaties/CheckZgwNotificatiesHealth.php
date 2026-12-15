@@ -16,7 +16,10 @@ use App\Services\Notificaties\WebhookIngressStatus;
 use App\Services\Zgw\ZgwConnectionResolver;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Sentry\State\Scope;
 use Throwable;
+
+use function Sentry\withScope;
 
 /**
  * Asks, on a schedule, whether incoming notifications can still reach us, and
@@ -44,6 +47,16 @@ use Throwable;
  */
 class CheckZgwNotificatiesHealth extends Command
 {
+    /**
+     * First element of the error-tracker fingerprint of every silence report.
+     */
+    public const SILENCE_FINGERPRINT = 'zgw-notificaties-silence';
+
+    /**
+     * Fingerprint key of the report that the silence check itself failed.
+     */
+    public const SILENCE_CHECK_FAILED = 'check_failed';
+
     protected $signature = 'app:check-zgw-notificaties
         {--connection= : Beperk tot één connectie (bijv. main of gemeente_5)}';
 
@@ -155,8 +168,10 @@ class CheckZgwNotificatiesHealth extends Command
             // The exception text stays out of the message: for a query error it
             // holds the SQL with its timestamps, which would leak schema detail
             // and open a new issue every day.
-            $this->reportProblem(
-                "[{$connectionName}] Controle op ontvangen notificaties mislukt",
+            $this->reportSilence(
+                $connectionName,
+                self::SILENCE_CHECK_FAILED,
+                'Controle op ontvangen notificaties mislukt',
                 [
                     'connection' => $connectionName,
                     'exception_class' => $exception::class,
@@ -182,8 +197,10 @@ class CheckZgwNotificatiesHealth extends Command
             return 0;
         }
 
-        $this->reportProblem(
-            "[{$connectionName}] Open Notificaties: {$result->status->description()}",
+        $this->reportSilence(
+            $connectionName,
+            $result->status->key(),
+            "Open Notificaties: {$result->status->description()}",
             array_filter([
                 'connection' => $connectionName,
                 'status' => $result->status->key(),
@@ -252,5 +269,33 @@ class CheckZgwNotificatiesHealth extends Command
         report(new NotificatiesHealthException($message));
 
         $this->warn($message);
+    }
+
+    /**
+     * Surface one finding of the silence check, as its own issue in the error
+     * tracker per connection and status.
+     *
+     * The tracker groups an exception by its stack trace by default, and every
+     * report leaves from the same line here, so without a fingerprint each
+     * silent connection would disappear into one shared issue. The fingerprint
+     * names the status and the connection; the message stays the same for every
+     * connection, and the connection travels as a tag and in the context. The
+     * scope only lives for this one report.
+     *
+     * @param  array<string, string>  $context
+     */
+    private function reportSilence(string $connectionName, string $statusKey, string $message, array $context): void
+    {
+        Log::error("[{$connectionName}] {$message}", $context);
+
+        withScope(function (Scope $scope) use ($connectionName, $statusKey, $message, $context): void {
+            $scope->setFingerprint([self::SILENCE_FINGERPRINT, $statusKey, $connectionName]);
+            $scope->setTag('zgw_connection', $connectionName);
+            $scope->setContext('zgw_notificaties', $context);
+
+            report(new NotificatiesHealthException($message));
+        });
+
+        $this->warn("[{$connectionName}] {$message}");
     }
 }
