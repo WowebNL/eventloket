@@ -3,12 +3,14 @@
 use App\Enums\DocumentVertrouwelijkheden;
 use App\Enums\OrganisationRole;
 use App\Enums\Role;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Models\Zaak;
 use App\Models\Zaaktype;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Tests\Fakes\ZgwHttpFake;
 
 beforeEach(function () {
@@ -249,3 +251,69 @@ test('an untrusted or empty formaat is served as octet-stream without inventing 
         ->toContain('Vergunningaanvraag')
         ->not->toContain('Vergunningaanvraag.');
 });
+
+/**
+ * Opens the single document of a fresh zaak the way "Bekijken" or the
+ * download button does.
+ */
+function openSingleDocument(string $bestandsnaam, string $formaat, string $type): TestResponse
+{
+    fakeZaakWithExtensionlessDocument($bestandsnaam, $formaat);
+
+    $zaak = Zaak::factory()->create([
+        'zaaktype_id' => test()->zaaktype->id,
+        'organisation_id' => test()->organisation->id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/1',
+    ]);
+
+    test()->actingAs(test()->organiser);
+
+    return test()->get(route('zaak.documents.view', [
+        'zaak' => $zaak->id,
+        'documentuuid' => 'no-ext',
+        'type' => $type,
+    ]));
+}
+
+test('a document response carries the policy for uploaded files instead of the page policy', function (string $type) {
+    $response = openSingleDocument('rapport.pdf', 'application/pdf', $type);
+
+    $response->assertOk();
+    $response->assertHeader('X-Content-Type-Options', 'nosniff');
+    $response->assertHeader('Content-Security-Policy', SecurityHeaders::STORED_FILE_CSP);
+    expect($response->headers->get('Content-Security-Policy'))
+        ->toContain('sandbox')
+        ->toContain("default-src 'none'")
+        ->not->toContain('script-src');
+})->with(['view', 'download']);
+
+test('viewing a pdf or a raster image opens it inline', function (string $bestandsnaam, string $formaat) {
+    $response = openSingleDocument($bestandsnaam, $formaat, 'view');
+
+    $response->assertOk();
+    expect($response->headers->get('Content-Type'))->toContain($formaat)
+        ->and($response->headers->get('Content-Disposition'))->toStartWith('inline');
+})->with([
+    'pdf' => ['rapport.pdf', 'application/pdf'],
+    'png' => ['foto.png', 'image/png'],
+    'jpeg' => ['foto.jpg', 'image/jpeg'],
+]);
+
+test('viewing any other allowed type offers it as a download', function () {
+    $response = openSingleDocument('notitie.txt', 'text/plain', 'view');
+
+    $response->assertOk();
+    expect($response->headers->get('Content-Type'))->toContain('text/plain')
+        ->and($response->headers->get('Content-Disposition'))->toStartWith('attachment')
+        ->toContain('notitie.txt');
+});
+
+test('an svg document stored earlier is still served, as a binary download', function (string $type) {
+    $response = openSingleDocument('tekening.svg', 'image/svg+xml', $type);
+
+    $response->assertOk();
+    $response->assertHeader('Content-Security-Policy', SecurityHeaders::STORED_FILE_CSP);
+    expect($response->headers->get('Content-Type'))->toBe('application/octet-stream')
+        ->and($response->headers->get('Content-Disposition'))->toStartWith('attachment')
+        ->toContain('tekening.svg');
+})->with(['view', 'download']);
