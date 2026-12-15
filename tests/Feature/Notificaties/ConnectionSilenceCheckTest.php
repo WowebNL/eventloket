@@ -84,6 +84,26 @@ it('starts a new measuring period on a registration', function () {
     expect(silenceStatus($abonnement))->toBe(ConnectionSilenceStatus::Healthy);
 });
 
+it('judges a re-registered connection from its registration, not from an old last notification', function () {
+    // Repaired by registering it again two days ago, after a long silence: the
+    // stamp from the previous period must not keep it reported.
+    $abonnement = silenceAbonnement([
+        'registered_at' => now()->subDays(2),
+        'last_notification_at' => now()->subDays(10),
+    ]);
+
+    expect(silenceStatus($abonnement))->toBe(ConnectionSilenceStatus::Healthy);
+});
+
+it('reports a re-registered connection that has not delivered since, once the period passes the threshold', function () {
+    $abonnement = silenceAbonnement([
+        'registered_at' => now()->subDays(8),
+        'last_notification_at' => now()->subDays(10),
+    ]);
+
+    expect(silenceStatus($abonnement))->toBe(ConnectionSilenceStatus::NeverDelivered);
+});
+
 it('reports a connection whose last notification is older than the threshold', function () {
     $abonnement = silenceAbonnement(['last_notification_at' => now()->subDays(8)]);
 

@@ -62,11 +62,18 @@ class ConnectionSilenceCheck
 
         $silenceCutoff = now()->subDays(self::silenceDays());
 
-        if ($lastNotificationAt === null && $measuredSince !== null && $measuredSince->lt($silenceCutoff)) {
-            return new ConnectionSilenceResult(ConnectionSilenceStatus::NeverDelivered, null, $measuredSince);
-        }
+        // A stamp from before the current measuring period belongs to the
+        // previous registration. A connection registered again after a stretch
+        // of silence starts over: it is judged as one that has not delivered yet
+        // in this period, not as one that has been silent all along.
+        $deliveredInPeriod = $lastNotificationAt !== null
+            && ($measuredSince === null || $lastNotificationAt->gte($measuredSince));
 
-        if ($lastNotificationAt !== null && $lastNotificationAt->lt($silenceCutoff)) {
+        if (! $deliveredInPeriod) {
+            if ($measuredSince !== null && $measuredSince->lt($silenceCutoff)) {
+                return new ConnectionSilenceResult(ConnectionSilenceStatus::NeverDelivered, $lastNotificationAt, $measuredSince);
+            }
+        } elseif ($lastNotificationAt !== null && $lastNotificationAt->lt($silenceCutoff)) {
             return new ConnectionSilenceResult(ConnectionSilenceStatus::Silent, $lastNotificationAt, $measuredSince);
         }
 
