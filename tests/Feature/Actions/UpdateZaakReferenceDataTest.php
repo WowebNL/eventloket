@@ -19,6 +19,7 @@ use App\Models\Zaaktype;
 use App\ValueObjects\ModelAttributes\ZaakReferenceData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\Fakes\ZgwHttpFake;
 
@@ -271,4 +272,89 @@ test('a text eigenschap that happens to look like a wire date is left alone', fu
     UpdateZaakReferenceData::handle($zaak);
 
     expect($zaak->refresh()->reference_data->intern_zaaknummer)->toBe('20261003140000');
+});
+
+/*
+ * Not every Zaken API honours the nested expand of the resultaat. A zaak that
+ * has a resultaat must still come out of the sync as closed, so whatever the
+ * expand left out is fetched on its own.
+ */
+test('a resultaat whose resultaattype is missing from the expand still closes the zaak', function () {
+    $base = ZgwHttpFake::$baseUrl;
+
+    ZgwHttpFake::fakeSingleZaak('1', [
+        'resultaat' => $base.'/zaken/api/v1/resultaten/1',
+        '_expand' => [
+            'status' => ['_expand' => ['statustype' => ['url' => $base.'/catalogi/api/v1/statustypen/3', 'omschrijving' => 'Afgehandeld']]],
+            'resultaat' => [
+                'url' => $base.'/zaken/api/v1/resultaten/1',
+                'resultaattype' => $base.'/catalogi/api/v1/resultaattypen/1',
+            ],
+        ],
+    ]);
+    Http::fake([
+        $base.'/catalogi/api/v1/resultaattypen/1' => Http::response([
+            'url' => $base.'/catalogi/api/v1/resultaattypen/1',
+            'omschrijving' => 'Vergunning verleend',
+        ], 200),
+    ]);
+
+    $zaak = Zaak::factory()->create([
+        'zaaktype_id' => $this->zaaktype->id,
+        'zgw_zaak_url' => $base.'/zaken/api/v1/zaken/1',
+    ]);
+
+    UpdateZaakReferenceData::handle($zaak);
+
+    $zaak->refresh();
+
+    expect($zaak->isClosed())->toBeTrue()
+        ->and($zaak->reference_data->resultaat)->toBe('Vergunning verleend')
+        ->and($zaak->reference_data->resultaattype_url)->toBe($base.'/catalogi/api/v1/resultaattypen/1');
+});
+
+test('a resultaat left out of the expand altogether is fetched from the zaak', function () {
+    $base = ZgwHttpFake::$baseUrl;
+
+    ZgwHttpFake::fakeSingleZaak('1', [
+        'resultaat' => $base.'/zaken/api/v1/resultaten/1',
+        '_expand' => [
+            'status' => ['_expand' => ['statustype' => ['url' => $base.'/catalogi/api/v1/statustypen/3', 'omschrijving' => 'Afgehandeld']]],
+        ],
+    ]);
+    Http::fake([
+        $base.'/zaken/api/v1/resultaten/1' => Http::response([
+            'url' => $base.'/zaken/api/v1/resultaten/1',
+            'zaak' => $base.'/zaken/api/v1/zaken/1',
+            'resultaattype' => $base.'/catalogi/api/v1/resultaattypen/2',
+        ], 200),
+        $base.'/catalogi/api/v1/resultaattypen/2' => Http::response([
+            'url' => $base.'/catalogi/api/v1/resultaattypen/2',
+            'omschrijving' => 'Ingetrokken',
+        ], 200),
+    ]);
+
+    $zaak = Zaak::factory()->create([
+        'zaaktype_id' => $this->zaaktype->id,
+        'zgw_zaak_url' => $base.'/zaken/api/v1/zaken/1',
+    ]);
+
+    UpdateZaakReferenceData::handle($zaak);
+
+    expect($zaak->refresh()->reference_data->resultaat)->toBe('Ingetrokken')
+        ->and($zaak->reference_data->resultaattype_url)->toBe($base.'/catalogi/api/v1/resultaattypen/2');
+});
+
+test('a zaak without a resultaat costs no extra request', function () {
+    fakeZaakWithEigenschappen([]);
+
+    $zaak = Zaak::factory()->create([
+        'zaaktype_id' => $this->zaaktype->id,
+        'zgw_zaak_url' => ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaken/1',
+    ]);
+
+    UpdateZaakReferenceData::handle($zaak);
+
+    expect($zaak->refresh()->isClosed())->toBeFalse();
+    Http::assertSentCount(1);
 });

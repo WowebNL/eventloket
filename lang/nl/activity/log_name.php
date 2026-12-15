@@ -6,4 +6,5 @@ return [
     'views' => 'Bekijk',
     'notifications' => 'Notificaties',
     'document' => 'Documenttoegang',
+    'zgw-resync' => 'Opnieuw ingelezen uit het zaaksysteem',
 ];
