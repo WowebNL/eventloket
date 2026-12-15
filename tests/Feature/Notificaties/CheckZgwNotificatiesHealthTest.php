@@ -233,7 +233,7 @@ it('reports a connection that never delivered while the shared webhook keeps acc
 });
 
 it('reports a connection whose notifications stopped, with a message that stays the same every day', function () {
-    registeredAbonnement(['last_notification_at' => now()->subDays(8)]);
+    registeredAbonnement(['registered_at' => now()->subDays(30), 'last_notification_at' => now()->subDays(8)]);
     fakeNotificatiesRemote();
     ingressStillAccepting();
 
