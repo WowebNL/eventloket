@@ -75,13 +75,18 @@ class DocumentController extends Controller
             ])
             ->log(__('activity/event.'.$event));
 
-        $dispositionType = $type === 'download' ? HeaderUtils::DISPOSITION_ATTACHMENT : HeaderUtils::DISPOSITION_INLINE;
-
         // Only trust the stored MIME type when it is on the upload allowlist;
         // anything else is served as a generic binary so disallowed content can
         // never be rendered under a permissive Content-Type.
         $mimeIsTrusted = DocumentUploadType::storedMimeTypeIsAllowed($document->formaat);
         $contentType = $mimeIsTrusted ? $document->formaat : 'application/octet-stream';
+
+        // Viewing opens a PDF or a raster image in the browser; every other
+        // type is a download. The response carries the stored file policy of
+        // the SecurityHeaders middleware on top of this.
+        $dispositionType = $type !== 'download' && DocumentUploadType::isInlineViewable($contentType)
+            ? HeaderUtils::DISPOSITION_INLINE
+            : HeaderUtils::DISPOSITION_ATTACHMENT;
 
         // Existing documents may have been stored without a file extension in
         // their bestandsnaam, which makes them impossible to open after download.

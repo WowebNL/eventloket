@@ -2,6 +2,7 @@
 
 namespace App\Support\Uploads;
 
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -13,6 +14,56 @@ final class DocumentUploadType
      * The directory the document upload fields store their files in.
      */
     public const STORED_UPLOAD_DIRECTORY = 'documents';
+
+    /**
+     * The only types a stored document may be shown as in the browser. Every
+     * other type is served as a download.
+     *
+     * @var list<string>
+     */
+    public const INLINE_VIEWABLE_MIME_TYPES = [
+        'application/pdf',
+        'image/png',
+        'image/jpeg',
+        'image/gif',
+        'image/webp',
+    ];
+
+    /**
+     * Allowlisted types whose files are plain text. Content detection reports
+     * such files as generic text when it knows no signature for the format
+     * (CSV, ASCII DXF) or as plain JSON (GeoJSON), so that detection fits an
+     * extension that stands for one of these types.
+     *
+     * @var list<string>
+     */
+    private const TEXT_BASED_MIME_TYPES = [
+        'text/plain',
+        'text/csv',
+        'application/json',
+        'application/geo+json',
+        'application/gpx+xml',
+        'application/vnd.google-earth.kml+xml',
+        'image/vnd.dxf',
+        'application/dxf',
+        'application/x-dxf',
+    ];
+
+    /**
+     * Generic types that content detection gives for text it cannot name more
+     * precisely.
+     *
+     * @var list<string>
+     */
+    private const JSON_MIME_TYPES = [
+        'application/json',
+        'application/geo+json',
+    ];
+
+    private const GENERIC_TEXT_DETECTIONS = [
+        'text/plain',
+        'application/json',
+    ];
 
     /**
      * MIME types that should never be accepted as document uploads.
@@ -90,6 +141,22 @@ final class DocumentUploadType
         return [
             'application/*',
             'text/*',
+            'image/*',
+        ];
+    }
+
+    /**
+     * Types that a browser treats as an active document (markup that can run
+     * script), so they are never accepted as uploads, whatever the extension.
+     *
+     * @return array<int, string>
+     */
+    public static function disallowedActiveContentMimeTypes(): array
+    {
+        return [
+            'image/svg+xml',
+            'text/html',
+            'application/xhtml+xml',
         ];
     }
 
@@ -111,6 +178,12 @@ final class DocumentUploadType
                 throw new \LogicException("Unsafe upload configuration: executable MIME type [{$mime}] is not allowed in app.document_file_types.");
             }
         }
+
+        foreach (self::disallowedActiveContentMimeTypes() as $mime) {
+            if (in_array($mime, $allowedMimeTypes, true)) {
+                throw new \LogicException("Unsafe upload configuration: active content MIME type [{$mime}] is not allowed in app.document_file_types.");
+            }
+        }
     }
 
     /**
@@ -126,30 +199,28 @@ final class DocumentUploadType
         // with a safe MIME type, and lets us accept GPX (an XML dialect that is
         // commonly detected as the deliberately-not-allowlisted text/xml)
         // without opening up arbitrary XML.
-        if (in_array($extension, ['eml', 'emlx', 'msg', 'gpx'], true)) {
-            return match ($extension) {
-                'eml', 'emlx' => self::looksLikeRfc822Email($file),
-                'msg' => self::looksLikeOutlookMsg($file),
-                'gpx' => self::looksLikeGpx((string) $file->getRealPath()),
-            };
+        $formatCheck = self::formatContentCheck($extension, (string) $file->getRealPath());
+
+        if ($formatCheck !== null) {
+            return $formatCheck;
         }
 
         $mimeType = $file->getMimeType();
 
-        if (is_string($mimeType) && self::mimeTypeIsAllowed($mimeType, $allowedMimeTypes)) {
-            return true;
+        if (! is_string($mimeType) || ! self::mimeTypeIsAllowed($mimeType, $allowedMimeTypes)) {
+            return false;
         }
 
-        return false;
+        return self::contentFitsExtension((string) $file->getRealPath(), $extension, $allowedMimeTypes);
     }
 
     /**
-     * Valideer een reeds opgeslagen bestand op basis van z'n MIME-type
-     * (zoals door de disk gedetecteerd) tegen de geconfigureerde allowlist.
+     * Validate the MIME type of an already stored file (as detected by the
+     * disk) against the configured allowlist.
      *
-     * Bedoeld voor flows die geen `UploadedFile` meer hebben — zoals een
-     * queue-job die een eerder opgeslagen bijlage naar OpenZaak uploadt en
-     * de upload-validatie niet via de form-request heeft zien langskomen.
+     * Meant for flows that no longer have an `UploadedFile`, such as a queued
+     * job that sends a stored attachment to the Documenten API and never saw
+     * the upload validation of a form request.
      */
     public static function storedMimeTypeIsAllowed(string $mimeType): bool
     {
@@ -162,11 +233,12 @@ final class DocumentUploadType
     /**
      * Content-aware allowlist check for files that already live on disk.
      *
-     * Mirrors {@see isAllowed()} for extensions whose safety cannot be
-     * established from a MIME type alone. GPX is XML and is commonly detected
-     * as text/xml, which we deliberately keep off the allowlist; we therefore
-     * confirm the actual bytes are GPX. Every other extension falls back to the
-     * MIME allowlist, so existing behaviour is unchanged.
+     * Mirrors {@see isAllowed()}: e-mail (eml, emlx, msg) and GPX get the
+     * same content check as at upload (see {@see formatContentCheck()}), so a
+     * file accepted at upload is accepted here as well. Every other file needs a detected MIME
+     * type on the allowlist, and content that fits the extension of the
+     * original name (or of the stored path when the name has none), just like
+     * at upload.
      *
      * @param  string  $absolutePath  Absolute filesystem path to the stored file.
      * @param  string  $detectedMimeType  MIME type as detected by the storage disk.
@@ -179,11 +251,179 @@ final class DocumentUploadType
             $extension = strtolower(pathinfo($absolutePath, PATHINFO_EXTENSION));
         }
 
-        if ($extension === 'gpx') {
-            return self::looksLikeGpx($absolutePath);
+        $formatCheck = self::formatContentCheck($extension, $absolutePath);
+
+        if ($formatCheck !== null) {
+            return $formatCheck;
         }
 
-        return self::storedMimeTypeIsAllowed($detectedMimeType);
+        if (! self::storedMimeTypeIsAllowed($detectedMimeType)) {
+            return false;
+        }
+
+        // The disk falls back to the extension when it finds generic text, so
+        // its answer alone does not show what the bytes are.
+        return self::contentFitsExtension($absolutePath, $extension, array_values((array) config('app.document_file_types', [])));
+    }
+
+    /**
+     * {@see storedFileIsAllowed()} for a file on a storage disk (the default
+     * disk when none is named), with the MIME type as that disk detects it.
+     */
+    public static function storedUploadIsAllowed(string $path, ?string $originalFileName = null, ?string $diskName = null): bool
+    {
+        /** @var FilesystemAdapter $disk */
+        $disk = Storage::disk($diskName);
+
+        return self::storedFileIsAllowed($disk->path($path), (string) $disk->mimeType($path), $originalFileName);
+    }
+
+    /**
+     * The second check on a stored upload before it is sent anywhere: a file
+     * that is not allowed is removed and reported as a validation error on
+     * the upload field.
+     *
+     * @throws ValidationException
+     */
+    public static function ensureStoredUploadIsAllowed(string $path, ?string $originalFileName, string $errorKey): void
+    {
+        if (self::storedUploadIsAllowed($path, $originalFileName)) {
+            return;
+        }
+
+        Storage::delete($path);
+
+        throw ValidationException::withMessages([
+            $errorKey => __('Bestandstype niet toegestaan.'),
+        ]);
+    }
+
+    /**
+     * Whether a stored document may be shown in the browser rather than
+     * downloaded.
+     */
+    public static function isInlineViewable(string $mimeType): bool
+    {
+        $mimeType = strtolower(trim(explode(';', $mimeType, 2)[0]));
+
+        return in_array($mimeType, self::INLINE_VIEWABLE_MIME_TYPES, true);
+    }
+
+    /**
+     * Whether the bytes of a file are of an allowlisted type that its
+     * extension stands for.
+     *
+     * The type comes from the content, as at upload, never from the name. A
+     * file without an extension has no name to contradict its content, so
+     * only the allowlist applies to it.
+     *
+     * @param  array<int, string>  $allowedMimeTypes
+     */
+    private static function contentFitsExtension(string $absolutePath, string $extension, array $allowedMimeTypes): bool
+    {
+        $contentType = self::detectContentType($absolutePath);
+
+        if ($contentType === null || ! self::mimeTypeIsAllowed($contentType, $allowedMimeTypes)) {
+            return false;
+        }
+
+        $extension = strtolower($extension);
+        $extensionTypes = $extension === '' ? [] : self::mimeTypesForExtension($extension);
+
+        if ($extension !== '') {
+            $fits = in_array($contentType, $extensionTypes, true)
+                || (in_array($contentType, self::GENERIC_TEXT_DETECTIONS, true)
+                    && array_intersect($extensionTypes, self::TEXT_BASED_MIME_TYPES) !== []);
+
+            if (! $fits) {
+                return false;
+            }
+        }
+
+        // Text passes under a text name, so markup that content detection
+        // does not name as such has to be refused by looking at it. JSON is
+        // left alone: no browser renders it as a document, and GeoJSON from
+        // GIS software often carries HTML in its properties.
+        $isJson = in_array($contentType, self::JSON_MIME_TYPES, true)
+            || array_intersect($extensionTypes, self::JSON_MIME_TYPES) !== [];
+
+        return $isJson || ! (self::isTextContentType($contentType) && self::containsMarkup($absolutePath));
+    }
+
+    private static function isTextContentType(string $contentType): bool
+    {
+        return str_starts_with($contentType, 'text/')
+            || $contentType === 'application/xml'
+            || in_array($contentType, self::TEXT_BASED_MIME_TYPES, true);
+    }
+
+    /**
+     * Whether the leading bytes of a text file hold markup a browser could
+     * render as a document: an SVG, HTML or XHTML element or namespace, a
+     * script element, a style sheet instruction or an entity declaration.
+     *
+     * The bytes are searched as a whole, so a comment, a byte order mark or
+     * whitespace in front of the markup does not hide it. UTF-16 text with a
+     * byte order mark is read as UTF-8 first.
+     */
+    private static function containsMarkup(string $path): bool
+    {
+        $handle = $path === '' ? false : @fopen($path, 'rb');
+
+        if ($handle === false) {
+            return false;
+        }
+
+        $head = @fread($handle, 16384);
+        @fclose($handle);
+
+        if (! is_string($head) || $head === '') {
+            return false;
+        }
+
+        if (str_starts_with($head, "\xFF\xFE") || str_starts_with($head, "\xFE\xFF")) {
+            $converted = @mb_convert_encoding(substr($head, 2), 'UTF-8', str_starts_with($head, "\xFF\xFE") ? 'UTF-16LE' : 'UTF-16BE');
+            $head = is_string($converted) ? $converted : $head;
+        }
+
+        return preg_match(
+            '~<(?:[a-z0-9_.-]+:)?(?:svg|html|script)\b|<\?xml-stylesheet\b|<!ENTITY\b|<!DOCTYPE\s+(?:html|svg)\b|www\.w3\.org/(?:2000/svg|1999/xhtml)~i',
+            $head,
+        ) === 1;
+    }
+
+    private static function detectContentType(string $absolutePath): ?string
+    {
+        if ($absolutePath === '' || ! is_file($absolutePath)) {
+            return null;
+        }
+
+        try {
+            $type = MimeTypes::getDefault()->guessMimeType($absolutePath);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return is_string($type) && $type !== '' ? strtolower($type) : null;
+    }
+
+    /**
+     * The MIME types an extension stands for: the application's own mapping
+     * plus the standard ones.
+     *
+     * @return list<string>
+     */
+    private static function mimeTypesForExtension(string $extension): array
+    {
+        $types = MimeTypes::getDefault()->getMimeTypes($extension);
+
+        $map = config('app.document_mime_type_mappings', []);
+
+        if (is_array($map) && is_string($map[$extension] ?? null)) {
+            $types[] = $map[$extension];
+        }
+
+        return array_values(array_unique(array_map('strtolower', $types)));
     }
 
     /**
@@ -333,6 +573,25 @@ final class DocumentUploadType
     }
 
     /**
+     * The content check for formats whose safety cannot be established from
+     * a detected MIME type alone, or null for any other extension.
+     *
+     * E-mail is plain text that libmagic only recognises by some first header
+     * lines, and GPX is XML that is commonly detected as the deliberately
+     * not allowlisted text/xml. For these the bytes are checked directly,
+     * regardless of the detected type, at upload and on a stored file alike.
+     */
+    private static function formatContentCheck(string $extension, string $path): ?bool
+    {
+        return match ($extension) {
+            'eml', 'emlx' => self::looksLikeRfc822Email($path),
+            'msg' => self::looksLikeOutlookMsg($path),
+            'gpx' => self::looksLikeGpx($path),
+            default => null,
+        };
+    }
+
+    /**
      * Confirms that a file is a genuine GPX document by inspecting its leading
      * bytes.
      *
@@ -400,11 +659,9 @@ final class DocumentUploadType
             && preg_match('#https?://www\.topografix\.com/GPX#i', $head) === 1;
     }
 
-    private static function looksLikeRfc822Email(UploadedFile $file): bool
+    private static function looksLikeRfc822Email(string $path): bool
     {
-        $path = $file->getRealPath();
-
-        if (! is_string($path) || $path === '') {
+        if ($path === '') {
             return false;
         }
 
@@ -431,11 +688,9 @@ final class DocumentUploadType
         return (bool) preg_match('/\r?\n(?:from|to|cc|bcc|subject|date|message-id|mime-version):/i', "\n".$head);
     }
 
-    private static function looksLikeOutlookMsg(UploadedFile $file): bool
+    private static function looksLikeOutlookMsg(string $path): bool
     {
-        $path = $file->getRealPath();
-
-        if (! is_string($path) || $path === '') {
+        if ($path === '') {
             return false;
         }
 

@@ -88,7 +88,7 @@ test('a new attachment prefills the title with the original file name without it
         ->mountAction('attach')
         ->fillForm([
             'type' => 'new',
-            'file' => UploadedFile::fake()->create('Site plan - version 2.pdf', 12, 'application/pdf'),
+            'file' => UploadedFile::fake()->createWithContent('Site plan - version 2.pdf', "%PDF-1.4\n"),
         ])
         ->assertActionDataSet(['titel' => 'Site plan - version 2']);
 })->with(['organiser', 'reviewer']);
@@ -103,7 +103,7 @@ test('a new attachment keeps a title the user already entered', function (string
             'titel' => 'My own title',
         ])
         ->fillForm([
-            'file' => UploadedFile::fake()->create('Site plan - version 2.pdf', 12, 'application/pdf'),
+            'file' => UploadedFile::fake()->createWithContent('Site plan - version 2.pdf', "%PDF-1.4\n"),
         ])
         ->assertActionDataSet(['titel' => 'My own title']);
 })->with(['organiser', 'reviewer']);

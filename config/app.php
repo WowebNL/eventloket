@@ -151,8 +151,12 @@ return [
     ],
     'document_file_types' => env('APP_DOCUMENT_FILE_TYPES', [
 
-        // Images
-        'image/*',
+        // Raster images. Listed one by one: a wildcard would also admit
+        // image types that are documents in their own right (SVG).
+        'image/png',
+        'image/jpeg',
+        'image/gif',
+        'image/webp',
 
         // PDF & text
         'application/pdf',
@@ -190,6 +194,7 @@ return [
         'application/x-acad',
         'application/x-dwg',
         'image/vnd.dwg',                         // DWG (sometimes reported as image/*)
+        'image/vnd.dxf',                         // .dxf (the type registered for the extension)
         'application/dxf',                       // .dxf
         'application/x-dxf',
         'model/vnd.dwf',                         // .dwf

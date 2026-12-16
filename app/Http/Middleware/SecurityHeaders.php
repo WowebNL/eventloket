@@ -6,12 +6,36 @@ namespace App\Http\Middleware;
 
 use App\Services\LocatieserverService;
 use App\Support\Maps\Basemap;
+use App\Support\Uploads\DocumentUploadType;
 use Closure;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeaders
 {
+    /**
+     * Routes whose responses carry the bytes of a stored, user-supplied file:
+     * zaak documents and attachments, the document ZIP, files on the private
+     * disk behind a signed URL, and upload previews.
+     *
+     * @var list<string>
+     */
+    public const STORED_FILE_ROUTES = [
+        'zaak.documents.view',
+        'zaak.documents.zip',
+        'storage.local',
+        'livewire.preview-file',
+    ];
+
+    /**
+     * Policy for a stored file: it loads nothing, and the sandbox gives it an
+     * opaque origin without script, so even a file opened directly never runs
+     * under the origin of the application. Inline styles stay allowed for the
+     * page a browser builds around an image or a text file.
+     */
+    public const STORED_FILE_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox";
+
     public function handle(Request $request, Closure $next): Response
     {
         if (! in_array(config('app.env'), ['local', 'testing']) && ! $request->secure()) {
@@ -20,7 +44,16 @@ class SecurityHeaders
 
         $response = $next($request);
 
-        $response->headers->set('Content-Security-Policy', $this->buildCsp());
+        $servesStoredFile = in_array($request->route()?->getName(), self::STORED_FILE_ROUTES, true);
+
+        $response->headers->set('Content-Security-Policy', $servesStoredFile ? self::STORED_FILE_CSP : $this->buildCsp());
+
+        // Only a file itself is offered as a download. An error page on these
+        // routes (an expired signature, a missing document) stays a page.
+        if ($servesStoredFile && $response->isSuccessful()) {
+            $this->downloadUnlessInlineViewable($response);
+        }
+
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -34,6 +67,27 @@ class SecurityHeaders
         }
 
         return $response;
+    }
+
+    /**
+     * A stored file is only shown in the browser when it is a PDF or a raster
+     * image; anything else is offered as a download, also when the route
+     * asked for inline display.
+     */
+    private function downloadUnlessInlineViewable(Response $response): void
+    {
+        if (DocumentUploadType::isInlineViewable((string) $response->headers->get('Content-Type', ''))) {
+            return;
+        }
+
+        $disposition = (string) $response->headers->get('Content-Disposition', '');
+        $parameters = '';
+
+        if (preg_match('/^\s*(?:inline|attachment)\s*(;.*)?$/is', $disposition, $match) === 1) {
+            $parameters = $match[1] ?? '';
+        }
+
+        $response->headers->set('Content-Disposition', HeaderUtils::DISPOSITION_ATTACHMENT.$parameters);
     }
 
     private function buildCsp(): string
