@@ -325,18 +325,62 @@ final class DocumentUploadType
 
         $extension = strtolower($extension);
 
-        if ($extension === '') {
-            return true;
+        if ($extension !== '') {
+            $extensionTypes = self::mimeTypesForExtension($extension);
+
+            $fits = in_array($contentType, $extensionTypes, true)
+                || (in_array($contentType, self::GENERIC_TEXT_DETECTIONS, true)
+                    && array_intersect($extensionTypes, self::TEXT_BASED_MIME_TYPES) !== []);
+
+            if (! $fits) {
+                return false;
+            }
         }
 
-        $extensionTypes = self::mimeTypesForExtension($extension);
+        // Text passes under a text name, so markup that content detection
+        // does not name as such has to be refused by looking at it.
+        return ! (self::isTextContentType($contentType) && self::containsMarkup($absolutePath));
+    }
 
-        if (in_array($contentType, $extensionTypes, true)) {
-            return true;
+    private static function isTextContentType(string $contentType): bool
+    {
+        return str_starts_with($contentType, 'text/')
+            || in_array($contentType, self::TEXT_BASED_MIME_TYPES, true);
+    }
+
+    /**
+     * Whether the leading bytes of a text file hold markup a browser could
+     * render as a document: an SVG, HTML or XHTML element or namespace, a
+     * script element, a style sheet instruction or an entity declaration.
+     *
+     * The bytes are searched as a whole, so a comment, a byte order mark or
+     * whitespace in front of the markup does not hide it. UTF-16 text with a
+     * byte order mark is read as UTF-8 first.
+     */
+    private static function containsMarkup(string $path): bool
+    {
+        $handle = $path === '' ? false : @fopen($path, 'rb');
+
+        if ($handle === false) {
+            return false;
         }
 
-        return in_array($contentType, self::GENERIC_TEXT_DETECTIONS, true)
-            && array_intersect($extensionTypes, self::TEXT_BASED_MIME_TYPES) !== [];
+        $head = @fread($handle, 16384);
+        @fclose($handle);
+
+        if (! is_string($head) || $head === '') {
+            return false;
+        }
+
+        if (str_starts_with($head, "\xFF\xFE") || str_starts_with($head, "\xFE\xFF")) {
+            $converted = @mb_convert_encoding(substr($head, 2), 'UTF-8', str_starts_with($head, "\xFF\xFE") ? 'UTF-16LE' : 'UTF-16BE');
+            $head = is_string($converted) ? $converted : $head;
+        }
+
+        return preg_match(
+            '~<(?:[a-z0-9_.-]+:)?(?:svg|html|script)\b|<\?xml-stylesheet\b|<!ENTITY\b|<!DOCTYPE\s+(?:html|svg)\b|www\.w3\.org/(?:2000/svg|1999/xhtml)~i',
+            $head,
+        ) === 1;
     }
 
     private static function detectContentType(string $absolutePath): ?string
@@ -533,7 +577,7 @@ final class DocumentUploadType
         return match ($extension) {
             'eml', 'emlx' => self::looksLikeRfc822Email($path),
             'msg' => self::looksLikeOutlookMsg($path),
-            'gpx' => self::looksLikeGpx($path),
+            'gpx' => self::looksLikeGpx($path) && ! self::containsMarkup($path),
             default => null,
         };
     }

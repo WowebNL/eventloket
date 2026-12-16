@@ -416,6 +416,51 @@ function minimalFormatFixtures(): array
         'eml, first header X-Mozilla-Status' => ['bericht.eml', "X-Mozilla-Status: 0001\r\nX-Mozilla-Status2: 00000000\r\n".$mail],
         'emlx' => ['bericht.emlx', strlen($mail)."\n".$mail],
         'msg' => ['bericht.msg', hex2bin('d0cf11e0a1b11ae1').str_repeat("\0", 504)],
+        // Variants of everyday files that the markup check must leave alone.
+        'pdf, upper case extension' => ['RAPPORT.PDF', harmlessPdf()],
+        'pdf without an extension' => ['rapport', harmlessPdf()],
+        'png, upper case extension' => ['FOTO.PNG', $raster['png']],
+        'jpeg, upper case .JPG' => ['FOTO.JPG', $raster['jpeg']],
+        'jpeg, .jpeg and upper case' => ['FOTO.JPEG', $raster['jpeg']],
+        'txt' => ['notitie.txt', "Opbouw vanaf 08:00, afbouw tot 23:00.\n"],
+        'txt, upper case extension' => ['NOTITIE.TXT', "Opbouw vanaf 08:00.\n"],
+        'txt, UTF-16 with byte order mark' => ['notitie.txt', "\xFF\xFE".mb_convert_encoding("Opbouw vanaf 08:00.\n", 'UTF-16LE', 'UTF-8')],
+        'txt with angle brackets that are no markup' => ['notitie.txt', "Bezoekers <18 jaar onder begeleiding, aantal > 500.\n"],
+        'csv with byte order mark' => ['lijst.csv', "\xEF\xBB\xBFnaam;aantal\nhekken;12\n"],
+        'csv in windows-1252' => ['lijst.csv', "naam;aantal\ncaf\xE9tafels;4\n"],
+        'csv, upper case extension' => ['LIJST.CSV', "naam;aantal\nhekken;12\n"],
+        'csv with a less-than sign' => ['lijst.csv', "item;prijs\nmunten;<100\n"],
+        'json' => ['gegevens.json', '{"bezoekers":500}'],
+        'log' => ['verslag.log', "10:00 opbouw gestart\n"],
+        'ascii dxf with entities' => ['plattegrond.dxf', "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"],
+    ];
+}
+
+/**
+ * Files that are refused, by type, by a content that does not fit the name,
+ * or because their text is markup. The markup is empty elements only.
+ *
+ * @return array<string, array{0: string, 1: string}> label => [file name, bytes]
+ */
+function refusedFormatFixtures(): array
+{
+    return [
+        'svg' => ['tekening.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>'],
+        'tiff' => ['scan.tif', "II*\0\x08\0\0\0\0\0\0\0\0\0"],
+        'heic' => ['foto.heic', "\0\0\0\x18ftypheic\0\0\0\0mif1heic"],
+        'markdown' => ['notitie.md', "# Notitie\n\nOpbouw vanaf 08:00.\n"],
+        'text under a pdf name' => ['notulen.pdf', "Notulen van het overleg.\n"],
+        'svg after a comment as txt' => ['notitie.txt', "<!-- tekening -->\n<svg></svg>\n"],
+        'svg after a byte order mark as txt' => ['notitie.txt', "\xEF\xBB\xBF<svg></svg>\n"],
+        'svg after whitespace as csv' => ['lijst.csv', "\n\n   <svg></svg>\n"],
+        'svg in UTF-16 as txt' => ['notitie.txt', "\xFF\xFE".mb_convert_encoding("<!-- tekening -->\n<svg></svg>\n", 'UTF-16LE', 'UTF-8')],
+        'svg with a namespace prefix as xml' => ['tekening.xml', '<s:svg xmlns:s="http://www.w3.org/2000/svg"></s:svg>'],
+        'html after a comment as txt' => ['pagina.txt', "<!-- pagina -->\n<html></html>\n"],
+        'html after a comment as csv' => ['lijst.csv', "<!-- lijst -->\n<html></html>\n"],
+        'xhtml namespace as xml' => ['pagina.xml', '<?xml version="1.0"?><page xmlns="http://www.w3.org/1999/xhtml"></page>'],
+        'xml with an empty script element' => ['gegevens.xml', '<?xml version="1.0"?><data><script/></data>'],
+        'xml with a style sheet instruction' => ['gegevens.xml', '<?xml version="1.0"?><?xml-stylesheet href="opmaak.xsl" type="text/xsl"?><data/>'],
+        'gpx with an svg element' => ['route.gpx', '<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><svg/></gpx>'],
     ];
 }
 
@@ -452,3 +497,14 @@ test('a format on the allowlist passes the check at upload and the check on the 
         ->and(DocumentUploadType::storedFileIsAllowed($absolutePath, (string) Storage::disk('local')->mimeType($stored), $fileName))->toBeTrue("{$fileName} is refused on disk")
         ->and(DocumentUploadType::storedUploadIsAllowed($stored, $fileName, 'local'))->toBeTrue("{$fileName} is refused as a stored upload");
 })->with(minimalFormatFixtures(...));
+
+test('a refused file is refused at upload and on the stored file alike', function (string $fileName, string $bytes) {
+    Storage::fake('local');
+    $stored = 'uploads/'.$fileName;
+    Storage::disk('local')->put($stored, $bytes);
+    $absolutePath = Storage::disk('local')->path($stored);
+
+    expect(passesUploadRule(new UploadedFile($absolutePath, $fileName, null, null, true)))->toBeFalse("{$fileName} is accepted at upload")
+        ->and(DocumentUploadType::storedFileIsAllowed($absolutePath, (string) Storage::disk('local')->mimeType($stored), $fileName))->toBeFalse("{$fileName} is accepted on disk")
+        ->and(DocumentUploadType::storedUploadIsAllowed($stored, $fileName, 'local'))->toBeFalse("{$fileName} is accepted as a stored upload");
+})->with(refusedFormatFixtures(...));
