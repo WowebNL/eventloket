@@ -324,12 +324,14 @@ test('security: path traversal via ../ in pad wordt geweigerd', function () {
 test('security: bijlage met niet-toegestaan bestandstype wordt geweigerd', function () {
     Log::spy();
 
-    // Een binnen de eigen map opgeslagen, maar uitvoerbaar bestand mag niet
-    // alsnog als zaakdocument naar OpenZaak — de submit-flow draait geen
-    // FileUpload-validatie, dus de job is de laatste verdedigingslinie.
+    // A file stored inside the organisation's own folder, but of an
+    // executable type, must still not reach OpenZaak as a zaak document: the
+    // submit flow runs no FileUpload validation, so the job is the last line
+    // of defence. The job refuses on the detected MIME type (text/x-php), so
+    // a harmless PHP snippet is enough to trigger it.
     $org = Organisation::factory()->create();
     $pad = "event-form-uploads/{$org->uuid}/kwaadaardig.php";
-    Storage::disk('local')->put($pad, "<?php system(\$_GET['c']); ?>");
+    Storage::disk('local')->put($pad, "<?php echo 'test'; ?>");
 
     $zaak = Zaak::factory()->create([
         'zgw_zaak_url' => 'https://zgw.example.com/zaken/api/v1/zaken/uuid-1',
