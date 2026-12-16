@@ -45,9 +45,9 @@ Bij het uploaden van een bijlage in het aanvraagformulier, een document bij een 
 - Markdown (`.md`)
 - XML (`.xml`)
 
-Afbeeldingen kunnen nog als PNG, JPEG, GIF of WebP. Gegevens die je als XML had, lever je aan als PDF of CSV. GPX, KML en GeoJSON blijven gewoon werken, ook als er HTML in een beschrijving staat.
+Afbeeldingen kunnen nog als PNG, JPEG, GIF of WebP. Gegevens die je als XML had, lever je aan als PDF of CSV. GPX en GeoJSON blijven gewoon werken.
 
-Eventloket kijkt bij elk bestand nu ook of de inhoud past bij de extensie. Een bestand dat `.pdf` heet maar geen PDF is, wordt dus geweigerd. Een tekstbestand (bijvoorbeeld `.txt` of `.csv`) met opmaakcode van een webpagina erin wordt ook geweigerd.
+Eventloket kijkt bij elk bestand nu ook of de inhoud past bij de extensie. Een bestand dat `.pdf` heet maar geen PDF is, wordt dus geweigerd. Een bestand dat zich voordoet als tekst maar eigenlijk een webpagina is, wordt ook geweigerd.
 
 ### Bijlagen in een oud formaat gaan niet mee
 
@@ -209,7 +209,7 @@ Start en eindigt een route in verschillende gemeenten, dan moeten beide gemeente
 
 De knop staat er alleen bij een aanvraag waarvan één van beide eindgemeenten nog geen aanvraag heeft, en hooguit één keer per aanvraag. Niet bij een vooraankondiging, niet bij een aanvraag die zelf al de tweede is, en niet bij een kaart met meer losse routes. Eventloket maakt de tweede aanvraag niet zelf aan: de andere gemeente moet haar eigen vragen en risicoscan krijgen.
 
-Beide aanvragen blijven los open, elk bij hun eigen gemeente en behandelaar. Op de zaak en in het inzendingsbewijs staat de link naar de andere aanvraag, als **Vervolg op aanvraag** en **Vervolgaanvraag route**, voor wie die andere zaak mag openen (zie "Niet meer mogelijk of verdwenen"). In het zaaksysteem wordt geen relatie tussen de twee zaken gelegd. Elke gemeente langs de route krijgt één doorkomstzaak, welke van de twee aanvragen haar ook bereikt.
+Beide aanvragen blijven los open, elk bij hun eigen gemeente en behandelaar. Op de zaak staat de link naar de andere aanvraag, als **Vervolg op aanvraag** en **Vervolgaanvraag route**, voor wie die andere zaak mag openen (zie "Niet meer mogelijk of verdwenen"). In het inzendingsbewijs van de tweede aanvraag staat het zaaknummer van de eerste, bij **Vervolg op aanvraag**. In het zaaksysteem wordt geen relatie tussen de twee zaken gelegd. Elke gemeente langs de route krijgt één doorkomstzaak, welke van de twee aanvragen haar ook bereikt.
 
 ### Overgenomen bijlagen bij een nieuwe aanvraag met deze gegevens
 
@@ -322,7 +322,7 @@ Het verwijderen van een archiefmedewerker uit een gemeente komt als eigen regel 
 
 **Voor wie:** Iedereen, het meeste is niet zichtbaar
 
-- Geüploade bestanden worden afgeschermd van de rest van Eventloket geopend. Daarom opent alleen een PDF of afbeelding nog in de browser en wordt de rest gedownload (zie "Wat is er anders").
+- Een geüpload bestand opent afgeschermd van de rest van Eventloket. Daarom opent alleen een PDF of afbeelding nog in de browser en wordt de rest gedownload (zie "Wat is er anders").
 - Een bestand wordt alleen geaccepteerd als de inhoud past bij de extensie, bij het uploaden en nog een keer voordat het naar het zaaksysteem gaat (zie "Niet meer mogelijk of verdwenen").
 - Een aantal onderdelen waarop Eventloket draait, is bijgewerkt naar een versie met beveiligingsoplossingen.
 
@@ -350,4 +350,4 @@ Na het afronden van een zaak krijg je een melding in de meldingenbel als het kla
 - **Drempels voor de controle op stille koppelingen**, allebei optioneel: `ZGW_NOTIFICATIES_SILENCE_DAYS` (standaard 7) is het aantal dagen zonder notificatie waarna een koppeling als stil wordt gemeld, en `ZGW_NOTIFICATIES_SILENCE_AFTER_WRITE_HOURS` (standaard 6) het aantal uren na een geslaagde schrijfactie. Stuurt een zaaksysteem geen notificaties over wijzigingen die Eventloket zelf doet, zet die tweede waarde dan hoger. De controle hoort bij de bestaande dagelijkse taak `app:check-zgw-notificaties`, dus de scheduler moet draaien.
 - **Zaken opnieuw inlezen uit het zaaksysteem** kan met het commando `zaak:resync-zgw`. Dat leest een zaak opnieuw uit zijn eigen ZGW-koppeling en zet status, resultaat en eigenschappen in Eventloket gelijk, zoals een notificatie dat doet. Handig als notificaties zijn gemist, of als een zaak op "wordt momenteel verwerkt" is blijven staan. Je kiest de zaken met `--public-id=<zaaknummer>` (vaker te geven), met `--connection=<naam>` of `--municipality=<id>` samen met `--open` of `--all`, of met `--stuck` voor zaken die langer dan een uur op "wordt momenteel verwerkt" staan. Draai eerst met `--dry-run` om alleen de verschillen te zien; `--limit` begrenst het aantal zaken. Standaard gaat er geen bericht naar de organisator; met `--notify-status-change` krijgt de organisator een bericht als de status is veranderd. Elke wijziging komt in de activiteitenlog van de zaak.
 - **Achtergebleven bestanden opruimen** kan met het commando `zaak:prune-local-submission-files`. Zonder `--force` telt het alleen wat het zou weghalen. Het haalt een bestand alleen weg als het aantoonbaar in het zaaksysteem staat, of als geen concept en geen zaak ernaar verwijst en het ouder is dan een dag.
-- **`INVITES_EXPIRATION_DAYS` en `APP_API_TOKEN_EXPIRE_IN_DAYS`** worden nu als getal gelezen. Was `INVITES_EXPIRATION_DAYS` gezet, dan mislukte het versturen en accepteren van een uitnodiging; dat werkt nu. Let op: laat je een variabele weg, dan geldt de standaardwaarde (14 en 365 dagen). Zet je hem wel maar laat je de waarde leeg (`INVITES_EXPIRATION_DAYS=`), dan wordt dat 0 dagen, en ruimt de dagelijkse opruimtaak alle openstaande uitnodigingen op. Geef dus een getal, of laat de regel helemaal weg.
+- **`INVITES_EXPIRATION_DAYS` en `APP_API_TOKEN_EXPIRE_IN_DAYS`** worden nu als getal gelezen. Was `INVITES_EXPIRATION_DAYS` gezet, dan mislukte het versturen en accepteren van een uitnodiging; dat werkt nu. Let op: laat je een variabele weg, dan geldt de standaardwaarde (14 en 365 dagen). Zet je hem wel maar laat je de waarde leeg (`INVITES_EXPIRATION_DAYS=`), dan wordt dat 0 dagen, en ruimt de dagelijkse opruimtaak alle openstaande uitnodigingen op en kan niemand een uitnodiging meer accepteren. Voor `APP_API_TOKEN_EXPIRE_IN_DAYS` geldt hetzelfde: een lege waarde wordt 0 dagen, en dan zijn API-tokens meteen verlopen. Geef dus een getal, of laat de regel helemaal weg.
