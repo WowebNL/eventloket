@@ -2,6 +2,8 @@
 
 namespace App\Filament\Organiser\Resources\Zaken\Pages;
 
+use App\Actions\FinishZaak;
+use App\Enums\FinishZaakKind;
 use App\EventForm\Support\RouteGrensgemeenteAanvraag;
 use App\Filament\Organiser\Pages\EventFormDraftsPage;
 use App\Filament\Organiser\Resources\Zaken\ZaakResource;
@@ -17,7 +19,6 @@ use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
-use Illuminate\Support\Facades\Bus;
 
 class ViewZaak extends ViewRecord
 {
@@ -107,70 +108,86 @@ class ViewZaak extends ViewRecord
                 ->label('Aanvraag intrekken')
                 ->color('danger')
                 ->requiresConfirmation()
-                ->visible(fn (Zaak $record): bool => $record->organiserCanWithdraw() && ($record->openzaak && ! $record->openzaak->resultaat) && $record->intrekkenResultaatType !== null)
-                ->action(function (Zaak $record) {
-                    /** @var OrganiserUser $user */
-                    $user = auth()->user();
-                    $finishZaakObject = new FinishZaakObject(
-                        zaak: $record,
-                        user: $user,
-                        resultaattype: $record->intrekkenResultaatType['url'],
-                        besluittype: null,
-                        datum_besluit: null,
-                        ingangsdatum: now()->format('Y-m-d'),
-                        vervaldatum: null,
-                        result_toelichting: __('Ingetrokken door organisator via de applicatie.'),
-                        message_title: __('Aanvraag :id ingetrokken', ['id' => $record->public_id]),
-                        message_content: __('De aanvraag met referentie :id is ingetrokken door de organisator.', ['id' => $record->public_id]),
-                    );
+                // The button is hidden as soon as the zaak is marked as being
+                // processed, like the finish button: the live read of the
+                // zaaksysteem only shows the resultaat once the queued chain
+                // has written it.
+                ->visible(fn (Zaak $record): bool => $record->organiserCanWithdraw() && ! $record->isClosed() && ($record->openzaak && ! $record->openzaak->resultaat) && $record->intrekkenResultaatType !== null)
+                ->action(function (Zaak $record, Action $action) {
+                    // A second tab or a second request could otherwise start
+                    // another chain for the same zaak before this one marked it.
+                    $refused = FinishZaak::start($record, $record->intrekkenResultaatType['url'] ?? null, function () use ($record) {
+                        /** @var OrganiserUser $user */
+                        $user = auth()->user();
+                        $finishZaakObject = new FinishZaakObject(
+                            zaak: $record,
+                            user: $user,
+                            resultaattype: $record->intrekkenResultaatType['url'],
+                            besluittype: null,
+                            datum_besluit: null,
+                            ingangsdatum: now()->format('Y-m-d'),
+                            vervaldatum: null,
+                            result_toelichting: __('Ingetrokken door organisator via de applicatie.'),
+                            message_title: __('Aanvraag :id ingetrokken', ['id' => $record->public_id]),
+                            message_content: __('De aanvraag met referentie :id is ingetrokken door de organisator.', ['id' => $record->public_id]),
+                        );
 
-                    Bus::chain([
-                        new AddResultaatZGW($finishZaakObject),
-                        new AddFinalStatusZGW($finishZaakObject),
-                        function () use ($record, $finishZaakObject) {
-                            foreach ($record->organisation->users as $recipient) {
-                                /** @var MunicipalityUser $recipient */
-                                $recipient->notify(new Result(
-                                    zaak: $record,
-                                    tenant: $record->organisation,
-                                    title: $finishZaakObject->message_title,
-                                    message: $finishZaakObject->message_content,
-                                ));
-                            }
-
-                            if ($record->handled_status_set_by_user_id) {
-                                /** @var MunicipalityUser $recipient */
-                                $recipient = $record->handledStatusSetByUser;
-                                $recipient->notify(new Result(
-                                    zaak: $record,
-                                    tenant: $record->municipality,
-                                    title: $finishZaakObject->message_title,
-                                    message: $finishZaakObject->message_content,
-                                ));
-                            } else {
-                                foreach ($record->municipality->allReviewerUsers as $recipient) {
+                        FinishZaak::dispatch($record, $user, FinishZaakKind::Withdraw, [
+                            new AddResultaatZGW($finishZaakObject),
+                            new AddFinalStatusZGW($finishZaakObject),
+                            function () use ($record, $finishZaakObject) {
+                                foreach ($record->organisation->users as $recipient) {
                                     /** @var MunicipalityUser $recipient */
+                                    $recipient->notify(new Result(
+                                        zaak: $record,
+                                        tenant: $record->organisation,
+                                        title: $finishZaakObject->message_title,
+                                        message: $finishZaakObject->message_content,
+                                    ));
+                                }
+
+                                if ($record->handled_status_set_by_user_id) {
+                                    /** @var MunicipalityUser $recipient */
+                                    $recipient = $record->handledStatusSetByUser;
                                     $recipient->notify(new Result(
                                         zaak: $record,
                                         tenant: $record->municipality,
                                         title: $finishZaakObject->message_title,
                                         message: $finishZaakObject->message_content,
                                     ));
+                                } else {
+                                    foreach ($record->municipality->allReviewerUsers as $recipient) {
+                                        /** @var MunicipalityUser $recipient */
+                                        $recipient->notify(new Result(
+                                            zaak: $record,
+                                            tenant: $record->municipality,
+                                            title: $finishZaakObject->message_title,
+                                            message: $finishZaakObject->message_content,
+                                        ));
+                                    }
                                 }
-                            }
-                        },
-                    ])->dispatch();
+                            },
+                        ]);
 
-                    /** @disregard */
-                    $record->reference_data = new ZaakReferenceData(...array_merge($record->reference_data->toArray(), ['resultaat' => __('wordt momenteel verwerkt...')])); // @phpstan-ignore assign.propertyReadOnly
+                        /** @disregard */
+                        $record->reference_data = new ZaakReferenceData(...array_merge($record->reference_data->toArray(), ['resultaat' => __('wordt momenteel verwerkt...')])); // @phpstan-ignore assign.propertyReadOnly
 
-                    $record->save();
-                    $record->clearZgwCache();
+                        $record->save();
+                        $record->clearZgwCache();
+                    });
 
+                    if ($refused !== null) {
+                        $refused->notification(FinishZaakKind::Withdraw)->send();
+
+                        $action->cancel();
+                    }
+
+                    // The chain runs on the queue: this only says it started.
+                    // Its outcome follows as a database notification.
                     Notification::make()
-                        ->success()
-                        ->title('De aanvraag is ingetrokken')
-                        ->body('De behandelaar is op de hoogte gebracht van het intrekken van deze aanvraag.')
+                        ->info()
+                        ->title(FinishZaakKind::Withdraw->text('started.title'))
+                        ->body(FinishZaakKind::Withdraw->text('started.body'))
                         ->send();
 
                 }),

@@ -157,6 +157,12 @@ function documentDeletesSent(): int
     return Http::recorded(fn (Request $request): bool => $request->method() === 'DELETE')->count();
 }
 
+function documentCreatesSent(): int
+{
+    return Http::recorded(fn (Request $request): bool => $request->method() === 'POST'
+        && str_contains($request->url(), '/documenten/api/v1/enkelvoudiginformatieobjecten'))->count();
+}
+
 function linkLookupsSent(): int
 {
     return Http::recorded(fn (Request $request): bool => $request->method() === 'GET'
@@ -353,27 +359,135 @@ describe('the upload job', function () {
         Storage::assertMissing('documents/file.pdf');
     });
 
-    test('removes the created document by the uuid from its url when the zaak refuses the link', function (int $status) {
+    test('removes the created document by the uuid from its url and stops when the zaak refuses the link', function (int $status) {
+        Exceptions::fake();
         fakeDocumentLink(linkStatus: $status);
 
-        $job = new UploadDocumentsJob(
+        $job = (new UploadDocumentsJob(
             zaak: $this->zaak,
             files: $this->files,
             vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
             userId: $this->reviewer->id,
-        );
+        ))->withFakeQueueInteractions();
 
-        // The refusal of the link is passed on, so the job fails and retries.
-        expect(fn () => $job->handle())->toThrow(ApiRequestException::class);
+        $job->handle();
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
             && str_ends_with($request->url(), '/documenten/api/v1/enkelvoudiginformatieobjecten/url-uuid'));
         expect(documentDeletesSent())->toBe(1)
+            ->and(documentCreatesSent())->toBe(1)
             // A refused link was certainly not created: nothing to look up.
             ->and(linkLookupsSent())->toBe(0);
-        // The upload stays for the retry, which creates the document again.
-        Storage::assertExists('documents/file.pdf');
+        // A refusal gets the same answer on every attempt, and every attempt
+        // would create the document again first, so the job fails for good.
+        $job->assertFailedWith(ApiRequestException::class);
+        Exceptions::assertReported(fn (ApiRequestException $e): bool => $e->getResponse()->status() === $status);
+        // Nothing will send the upload any more.
+        Storage::assertMissing('documents/file.pdf');
     })->with([400, 403]);
+
+    test('stops without a retry when the documents API refuses the document', function () {
+        Exceptions::fake();
+        ZgwHttpFake::fakeSingleZaak();
+        Http::fake([
+            ZgwHttpFake::$baseUrl.'/documenten/api/v1/enkelvoudiginformatieobjecten*' => Http::response(['code' => 'permission_denied'], 403),
+        ]);
+
+        $job = (new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $this->files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        ))->withFakeQueueInteractions();
+
+        $job->handle();
+
+        expect(documentCreatesSent())->toBe(1);
+        $job->assertFailedWith(ApiRequestException::class);
+        Storage::assertMissing('documents/file.pdf');
+    });
+
+    test('stops without a retry but keeps the stored upload when the refusal is about the connection or the address', function (int $status) {
+        Exceptions::fake();
+        ZgwHttpFake::fakeSingleZaak();
+        Http::fake([
+            ZgwHttpFake::$baseUrl.'/documenten/api/v1/enkelvoudiginformatieobjecten*' => Http::response(['code' => 'refused'], $status),
+        ]);
+
+        $job = (new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $this->files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        ))->withFakeQueueInteractions();
+
+        $job->handle();
+
+        expect(documentCreatesSent())->toBe(1);
+        $job->assertFailed();
+        Exceptions::assertReported(fn (ApiRequestException $e): bool => $e->getResponse()->status() === $status);
+        // The files themselves were not refused: once the connection is
+        // fixed they can still be sent.
+        Storage::assertExists('documents/file.pdf');
+    })->with([401, 404]);
+
+    test('leaves a documents API that is down to the retries', function () {
+        ZgwHttpFake::fakeSingleZaak();
+        Http::fake([
+            ZgwHttpFake::$baseUrl.'/documenten/api/v1/enkelvoudiginformatieobjecten*' => Http::response(['code' => 'error'], 503),
+        ]);
+
+        $job = (new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $this->files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        ))->withFakeQueueInteractions();
+
+        expect(fn () => $job->handle())->toThrow(ApiRequestException::class);
+
+        $job->assertNotFailed();
+        Storage::assertExists('documents/file.pdf');
+    });
+
+    test('keeps the documents uploaded before a refusal and drops the uploads after it', function () {
+        Exceptions::fake();
+        Storage::put('documents/second.pdf', '%PDF-1.4 second');
+        Storage::put('documents/third.pdf', '%PDF-1.4 third');
+        $zgwZaakUrl = ZgwHttpFake::fakeSingleZaak();
+
+        Http::fake([
+            ZgwHttpFake::$baseUrl.'/documenten/api/v1/enkelvoudiginformatieobjecten*' => Http::sequence()
+                ->push(closedZaakDocumentResponse('first-uuid'), 201)
+                ->push(['code' => 'permission_denied'], 403),
+            ZgwHttpFake::$baseUrl.'/zaken/api/v1/zaakinformatieobjecten*' => Http::response(['url' => '', 'zaak' => $zgwZaakUrl, 'informatieobject' => ''], 201),
+        ]);
+
+        $files = [
+            ...$this->files,
+            ['path' => 'documents/second.pdf', 'titel' => 'Tweede', 'original_name' => 'second.pdf', 'informatieobjecttype' => $this->files[0]['informatieobjecttype']],
+            ['path' => 'documents/third.pdf', 'titel' => 'Derde', 'original_name' => 'third.pdf', 'informatieobjecttype' => $this->files[0]['informatieobjecttype']],
+        ];
+
+        $job = (new UploadDocumentsJob(
+            zaak: $this->zaak,
+            files: $files,
+            vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
+            userId: $this->reviewer->id,
+        ))->withFakeQueueInteractions();
+
+        $job->handle();
+
+        // The first document was created and linked, the second refused, the
+        // third not tried.
+        expect(documentCreatesSent())->toBe(2)
+            ->and(Activity::where('log_name', 'document')->where('event', 'created')
+                ->where('properties->document_uuid', 'first-uuid')->exists())->toBeTrue();
+        $job->assertFailed();
+        Storage::assertMissing('documents/file.pdf');
+        Storage::assertMissing('documents/second.pdf');
+        Storage::assertMissing('documents/third.pdf');
+    });
 
     test('counts a link that timed out but exists as uploaded', function () {
         fakeDocumentLink(linkStatus: 504, linkLookup: 'exists');
@@ -426,27 +540,21 @@ describe('the upload job', function () {
         Storage::assertExists('documents/file.pdf');
     });
 
-    test('passes on the refusal of the link when removing the document fails', function () {
+    test('fails with the refusal of the link when removing the document fails', function () {
         Exceptions::fake();
         fakeDocumentLink(linkStatus: 400, deleteStatus: 500);
 
-        $job = new UploadDocumentsJob(
+        $job = (new UploadDocumentsJob(
             zaak: $this->zaak,
             files: $this->files,
             vertrouwelijkheidaanduiding: DocumentVertrouwelijkheden::Zaakvertrouwelijk->value,
             userId: $this->reviewer->id,
-        );
+        ))->withFakeQueueInteractions();
 
-        try {
-            $job->handle();
-            $thrown = null;
-        } catch (Throwable $e) {
-            $thrown = $e;
-        }
+        $job->handle();
 
-        expect($thrown)->toBeInstanceOf(ApiRequestException::class)
-            ->and($thrown->getResponse()->status())->toBe(400)
-            ->and(documentDeletesSent())->toBe(1);
+        $job->assertFailedWith(fn (ApiRequestException $e): bool => $e->getResponse()->status() === 400);
+        expect(documentDeletesSent())->toBe(1);
         // The failed removal is reported, apart from the error of the link.
         Exceptions::assertReported(fn (ApiRequestException $e): bool => $e->getResponse()->status() === 500);
     });
