@@ -42,7 +42,6 @@ final class DocumentUploadType
         'text/csv',
         'application/json',
         'application/geo+json',
-        'application/xml',
         'application/gpx+xml',
         'application/vnd.google-earth.kml+xml',
         'image/vnd.dxf',
@@ -56,6 +55,11 @@ final class DocumentUploadType
      *
      * @var list<string>
      */
+    private const JSON_MIME_TYPES = [
+        'application/json',
+        'application/geo+json',
+    ];
+
     private const GENERIC_TEXT_DETECTIONS = [
         'text/plain',
         'application/json',
@@ -324,10 +328,9 @@ final class DocumentUploadType
         }
 
         $extension = strtolower($extension);
+        $extensionTypes = $extension === '' ? [] : self::mimeTypesForExtension($extension);
 
         if ($extension !== '') {
-            $extensionTypes = self::mimeTypesForExtension($extension);
-
             $fits = in_array($contentType, $extensionTypes, true)
                 || (in_array($contentType, self::GENERIC_TEXT_DETECTIONS, true)
                     && array_intersect($extensionTypes, self::TEXT_BASED_MIME_TYPES) !== []);
@@ -338,13 +341,19 @@ final class DocumentUploadType
         }
 
         // Text passes under a text name, so markup that content detection
-        // does not name as such has to be refused by looking at it.
-        return ! (self::isTextContentType($contentType) && self::containsMarkup($absolutePath));
+        // does not name as such has to be refused by looking at it. JSON is
+        // left alone: no browser renders it as a document, and GeoJSON from
+        // GIS software often carries HTML in its properties.
+        $isJson = in_array($contentType, self::JSON_MIME_TYPES, true)
+            || array_intersect($extensionTypes, self::JSON_MIME_TYPES) !== [];
+
+        return $isJson || ! (self::isTextContentType($contentType) && self::containsMarkup($absolutePath));
     }
 
     private static function isTextContentType(string $contentType): bool
     {
         return str_starts_with($contentType, 'text/')
+            || $contentType === 'application/xml'
             || in_array($contentType, self::TEXT_BASED_MIME_TYPES, true);
     }
 
@@ -577,7 +586,7 @@ final class DocumentUploadType
         return match ($extension) {
             'eml', 'emlx' => self::looksLikeRfc822Email($path),
             'msg' => self::looksLikeOutlookMsg($path),
-            'gpx' => self::looksLikeGpx($path) && ! self::containsMarkup($path),
+            'gpx' => self::looksLikeGpx($path),
             default => null,
         };
     }

@@ -433,6 +433,11 @@ function minimalFormatFixtures(): array
         'json' => ['gegevens.json', '{"bezoekers":500}'],
         'log' => ['verslag.log', "10:00 opbouw gestart\n"],
         'ascii dxf with entities' => ['plattegrond.dxf', "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"],
+        // GIS exports often carry HTML in a description; JSON and GPX are not
+        // rendered as a document, so that markup is no reason to refuse them.
+        'geojson with an html description' => ['gebied.geojson', '{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"description":"<html><body><b>Podium</b></body></html>"},"geometry":{"type":"Point","coordinates":[5.1,52.1]}}]}'],
+        'gpx with html in its description' => ['route.gpx', '<?xml version="1.0"?><gpx version="1.1" creator="voorbeeld" xmlns="http://www.topografix.com/GPX/1/1"><metadata><desc><![CDATA[<html><body><b>Startpunt</b></body></html>]]></desc></metadata></gpx>'],
+        'gpx with an svg element' => ['route.gpx', '<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><svg/></gpx>'],
     ];
 }
 
@@ -460,7 +465,8 @@ function refusedFormatFixtures(): array
         'xhtml namespace as xml' => ['pagina.xml', '<?xml version="1.0"?><page xmlns="http://www.w3.org/1999/xhtml"></page>'],
         'xml with an empty script element' => ['gegevens.xml', '<?xml version="1.0"?><data><script/></data>'],
         'xml with a style sheet instruction' => ['gegevens.xml', '<?xml version="1.0"?><?xml-stylesheet href="opmaak.xsl" type="text/xsl"?><data/>'],
-        'gpx with an svg element' => ['route.gpx', '<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><svg/></gpx>'],
+        'svg after more than 16 KB of padding as xml' => ['tekening.xml', str_repeat("opvulling\n", 1800).'<svg></svg>'],
+        'plain text as xml' => ['gegevens.xml', "Geen opmaak, alleen tekst.\n"],
     ];
 }
 
