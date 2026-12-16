@@ -4,11 +4,11 @@
 
 ---
 
-In deze versie krijgt de routekaart in het aanvraagformulier eigen knoppen onder de kaart, zodat een route tekenen, afronden, aanpassen en verwijderen een stuk makkelijker gaat. De vlakken- en puntenkaarten bewaren je wijzigingen nu betrouwbaar. Voor beheerders van Eventloket is er een nieuw overzicht van alle koppelingen, met een logboek en de status en versie per koppeling. In de archiefmodule zijn het vernietigingsrapport en de archiefschermen beter leesbaar. In alle lijsten met openstaande uitnodigingen kun je een uitnodiging nu opnieuw versturen. Een paar dingen zijn verdwenen of anders; die staan hieronder als eerste.
+In deze versie krijgt de routekaart in het aanvraagformulier eigen knoppen onder de kaart, zodat een route tekenen, afronden, aanpassen en verwijderen een stuk makkelijker gaat. Een route kan nu tussenstops hebben, en loopt een route van de ene gemeente naar de andere, dan start je de aanvraag voor de tweede gemeente met één knop. De vlakken- en puntenkaarten bewaren je wijzigingen nu betrouwbaar. Voor beheerders van Eventloket is er een nieuw overzicht van alle koppelingen, met een logboek en de status en versie per koppeling, en Eventloket meldt het nu als een zaaksysteem geen notificaties meer stuurt. Afronden en intrekken van een zaak gaat betrouwbaarder, en je krijgt een melding als het klaar is. In de archiefmodule zijn het vernietigingsrapport en de archiefschermen beter leesbaar. In alle lijsten met openstaande uitnodigingen kun je een uitnodiging nu opnieuw versturen. Een aantal bestandsformaten wordt niet meer geaccepteerd als bijlage. Wat verdwenen of anders is, staat hieronder als eerste.
 
 ---
 
-## 🔄 Wat is er weg of anders
+## 🚫 Niet meer mogelijk of verdwenen
 
 ### Routekaart: de tekenbalk rechts op de kaart is weg
 
@@ -31,6 +31,93 @@ Bij een verplichte puntenkaart kon je na het weghalen van het laatste punt toch 
 - Locatie van overnachten door personeel/organisatie
 
 Dit raakt ook bestaande concepten. Staat in een concept een van deze kaarten zonder punt, bijvoorbeeld omdat het punt eerder is weggehaald, dan kom je bij **Volgende** pas verder als je weer een punt zet. Dat is bewust. Meerdere punten op één kaart blijven toegestaan. Al ingediende aanvragen veranderen niet.
+
+### Een aantal bestandsformaten wordt niet meer geaccepteerd
+
+**Voor wie:** Organisatoren, behandelaars en adviseurs (iedereen die bestanden uploadt)
+
+Bij het uploaden van een bijlage in het aanvraagformulier, een document bij een zaak of een nieuwe versie van een document, worden deze formaten niet meer geaccepteerd:
+
+- SVG
+- TIFF
+- BMP
+- HEIC (de standaard fotonotatie van veel iPhones)
+- Markdown (`.md`)
+- XML (`.xml`)
+
+Afbeeldingen kunnen nog als PNG, JPEG, GIF of WebP. Gegevens die je als XML had, lever je aan als PDF of CSV. GPX en GeoJSON blijven gewoon werken.
+
+Eventloket kijkt bij elk bestand nu ook of de inhoud past bij de extensie. Een bestand dat `.pdf` heet maar geen PDF is, wordt dus geweigerd. Een bestand dat zich voordoet als tekst maar eigenlijk een webpagina is, wordt ook geweigerd.
+
+### Bijlagen in een oud formaat gaan niet mee
+
+**Voor wie:** Organisatoren, behandelaars
+
+Heeft een organisator vóór deze versie een bijlage in een van de formaten hierboven, zoals een SVG, aan een concept gehangen, dan gaat die bijlage bij het indienen niet mee naar de zaak. De organisator krijgt daar geen melding van, en de behandelaar ziet de bijlage dus niet bij de zaak. Hetzelfde geldt bij **Nieuwe aanvraag met deze gegevens** en bij de tweede aanvraag voor een route: een bijlage in zo'n formaat wordt niet overgenomen, en het formulier noemt het bestand als bijlage die opnieuw moet worden geüpload.
+
+Documenten die al bij een zaak staan, blijven staan. Je ziet ze in de lijst, ze zitten in de ZIP met alle documenten, en je kunt ze nog openen en downloaden. Ze worden dan als download aangeboden.
+
+### Gekoppelde zaak alleen zichtbaar voor wie hem mag openen
+
+**Voor wie:** Behandelaars, adviseurs
+
+Op een zaak staan links naar zaken die erbij horen: de vooraankondiging die een aanvraag vervangt, de aanvraag die een vooraankondiging verving, en de andere aanvraag van een route tussen twee gemeenten (zie "Nieuw"). Zo'n link staat er nu alleen als je die andere zaak zelf mag openen. Mag dat niet, dan zie je geen zaaknummer, label of link. Een behandelaar van de ene gemeente ziet dus geen link naar de aanvraag bij de andere gemeente. Organisatoren zien beide links, omdat beide aanvragen van hun eigen organisatie zijn.
+
+---
+
+## 🔄 Wat is er anders
+
+### Afronden en intrekken: eerst "wordt verwerkt", daarna een melding
+
+**Voor wie:** Behandelaars, organisatoren
+
+Rondt een behandelaar een zaak af, dan stond er meteen een groene melding dat de afronding op de achtergrond werd verwerkt. Trok een organisator een aanvraag in, dan stond er meteen een groene melding "De aanvraag is ingetrokken", ook als dat nog niet klaar was. Die groene meldingen zijn weg. Nu zie je eerst een melding dat het wordt verwerkt:
+
+- bij afronden: "De afronding wordt verwerkt. U krijgt een melding als die klaar is."
+- bij intrekken: "Uw intrekking wordt verwerkt. U krijgt een melding als die klaar is. De behandelaar krijgt dan ook bericht."
+
+Is het klaar, dan krijg je een melding in de meldingenbel: "Zaak ... is afgerond" of "Aanvraag ... is ingetrokken". Lukt het niet, dan krijg je ook een melding in de bel, met de stand van de zaak: weer open (je kunt het opnieuw proberen), wel afgesloten maar het bericht is mogelijk niet verstuurd, een resultaat zonder eindstatus, of niet in te lezen. Waar nodig staat erbij dat je contact opneemt met een beheerder of met de gemeente.
+
+### Twee keer afronden of intrekken kan niet meer
+
+**Voor wie:** Behandelaars, organisatoren
+
+Wie twee keer snel op afronden of intrekken klikte, startte de afhandeling twee keer. Nu loopt hij maar één keer, en bij de tweede keer zie je de waarschuwing "Deze zaak wordt al afgerond" of "Uw aanvraag wordt al ingetrokken". Er wordt dan niets opnieuw verstuurd.
+
+De knop **Aanvraag intrekken** verdwijnt nu zodra de aanvraag in Eventloket is afgesloten. Voorheen bleef hij staan tot het zaaksysteem het intrekken had verwerkt.
+
+### Zaak die in het zaaksysteem al is afgehandeld
+
+**Voor wie:** Behandelaars, organisatoren
+
+Voor het afronden of intrekken kijkt Eventloket eerst in het zaaksysteem hoe de zaak ervoor staat:
+
+- Is de zaak daar al afgesloten, dan gebeurt er niets en gaat er geen bericht naar de organisator. Je ziet de waarschuwing "Deze zaak is al afgehandeld in het zaaksysteem" met het resultaat, en Eventloket werkt de zaak bij zodat hij ook hier als afgesloten staat. Een organisator ziet "Deze aanvraag is al afgehandeld".
+- Heeft de zaak in het zaaksysteem al een ander resultaat, dan gebeurt er ook niets, zodat dat resultaat niet wordt overschreven. Je ziet de waarschuwing "Deze zaak heeft in het zaaksysteem al een ander resultaat".
+
+### Documenten op een zaak die elders is afgesloten
+
+**Voor wie:** Behandelaars, adviseurs, organisatoren
+
+Upload je documenten bij een zaak die in het zaaksysteem al is afgesloten, dan worden ze niet meer toegevoegd. Je krijgt een melding in de bel: "Zaak ... is afgesloten", met "Het document is niet toegevoegd" of het aantal documenten dat niet is toegevoegd. De geüploade bestanden worden daarna weggegooid; upload ze niet opnieuw bij deze zaak. Eventloket werkt de zaak bij zodat hij ook hier als afgesloten staat.
+
+### Bestanden openen: alleen PDF en afbeeldingen in de browser
+
+**Voor wie:** Iedereen die documenten bekijkt
+
+Bij **Bekijken** opent Eventloket alleen nog PDF-bestanden en afbeeldingen (PNG, JPEG, GIF en WebP) in de browser. Alle andere bestanden, zoals Word, Excel, tekst, CSV, GPX en e-mails, worden gedownload. Dat geldt ook voor documenten die al bij een zaak stonden.
+
+### Het hele aanvraagformulier spreekt aan met "u"
+
+**Voor wie:** Organisatoren
+
+Het aanvraagformulier sprak de organisator bijna overal aan met "u", maar een aantal teksten gebruikte "je". Die teksten gebruiken nu ook "u", met dezelfde betekenis. Het gaat om de uitleg en de hulpteksten bij de routekaart, de inleiding over een route tekenen of uploaden en de hulptekst bij het GPX-bestand, de hulptekst bij de omschrijving van het evenement, de opmerking over indieningstermijnen, en de inleiding en vier hulpteksten van de risicoscan. Vragen, antwoordopties en de werking zijn niet veranderd.
+
+### Tekst bij een route door twee gemeenten
+
+**Voor wie:** Organisatoren
+
+Start en eindigt de route in verschillende gemeenten, dan verwees de tekst in de locatiestap naar de knop **Nieuwe aanvraag met deze gegevens** om de tweede aanvraag zelf te regelen. Nu staat er dat na het indienen de knop **Aanvraag voor de andere gemeente starten** klaarstaat (zie "Nieuw").
 
 ### Kaart voor overnachten door personeel verschijnt nu wel
 
@@ -98,6 +185,38 @@ Hebben de routes op de kaart samen meer dan 500 punten, dan kun je ze op de kaar
 
 Bekend punt: wie met het toetsenbord werkt en tijdens het aanpassen op **Laatste punt verwijderen** drukt, raakt de focus kwijt en moet opnieuw naar de knoppen tabben. Dat lossen we in een volgende versie op.
 
+### Tussenstops op een route
+
+**Voor wie:** Organisatoren, behandelaars, gemeenten die doorkomstzaken krijgen
+
+Gaat je evenement over een route, dan staat in de locatiestap nu de lijst **Tussenstops**: plekken waar het evenement onderweg stopt, zoals een rustpunt of een verzorgingspost. De lijst is niet verplicht en verschijnt alleen bij een route. Met **Tussenstop toevoegen** voeg je er een toe, tot maximaal 20. Per tussenstop vul je in:
+
+- een naam;
+- de plek, als precies één punt op een kaart;
+- een omschrijving. Die is verplicht, en de hulptekst vraagt onder meer naar het aantal mensen, de tijden, muziek of geluid, wat er wordt neergezet, of de stop op de weg ligt of het verkeer hindert, en of er eten of drinken (zeker alcohol) wordt bereid of verkocht.
+
+In welke gemeente een tussenstop ligt, bepaalt Eventloket zelf uit het punt; de organisator kiest dat niet. Ligt een punt op de grens, dan staan beide gemeenten erbij.
+
+De tussenstops staan met hun gemeente in de samenvatting aan het einde van het formulier, in het inzendingsbewijs (PDF) en op de zaak, onder **Tussenstops**. Een doorkomstzaak toont onder **Tussenstops in deze gemeente** alleen de stops in de eigen gemeente, en geeft die stops (naam en omschrijving) mee in de toelichting van de doorkomstzaak in het zaaksysteem. Heeft een doorkomstzaak geen stops in zijn gemeente, dan wordt hij aangemaakt zoals voorheen. Een tussenstop maakt zelf geen doorkomstzaak aan: een stop in de start- of eindgemeente, of in een gemeente zonder zaaktype voor doorkomst, staat alleen in de aanvraag en het inzendingsbewijs.
+
+De tussenstops gaan mee bij **Nieuwe aanvraag met deze gegevens** en bij de tweede aanvraag voor een route.
+
+### Tweede aanvraag voor de andere gemeente van een route
+
+**Voor wie:** Organisatoren, behandelaars
+
+Start en eindigt een route in verschillende gemeenten, dan moeten beide gemeenten het evenement beoordelen, dus zijn er twee aanvragen nodig. Na het indienen van de eerste aanvraag staat bij die aanvraag de knop **Aanvraag voor de andere gemeente starten**. Die start een nieuwe aanvraag met de antwoorden al ingevuld en de andere gemeente al gekozen. De organisator vult alleen opnieuw in wat per gemeente verschilt: de locatiegegevens, de vragen van die gemeente, de risicoscan en de indieningstermijn. De bijlagen worden overgenomen; een bijlage die niet kon worden overgenomen, noemt het formulier, zodat de organisator die opnieuw kan uploaden.
+
+De knop staat er alleen bij een aanvraag waarvan één van beide eindgemeenten nog geen aanvraag heeft, en hooguit één keer per aanvraag. Niet bij een vooraankondiging, niet bij een aanvraag die zelf al de tweede is, en niet bij een kaart met meer losse routes. Eventloket maakt de tweede aanvraag niet zelf aan: de andere gemeente moet haar eigen vragen en risicoscan krijgen.
+
+Beide aanvragen blijven los open, elk bij hun eigen gemeente en behandelaar. Op de zaak staat de link naar de andere aanvraag, als **Vervolg op aanvraag** en **Vervolgaanvraag route**, voor wie die andere zaak mag openen (zie "Niet meer mogelijk of verdwenen"). In het inzendingsbewijs van de tweede aanvraag staat het zaaknummer van de eerste, bij **Vervolg op aanvraag**. In het zaaksysteem wordt geen relatie tussen de twee zaken gelegd. Elke gemeente langs de route krijgt één doorkomstzaak, welke van de twee aanvragen haar ook bereikt.
+
+### Overgenomen bijlagen bij een nieuwe aanvraag met deze gegevens
+
+**Voor wie:** Organisatoren
+
+Met **Nieuwe aanvraag met deze gegevens** krijgt het nieuwe concept nu een eigen kopie van de bijlagen van de eerdere aanvraag, opgehaald uit het zaaksysteem. Dat zijn alleen de bijlagen die de organisator zelf via het formulier heeft geüpload en mag openen. Lukt het overnemen van een bijlage niet, dan maakt Eventloket het concept toch aan, en staat in het formulier de melding "Niet alle bijlagen zijn overgenomen" met de namen van die bestanden, zodat je ze opnieuw kunt uploaden.
+
 ### Overzicht van alle koppelingen
 
 **Voor wie:** Beheerders van Eventloket
@@ -119,6 +238,7 @@ Ook het ZGW-logboek is vollediger:
 - Een ZGW-aanvraag die helemaal geen antwoord kreeg, staat er nu in als **Geen verbinding**, ook in het ZGW-logboek in het gemeenteportaal. Kan Eventloket niet zeker zeggen bij welke gemeentekoppeling zo'n aanvraag hoort, dan komt hij bij de hoofdverbinding.
 - Het beheer van abonnementen bij de Notificaties API en het ophalen van catalogusgegevens bij het aanmaken van doorkomstzaken komen nu ook in het ZGW-logboek.
 - Geweigerde meldingen van het zaaksysteem aan Eventloket staan er nu ook in, naast de geaccepteerde.
+- Een binnenkomende notificatie staat nu in het logboek van de koppeling die hem stuurde. Voorheen bepaalde Eventloket dat aan de hand van het adres in de notificatie, en kwam een notificatie over een object op een gedeeld of onbekend adres bij de hoofdverbinding terecht.
 
 ### Status en versie per koppeling
 
@@ -141,12 +261,26 @@ De status regels zijn:
 
 Eventloket stuurt bij een slechte status geen melding; de status is alleen te zien.
 
+### Melding als een zaaksysteem geen notificaties meer stuurt
+
+**Voor wie:** Beheerders van Eventloket
+
+Eventloket hoort van het zaaksysteem via notificaties dat een zaak is veranderd. Stuurt een koppeling die niet meer, dan bleef dat tot nu toe onopgemerkt en liepen de zaken in Eventloket stil achter. De dagelijkse controle van de notificaties (elke ochtend om 07:00) kijkt nu per koppeling met een abonnement of er nog notificaties binnenkomen, en meldt het als dat niet zo is:
+
+- **geen enkele notificatie ontvangen sinds de registratie**, als de registratie ouder is dan de drempel (standaard 7 dagen);
+- **al langere tijd geen notificatie ontvangen**, als de laatste notificatie ouder is dan die drempel;
+- **geen notificatie ontvangen na geslaagde schrijfacties van Eventloket**: Eventloket heeft iets in het zaaksysteem aangemaakt of gewijzigd en daarna kwam er binnen een aantal uren (standaard 6) geen notificatie. Een zaaksysteem meldt ook de wijzigingen die Eventloket zelf doet, dus zo valt een storing binnen uren op in plaats van na dagen.
+
+Elke stille koppeling komt als eigen foutmelding binnen bij de foutmeldingen van de installatie, met de naam van de koppeling en de soort stilte. Een koppeling die opnieuw wordt geregistreerd, begint een nieuwe meetperiode. Een koppeling die haar notificaties via het abonnement van een andere koppeling krijgt, wordt overgeslagen. De drempels zijn in te stellen (zie "Wat moet je doen?").
+
+Bij de eerste controle na de update kijkt Eventloket naar de laatst ontvangen notificatie in het ZGW-logboek, zodat een koppeling die gewoon notificaties stuurt niet meteen wordt gemeld.
+
 ### Openstaande uitnodigingen opnieuw versturen en intrekken
 
 **Voor wie:** Gemeentebeheerders, beheerders van een organisatie of adviesdienst, beheerders van Eventloket
 
 - Op de pagina **Archiefgebruikers** onder **Instellingen** staat een knop **Openstaande uitnodigingen**. Daar zie je de archiefuitnodigingen van je gemeente met naam, e-mailadres, archiefrecht en de datum van versturen.
-- In alle lijsten met openstaande uitnodigingen (platformbeheerders, behandelaars, gemeentebeheerders, archiefgebruikers, adviesdiensten en organisaties) kun je een uitnodiging **Opnieuw versturen**. De uitnodiging is daarna weer de volledige termijn geldig, en de link in een eerdere mail blijft werken. Je kunt een uitnodiging ook **Intrekken**, los of meerdere tegelijk. Intrekken geldt alleen voor de gemeente waarvan je de lijst bekijkt (zie "Wat is er weg of anders").
+- In alle lijsten met openstaande uitnodigingen (platformbeheerders, behandelaars, gemeentebeheerders, archiefgebruikers, adviesdiensten en organisaties) kun je een uitnodiging **Opnieuw versturen**. De uitnodiging is daarna weer de volledige termijn geldig, en de link in een eerdere mail blijft werken. Je kunt een uitnodiging ook **Intrekken**, los of meerdere tegelijk. Intrekken geldt alleen voor de gemeente waarvan je de lijst bekijkt (zie "Wat is er anders").
 - Uitnodigingen voor coördinatoren stonden in geen enkele lijst. Ze staan nu bij de openstaande uitnodigingen op de pagina met behandelaars, met een kolom voor de rol.
 - Een beheerder van een adviesdienst kan nu ook de openstaande uitnodigingen van zijn eigen adviesdienst opnieuw versturen en intrekken, zoals een beheerder van een organisatie dat al kon.
 - Nodig je een e-mailadres uit dat al een openstaande uitnodiging heeft, dan verwijst de melding naar de openstaande uitnodigingen. Hoort die uitnodiging bij een andere rol of gemeente, dan zegt de melding dat een nieuwe uitnodiging pas kan als die is geaccepteerd, ingetrokken of verlopen.
@@ -174,7 +308,23 @@ Het verwijderen van een archiefmedewerker uit een gemeente komt als eigen regel 
 - **Leesbare grondslag in het vernietigingsrapport.** De grondslag voor vernietiging stond in het rapport als categorie met een lange link naar de selectielijst. Nu staat er onder de categorie een leesbare verwijzing in plaats van die link, bijvoorbeeld "Resultaat 11.1 Verleend" en "Procestype 11 Verlenen vergunning (selectielijst 2020)". Het jaartal zegt welke versie van de selectielijst de grondslag was. Eventloket zoekt dit op zodra een zaak op een vernietigingslijst komt. Lukt dat niet, of gaat het om een rapport van voor deze versie, dan staat de link er zoals voorheen.
 - **Leesbare datums en bewaartermijnen.** In het vernietigingsrapport en in de archiefschermen staat de archiefactiedatum nu als dag-maand-jaar (31-01-2024) en de bewaartermijn in woorden ("1 jaar en 6 maanden" in plaats van `P1Y6M`). De kolom **Bewaartermijn** in de lijst met zaken op een vernietigingslijst staat nu standaard aan; je kunt hem nog steeds verbergen. De momenten op de schermen van vernietigingslijsten en rapporten staan in de gewone notatie van Eventloket. Sorteren en zoeken werken zoals voorheen.
 - **Vernietigingsrapport past op de pagina.** In de PDF van het rapport vielen de kolommen **Archiefactiedatum** en **Status** van de pagina af. Het rapport staat nu liggend op A4 en lange waarden lopen door op een volgende regel. Bij één zaak staat er nu "1 zaak totaal" in plaats van "1 zaken totaal".
+- **Bevestigingsmail zonder PDF in plaats van geen mail.** Kon de PDF van de aanvraag niet uit het zaaksysteem worden gehaald omdat het document daar geen inhoud had, dan kreeg de organisator helemaal geen bevestigingsmail. Nu gaat de mail zonder PDF, zoals wanneer de zaak geen PDF heeft. Lukt het ophalen tijdelijk niet, dan probeert Eventloket het later opnieuw.
+- **Bijlagen gaan mee bij een nieuwe poging.** Moest Eventloket het versturen van bijlagen naar het zaaksysteem opnieuw proberen, dan kon een bijlage worden overgeslagen als een ander document bij de zaak dezelfde bestandsnaam had, bijvoorbeeld een document dat de behandelaar zelf had geüpload. Dat gebeurt niet meer.
+- **Afronden of intrekken lukt ook als het zaaksysteem het al deels had verwerkt.** Werd het afronden of intrekken van een zaak opnieuw geprobeerd, dan weigerde het zaaksysteem het resultaat een tweede keer en bleven de volgende stappen hangen. De zaak bleef dan op "wordt momenteel verwerkt" staan, zonder knop om af te ronden. Eventloket slaat nu een resultaat of eindstatus over die de zaak al heeft, en leest de zaak opnieuw in als een stap definitief mislukt.
+- **Een gesloten zaak staat ook gesloten in Eventloket.** Gaf een zaaksysteem bij het ophalen van een zaak het resultaat niet volledig mee, dan zag Eventloket een gesloten zaak als open. Eventloket haalt het resultaat nu apart op als dat nodig is.
+- **Puntenkaart met één punt zoomt niet meer tot het uiterste in.** Een kaart met één punt opende op het hoogste zoomniveau, waar de achtergrondkaart buiten de bebouwde kom bijna niets toont. Nu opent hij op wijkniveau. Dat geldt voor de puntenkaarten in de vergunningsstappen, de tussenstops en de puntlocaties op de zaak.
+- **Opruimen van bestanden.** Bijlagen en de PDF van de aanvraag bleven na het versturen naar het zaaksysteem ook in Eventloket zelf staan. Die worden nu weggehaald zodra ze in het zaaksysteem staan. Verwijder je een concept, of verloopt het, dan gaan ook de bestanden die erin waren geüpload weg, tenzij een ander concept of een zaak ze nog gebruikt. ZIP-bestanden met documenten worden na een dag opgeruimd.
 - Onderliggende onderdelen bijgewerkt.
+
+---
+
+## 🔒 Beveiliging
+
+**Voor wie:** Iedereen, het meeste is niet zichtbaar
+
+- Een geüpload bestand opent afgeschermd van de rest van Eventloket. Daarom opent alleen een PDF of afbeelding nog in de browser en wordt de rest gedownload (zie "Wat is er anders").
+- Een bestand wordt alleen geaccepteerd als de inhoud past bij de extensie, bij het uploaden en nog een keer voordat het naar het zaaksysteem gaat (zie "Niet meer mogelijk of verdwenen").
+- Een aantal onderdelen waarop Eventloket draait, is bijgewerkt naar een versie met beveiligingsoplossingen.
 
 ---
 
@@ -184,6 +334,20 @@ Het verwijderen van een archiefmedewerker uit een gemeente komt als eigen regel 
 
 **Meestal niets.** Heb je een concept met een puntenkaart in de vergunningsstappen, en kom je niet verder bij **Volgende**? Zet dan op die kaart weer een punt. Heb je bij overnachten door personeel of organisatie "Ja" geantwoord, dan vraagt het formulier nu ook om de locatie.
 
+Heb je een bijlage als SVG, TIFF, BMP, HEIC, Markdown of XML? Lever die als PDF, PNG, JPEG of CSV aan. Zit zo'n bestand al in een concept, upload het dan opnieuw in een ander formaat voor je indient, anders gaat het niet mee.
+
+Loopt je route van de ene gemeente naar de andere, dan start je na het indienen de tweede aanvraag met **Aanvraag voor de andere gemeente starten**.
+
 ### Voor gemeenten en archiefgebruikers
 
 **Niets.** Wil je een uitnodiging opnieuw sturen of intrekken, kijk dan bij **Openstaande uitnodigingen** op de pagina met gebruikers. Mis je een archiefmedewerker, kijk dan in de lijst met archiefgebruikers; daar staan nu ook accounts zonder archiefrecht.
+
+Na het afronden van een zaak krijg je een melding in de meldingenbel als het klaar is. Toont je zaaksysteem de toelichting van een doorkomstzaak, dan staan daar nu de tussenstops in je gemeente.
+
+### Voor wie Eventloket installeert en beheert
+
+- **Eén nieuwe migratie** voegt twee kolommen toe aan de abonnementen bij de Notificaties API, voor de controle op stille koppelingen. Beide mogen leeg zijn, dus de vorige versie werkt er gewoon mee.
+- **Drempels voor de controle op stille koppelingen**, allebei optioneel: `ZGW_NOTIFICATIES_SILENCE_DAYS` (standaard 7) is het aantal dagen zonder notificatie waarna een koppeling als stil wordt gemeld, en `ZGW_NOTIFICATIES_SILENCE_AFTER_WRITE_HOURS` (standaard 6) het aantal uren na een geslaagde schrijfactie. Stuurt een zaaksysteem geen notificaties over wijzigingen die Eventloket zelf doet, zet die tweede waarde dan hoger. De controle hoort bij de bestaande dagelijkse taak `app:check-zgw-notificaties`, dus de scheduler moet draaien.
+- **Zaken opnieuw inlezen uit het zaaksysteem** kan met het commando `zaak:resync-zgw`. Dat leest een zaak opnieuw uit zijn eigen ZGW-koppeling en zet status, resultaat en eigenschappen in Eventloket gelijk, zoals een notificatie dat doet. Handig als notificaties zijn gemist, of als een zaak op "wordt momenteel verwerkt" is blijven staan. Je kiest de zaken met `--public-id=<zaaknummer>` (vaker te geven), met `--connection=<naam>` of `--municipality=<id>` samen met `--open` of `--all`, of met `--stuck` voor zaken die langer dan een uur op "wordt momenteel verwerkt" staan. Draai eerst met `--dry-run` om alleen de verschillen te zien; `--limit` begrenst het aantal zaken. Standaard gaat er geen bericht naar de organisator; met `--notify-status-change` krijgt de organisator een bericht als de status is veranderd. Elke wijziging komt in de activiteitenlog van de zaak.
+- **Achtergebleven bestanden opruimen** kan met het commando `zaak:prune-local-submission-files`. Zonder `--force` telt het alleen wat het zou weghalen. Het haalt een bestand alleen weg als het aantoonbaar in het zaaksysteem staat, of als geen concept en geen zaak ernaar verwijst en het ouder is dan een dag.
+- **`INVITES_EXPIRATION_DAYS` en `APP_API_TOKEN_EXPIRE_IN_DAYS`** worden nu als getal gelezen. Was `INVITES_EXPIRATION_DAYS` gezet, dan mislukte het versturen en accepteren van een uitnodiging; dat werkt nu. Let op: laat je een variabele weg, dan geldt de standaardwaarde (14 en 365 dagen). Zet je hem wel maar laat je de waarde leeg (`INVITES_EXPIRATION_DAYS=`), dan wordt dat 0 dagen, en ruimt de dagelijkse opruimtaak alle openstaande uitnodigingen op en kan niemand een uitnodiging meer accepteren. Voor `APP_API_TOKEN_EXPIRE_IN_DAYS` geldt hetzelfde: een lege waarde wordt 0 dagen, en dan zijn API-tokens meteen verlopen. Geef dus een getal, of laat de regel helemaal weg.
