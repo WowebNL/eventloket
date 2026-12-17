@@ -15,7 +15,7 @@ Wij volgen [Semantic Versioning 2.0.0](https://semver.org/lang/nl/) voor versien
 - **PATCH** (0.0.1): Bug fixes en patches
 
 **Voorbeeld:**
-- `v0.1.0` → `v0.2.0`: nieuwe feature toevoegd
+- `v0.1.0` → `v0.2.0`: nieuwe feature toegevoegd
 - `v0.1.0` → `v1.0.0`: grote breaking changes
 - `v0.1.0` → `v0.1.1`: bug fix
 
@@ -78,7 +78,7 @@ Label je Pull Requests met één van deze labels. De labels bepalen in welke cat
 | Label | Versie Impact | Voorbeeld |
 |-------|---------------|-----------|
 | `changelog: breaking` | **MAJOR** | API wijziging, verwijderde functionaliteit |
-| `changelog: feature` | **MINOR** | Nieuwe feature toevoegd |
+| `changelog: feature` | **MINOR** | Nieuwe feature toegevoegd |
 | `changelog: bug` | **PATCH** | Bug fix |
 | `changelog: refactor` | **PATCH** | Code refactoring (geen functionaliteit veranderd) |
 | `changelog: docs` | **PATCH** | Documentatie updates |
