@@ -13,6 +13,7 @@ use App\Filament\Organiser\Widgets\Shortlink;
 use App\Filament\Shared\Pages\Login;
 use App\Filament\Shared\Pages\PasswordReset\RequestPasswordReset;
 use App\Filament\Shared\Pages\PasswordReset\ResetPassword;
+use App\Http\Middleware\KeepIntendedUrlWithinPanel;
 use App\Models\Organisation;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\FontProviders\LocalFontProvider;
@@ -85,6 +86,9 @@ class OrganiserPanelProvider extends PanelProvider
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
             ])
+            ->middleware([
+                KeepIntendedUrlWithinPanel::class,
+            ], isPersistent: true)
             ->authMiddleware([
                 Authenticate::class,
             ]);
