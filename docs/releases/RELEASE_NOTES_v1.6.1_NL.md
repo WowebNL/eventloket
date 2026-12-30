@@ -20,11 +20,11 @@ Deze versie bevat een belangrijke beveiligingsupdate. Formulieren, schermen en w
 
 ### Voor iedereen
 
-* **Ververs de pagina na de update.** Een pagina die al openstond, geeft anders de melding "404 Niet gevonden" zodra je verdergaat. Na het verversen werkt alles weer.
+* **Ververs de pagina na de update.** Een pagina die al openstond, toont anders vanzelf of bij je volgende klik de melding "404 Niet gevonden". Na het verversen kun je weer verder.
 
 ### Voor organisatoren
 
-* **Ben je een aanvraag aan het invullen?** Klik vóór de update op **Volgende**, dan is je stap opgeslagen. Wat je daarna nog had ingevuld, kan weg zijn. Controleer na het verversen de stap waar je was gebleven en vul die zo nodig aan. Stappen die al waren opgeslagen, blijven bewaard.
+* **Was je tijdens de update een aanvraag aan het invullen?** Controleer na het verversen de stap waar je was gebleven en vul die zo nodig aan. Wat je hebt ingevuld nadat je voor het laatst op **Volgende** klikte, kan weg zijn. Wat al was opgeslagen, blijft bewaard.
 
 ### Voor gemeenten, behandelaars en adviseurs
 
