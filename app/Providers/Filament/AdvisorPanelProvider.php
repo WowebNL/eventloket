@@ -10,6 +10,7 @@ use App\Filament\Shared\Pages\Login;
 use App\Filament\Shared\Pages\PasswordReset\RequestPasswordReset;
 use App\Filament\Shared\Pages\PasswordReset\ResetPassword;
 use App\Filament\Shared\Resources\Zaken\Pages\ListZaken;
+use App\Http\Middleware\KeepIntendedUrlWithinPanel;
 use App\Models\Advisory;
 use App\Models\Zaak;
 use App\Services\Zgw\StatusPhase;
@@ -83,6 +84,9 @@ class AdvisorPanelProvider extends PanelProvider
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
             ])
+            ->middleware([
+                KeepIntendedUrlWithinPanel::class,
+            ], isPersistent: true)
             ->authMiddleware([
                 Authenticate::class,
             ])

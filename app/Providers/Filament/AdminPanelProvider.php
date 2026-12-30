@@ -8,6 +8,7 @@ use App\Filament\Shared\Pages\EditProfile;
 use App\Filament\Shared\Pages\Login;
 use App\Filament\Shared\Pages\PasswordReset\RequestPasswordReset;
 use App\Filament\Shared\Pages\PasswordReset\ResetPassword;
+use App\Http\Middleware\KeepIntendedUrlWithinPanel;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
@@ -70,6 +71,9 @@ class AdminPanelProvider extends PanelProvider
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
             ])
+            ->middleware([
+                KeepIntendedUrlWithinPanel::class,
+            ], isPersistent: true)
             ->authMiddleware([
                 Authenticate::class,
             ]);
