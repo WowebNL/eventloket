@@ -11,16 +11,16 @@
         "walkthrough:report": "playwright show-report test-results/playwright-report"
     },
     "devDependencies": {
-        "@playwright/test": "^1.65.1",
+        "@playwright/test": "^1.66.1",
         "@tailwindcss/typography": "^0.5.16",
         "@tailwindcss/vite": "^4.3.5",
-        "axios": "^1.21.1",
-        "concurrently": "^10.0.7",
+        "axios": "^1.23.0",
+        "concurrently": "^10.1.0",
         "json-logic-js": "^2.0.5",
-        "laravel-vite-plugin": "^3.2.1",
+        "laravel-vite-plugin": "^3.2.2",
         "leaflet": "^1.9.4",
         "tailwindcss": "^4.1.12",
-        "vite": "^8.3.8"
+        "vite": "^8.4.6"
     },
     "overrides": {
         "shell-quote": "^1.9.0"
